@@ -11,7 +11,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Checks ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/draw2d/blit.hydro" as blt
+import "std/bifrost/surface.hydro" as blt
+import "std/bifrost/color.hydro" as color
 import "std/font/boxdraw.hydro" as bd
 import "std/font/ttf.hydro" as ttf
 EOF
@@ -25,7 +26,7 @@ for target in aapcs64 sysv_x64; do
     fi
 done
 
-for f in std/draw2d/blit.hydro std/font/boxdraw.hydro std/font/ttf.hydro; do
+for f in std/bifrost/surface.hydro std/font/boxdraw.hydro std/font/ttf.hydro; do
     if grep -qE '^\s*import\b' "$ROOT/$f"; then
         echo "FAIL: $f must have 0 imports (Layer 1 freestanding)"
         exit 1
@@ -39,11 +40,14 @@ echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; all 3 modules are L
 
 echo "=== 2. Multi-Target Contract Verification ==="
 cat > "$TMP/check_blit.asm" <<'EOF'
-import "std/draw2d/blit.hydro" as blt
+import "std/bifrost/surface.hydro" as blt
+import "std/bifrost/color.hydro" as color
 
 org 0x400000
 
 emit blt.text
+emit color.text
+emit color.rodata
 EOF
 
 OUT_BLT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_blit.asm" 2>&1)
@@ -56,13 +60,16 @@ fi
 echo "PASS: sapphire check blit.asm (sysv_x64+aapcs64) -> 30/30 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 cat > "$TMP/check_gfx2d.asm" <<'EOF'
-import "std/draw2d/blit.hydro" as blt
+import "std/bifrost/surface.hydro" as blt
+import "std/bifrost/color.hydro" as color
 import "std/font/boxdraw.hydro" as bd
 import "std/font/ttf.hydro" as ttf
 
 org 0x400000
 
 emit blt.text
+emit color.text
+emit color.rodata
 emit bd.text
 emit ttf.text
 EOF
@@ -209,7 +216,8 @@ echo "=== 4. Build & Run Dual-Arch Freestanding W^X ELF64 Runtime Test ==="
 cat > "$TMP/test_gfx2d.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/draw2d/blit.hydro" as blt
+import "std/bifrost/surface.hydro" as blt
+import "std/bifrost/color.hydro" as color
 import "std/font/boxdraw.hydro" as bd
 import "std/font/ttf.hydro" as ttf
 
@@ -219,6 +227,8 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
 
 emit blt.text
+emit color.text
+emit color.rodata
 emit bd.text
 emit ttf.text
 
@@ -269,63 +279,17 @@ _start:
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
 
         // ====================================================================
-        // PART A: std/draw2d/blit.hydro (mul255, premul_rgb, blend_over, rects, masks, round_rect/disc)
+        // PART A: Bifrost surface and retained color primitives
         // ====================================================================
 
-        // A1: mul255 exactness
         a0 = 0
         a1 = 255
-        invoke blt.mul255
-        if r0 ~= 0 then
+        invoke color.premul_rgb
+        movi @t0, 0xff000000
+        if r0 ~= t0 then
             a0 = 1
             invoke fail_code
         end
-        a0 = 255
-        a1 = 255
-        invoke blt.mul255
-        if r0 ~= 255 then
-            a0 = 2
-            invoke fail_code
-        end
-        a0 = 128
-        a1 = 128
-        invoke blt.mul255
-        if r0 ~= 64 then
-            a0 = 3
-            invoke fail_code
-        end
-
-        // A2: premul_rgb(0xFF8040, 128) -> 0x80804020
-        movi @a0, 0x00FF8040
-        a1 = 128
-        invoke blt.premul_rgb
-        movi @t0, 0x80804020
-        if r0 ~= t0 then
-            a0 = 4
-            invoke fail_code
-        end
-
-        // A3: blend_over(dst=0xFF0000FF blue, src=0x80800000 50% red) -> 0xFF80007F
-        movi @a0, 0xFF0000FF
-        movi @a1, 0x80800000
-        invoke blt.blend_over
-        movi @t0, 0xFF80007F
-        if r0 ~= t0 then
-            a0 = 5
-            invoke fail_code
-        end
-
-        // Non-canonical overflow saturation clamp -> 0xFFFFFFFF (no lane wrap!)
-        movi @a0, 0xFFFFFFFF
-        movi @a1, 0x80FFFFFF
-        invoke blt.blend_over
-        movi @t0, 0xFFFFFFFF
-        if r0 ~= t0 then
-            a0 = 6
-            invoke fail_code
-        end
-
-        // A4: Init 32x32 surface, fill_rect with negative clipping, blend_color_rect
         addr.near @a0, rw_surf
         addr.near @a1, rw_fb
         a2 = 32
@@ -333,154 +297,9 @@ _start:
         a4 = 32
         invoke blt.surface_init
         if r0 ~= 0 then
-            a0 = 7
+            a0 = 2
             invoke fail_code
         end
-
-        addr.near @a0, rw_surf
-        movi @a1, -2
-        movi @a2, -2
-        a3 = 36
-        a4 = 36
-        movi @a5, 0xFF000000            // solid opaque black
-        invoke blt.fill_rect
-        addr.near @sv0, rw_fb
-        t0:32 = mem32[sv0 + 0]
-        movi @t1, 0xFF000000
-        if t0 ~= t1 then
-            a0 = 8
-            invoke fail_code
-        end
-
-        // A5: alpha_mask (linear) vs alpha_mask_gamma (gamma boosts mid-gray cov=128!)
-        addr.near @sv1, rw_cov_small
-        t0 = 128
-        mem8[sv1 + 0] = t0
-        addr.near @a0, rw_surf
-        a1 = 0
-        a2 = 0
-        a3 = sv1
-        movi @a4, (1 << 16) | 1
-        movi @a5, 0xFFFFFFFF
-        invoke blt.alpha_mask
-        sv2:32 = mem32[sv0 + 0]         // linear result at (0,0): R=128
-        sv2 &= 0xFF
-
-        addr.near @a0, rw_surf
-        a1 = 1
-        a2 = 0
-        a3 = sv1
-        movi @a4, (1 << 16) | 1
-        movi @a5, 0xFFFFFFFF
-        invoke blt.alpha_mask_gamma
-        sv3:32 = mem32[sv0 + 4]         // gamma result at (1,0): R > 128
-        sv3 &= 0xFF
-        if sv3 <=u sv2 then
-            a0 = 9
-            invoke fail_code
-        end
-
-        // A6: fill_round_rect_aa (16x16, r=4) -> 4-way corner symmetry & solid center
-        addr.near @a0, rw_surf
-        a1 = 0
-        a2 = 0
-        a3 = 32
-        a4 = 32
-        a5 = 0                          // clear transparent
-        invoke blt.fill_rect
-
-        addr.near @a0, rw_surf
-        a1 = 4
-        a2 = 4
-        movi @a3, (16 << 16) | 16
-        a4 = 4
-        movi @a5, 0xFFFFFFFF
-        invoke blt.fill_round_rect_aa
-
-        // Corner (4,4) = (4*32+4)*4 = 528 must be < 0xFF000000 (rounded AA) and equal to (19,4)=588, (4,19)=2448, (19,19)=2508
-        t0:32 = mem32[sv0 + 528]
-        movi @t1, 0xFFFFFFFF
-        if t0 == t1 then
-            a0 = 10
-            invoke fail_code
-        end
-        t1:32 = mem32[sv0 + 588]
-        if t0 ~= t1 then
-            a0 = 11
-            invoke fail_code
-        end
-        t1:32 = mem32[sv0 + 2448]
-        if t0 ~= t1 then
-            a0 = 12
-            invoke fail_code
-        end
-        t1:32 = mem32[sv0 + 2508]
-        if t0 ~= t1 then
-            a0 = 13
-            invoke fail_code
-        end
-        // Center (12, 12) = (12*32+12)*4 = 1584 must be solid 0xFFFFFFFF
-        t0:32 = mem32[sv0 + 1584]
-        movi @t1, 0xFFFFFFFF
-        if t0 ~= t1 then
-            a0 = 14
-            invoke fail_code
-        end
-
-        // A7: lerp_rgb (t=0, t=255, t=128, clamping t>255, all 4 channels)
-        movi @a0, 0xFF102030
-        movi @a1, 0xFFE0D0C0
-        a2 = 0
-        invoke blt.lerp_rgb
-        movi @t0, 0xFF102030
-        if r0 ~= t0 then
-            a0 = 60
-            invoke fail_code
-        end
-
-        movi @a0, 0xFF102030
-        movi @a1, 0xFFE0D0C0
-        a2 = 255
-        invoke blt.lerp_rgb
-        movi @t0, 0xFFE0D0C0
-        if r0 ~= t0 then
-            a0 = 61
-            invoke fail_code
-        end
-
-        movi @a0, 0x00000000
-        movi @a1, 0xFFFFFFFF
-        a2 = 128
-        invoke blt.lerp_rgb
-        movi @t0, 0x80808080
-        if r0 ~= t0 then
-            a0 = 62
-            invoke fail_code
-        end
-
-        // Clamping t > 255 -> exact c1
-        movi @a0, 0xFF102030
-        movi @a1, 0x80E0D0C0
-        movi @a2, 500
-        invoke blt.lerp_rgb
-        movi @t0, 0x80E0D0C0
-        if r0 ~= t0 then
-            a0 = 63
-            invoke fail_code
-        end
-
-        // Mixed channels at t=128 -> 0xFF4080C0
-        movi @a0, 0xFF004080
-        movi @a1, 0xFF80C0FF
-        a2 = 128
-        invoke blt.lerp_rgb
-        movi @t0, 0xFF4080C0
-        if r0 ~= t0 then
-            a0 = 64
-            invoke fail_code
-        end
-
-        // A8: blend_straight_rect (straight-alpha 0x80FFFFFF over black -> 0xFF808080, alpha=0 no-op, alpha=255 overwrite, clipping)
         addr.near @a0, rw_surf
         a1 = 0
         a2 = 0
@@ -488,240 +307,11 @@ _start:
         a4 = 32
         movi @a5, 0xFF000000
         invoke blt.fill_rect
-
-        addr.near @a0, rw_surf
-        a1 = 2
-        a2 = 2
-        a3 = 4
-        a4 = 4
-        movi @a5, 0x80FFFFFF            // straight-alpha 50% white
-        invoke blt.blend_straight_rect
-
-        // (2,2) = (2*32+2)*4 = 264 must be 0xFF808080 (NOT blown-out 0xFFFFFFFF!)
-        t0:32 = mem32[sv0 + 264]
-        movi @t1, 0xFF808080
-        if t0 ~= t1 then
-            a0 = 65
-            invoke fail_code
-        end
-        // Outside (1,1) = (1*32+1)*4 = 132 remains 0xFF000000
-        t0:32 = mem32[sv0 + 132]
-        movi @t1, 0xFF000000
-        if t0 ~= t1 then
-            a0 = 66
-            invoke fail_code
-        end
-
-        // alpha=0 no-op
-        addr.near @a0, rw_surf
-        a1 = 2
-        a2 = 2
-        a3 = 4
-        a4 = 4
-        movi @a5, 0x00FFFFFF
-        invoke blt.blend_straight_rect
-        t0:32 = mem32[sv0 + 264]
-        movi @t1, 0xFF808080
-        if t0 ~= t1 then
-            a0 = 67
-            invoke fail_code
-        end
-
-        // alpha=255 opaque overwrite
-        addr.near @a0, rw_surf
-        a1 = 2
-        a2 = 2
-        a3 = 4
-        a4 = 4
-        movi @a5, 0xFF123456
-        invoke blt.blend_straight_rect
-        t0:32 = mem32[sv0 + 264]
-        movi @t1, 0xFF123456
-        if t0 ~= t1 then
-            a0 = 68
-            invoke fail_code
-        end
-
-        // Negative-coord clipping with straight alpha 0x80FF0000 over black -> (0,0) == 0xFF800000, (2,0) == 0xFF000000
-        addr.near @a0, rw_surf
-        movi @a1, -2
-        movi @a2, -2
-        a3 = 4
-        a4 = 4
-        movi @a5, 0x80FF0000
-        invoke blt.blend_straight_rect
-        t0:32 = mem32[sv0 + 0]
-        movi @t1, 0xFF800000
-        if t0 ~= t1 then
-            a0 = 69
-            invoke fail_code
-        end
-        t0:32 = mem32[sv0 + 8]          // (2,0) untouched
-        movi @t1, 0xFF000000
-        if t0 ~= t1 then
-            a0 = 70
-            invoke fail_code
-        end
-
-        // A9: vgrad_rect (h=1, h=5 endpoints/mid, and partially clipped rect preserving unclipped gradient phase)
-        addr.near @a0, rw_surf
-        a1 = 0
-        a2 = 0
-        a3 = 32
-        a4 = 32
-        movi @a5, 0xFF222222
-        invoke blt.fill_rect
-
-        // h=1 -> exact top_color
-        addr.near @a0, rw_surf
-        a1 = 0
-        a2 = 0
-        movi @a3, (1 << 16) | 4
-        movi @a4, 0xFF112233
-        movi @a5, 0xFF445566
-        invoke blt.vgrad_rect
-        t0:32 = mem32[sv0 + 0]
-        movi @t1, 0xFF112233
-        if t0 ~= t1 then
-            a0 = 71
-            invoke fail_code
-        end
-
-        // h=5 unclipped at (0,0) from 0xFF000000 to 0xFFFFFFFF:
-        // row 0 -> 0xFF000000, row 2 (offset 2*32*4=256) -> 0xFF808080, row 4 (offset 4*32*4=512) -> 0xFFFFFFFF
-        addr.near @a0, rw_surf
-        a1 = 0
-        a2 = 0
-        movi @a3, (5 << 16) | 4
-        movi @a4, 0xFF000000
-        movi @a5, 0xFFFFFFFF
-        invoke blt.vgrad_rect
+        addr.near @sv0, rw_fb
         t0:32 = mem32[sv0 + 0]
         movi @t1, 0xFF000000
         if t0 ~= t1 then
-            a0 = 72
-            invoke fail_code
-        end
-        t0:32 = mem32[sv0 + 256]
-        movi @t1, 0xFF808080
-        if t0 ~= t1 then
-            a0 = 73
-            invoke fail_code
-        end
-        t0:32 = mem32[sv0 + 512]
-        movi @t1, 0xFFFFFFFF
-        if t0 ~= t1 then
-            a0 = 74
-            invoke fail_code
-        end
-
-        // Partially clipped vgrad_rect starting at y=-2, h=5 at x=8:
-        // Screen row y=0 has dy=2 -> 0xFF808080; screen row y=2 has dy=4 -> 0xFFFFFFFF; row y=3 untouched (0xFF222222)
-        addr.near @a0, rw_surf
-        a1 = 8
-        movi @a2, -2
-        movi @a3, (5 << 16) | 4
-        movi @a4, 0xFF000000
-        movi @a5, 0xFFFFFFFF
-        invoke blt.vgrad_rect
-        t0:32 = mem32[sv0 + 32]         // (8,0) = 8*4 = 32
-        movi @t1, 0xFF808080
-        if t0 ~= t1 then
-            a0 = 75
-            invoke fail_code
-        end
-        t0:32 = mem32[sv0 + 288]        // (8,2) = (2*32+8)*4 = 288
-        movi @t1, 0xFFFFFFFF
-        if t0 ~= t1 then
-            a0 = 76
-            invoke fail_code
-        end
-        t0:32 = mem32[sv0 + 416]        // (8,3) = (3*32+8)*4 = 416 untouched
-        movi @t1, 0xFF222222
-        if t0 ~= t1 then
-            a0 = 77
-            invoke fail_code
-        end
-
-        // A10: relative_luminance_u16 & contrast_adjust_rgb (WCAG 2.1)
-        movi @a0, 0xFF000000
-        invoke blt.relative_luminance_u16
-        if r0 ~= 0 then
-            a0 = 78
-            invoke fail_code
-        end
-        movi @a0, 0xFFFFFFFF
-        invoke blt.relative_luminance_u16
-        movi @t0, 65535
-        if r0 ~= t0 then
-            a0 = 79
-            invoke fail_code
-        end
-
-        // High-contrast white on black unchanged
-        movi @a0, 0xFFFFFFFF
-        movi @a1, 0xFF000000
-        movi @a2, 450
-        invoke blt.contrast_adjust_rgb
-        movi @t0, 0xFFFFFFFF
-        if r0 ~= t0 then
-            a0 = 80
-            invoke fail_code
-        end
-
-        // Low-contrast dark gray (alpha 0xAA) on black -> nudged brighter, alpha 0xAA preserved, lum >= 11469 (ratio >= 4.5:1)
-        movi @a0, 0xAA303030
-        movi @a1, 0xFF000000
-        movi @a2, 450
-        invoke blt.contrast_adjust_rgb
-        sv2 = r0
-        movi @t0, 0xFF000000
-        t1 = sv2
-        t1 &= t0
-        movi @t0, 0xAA000000
-        if t1 ~= t0 then
-            a0 = 81
-            invoke fail_code
-        end
-        t0 = sv2
-        t0 &= 0xFF
-        if t0 <=u 0x30 then
-            a0 = 82
-            invoke fail_code
-        end
-        a0 = sv2
-        invoke blt.relative_luminance_u16
-        movi @t0, 11469
-        if r0 <u t0 then
-            a0 = 83
-            invoke fail_code
-        end
-
-        // Low-contrast light gray (alpha 0x55) on white -> nudged darker, alpha 0x55 preserved, lum <= 12014 (ratio >= 4.5:1)
-        movi @a0, 0x55D0D0D0
-        movi @a1, 0xFFFFFFFF
-        movi @a2, 450
-        invoke blt.contrast_adjust_rgb
-        sv2 = r0
-        movi @t0, 0xFF000000
-        t1 = sv2
-        t1 &= t0
-        movi @t0, 0x55000000
-        if t1 ~= t0 then
-            a0 = 84
-            invoke fail_code
-        end
-        t0 = sv2
-        t0 &= 0xFF
-        if t0 >=u 0xD0 then
-            a0 = 85
-            invoke fail_code
-        end
-        a0 = sv2
-        invoke blt.relative_luminance_u16
-        movi @t0, 12014
-        if r0 >u t0 then
-            a0 = 86
+            a0 = 3
             invoke fail_code
         end
 
@@ -989,26 +579,15 @@ _start:
             invoke fail_code
         end
 
-        // C8: End-to-end integration — blit rasterized 'A' glyph onto BlitSurface via alpha_mask!
-        addr.near @a0, rw_surf
-        a1 = 0
-        a2 = 0
-        a3 = 32
-        a4 = 32
-        movi @a5, 0xFF000000
-        invoke blt.fill_rect
-
-        addr.near @a0, rw_surf
-        a1 = 2
-        a2 = 2
-        a3 = sv1
-        a3 += ttf.TtfCacheEntry.alpha
-        a4:32 = mem32[sv1 + ttf.TtfCacheEntry.key_wh]
-        movi @a5, 0xFF00FF00            // solid green
-        invoke blt.alpha_mask
-        t0:32 = mem32[sv0 + 1320]       // (10*32 + 10)*4 = 1320
-        movi @t1, 0xFF00FF00
-        if t0 ~= t1 then
+        // C8: TTF glyph coverage remains usable independently of rendering.
+        addr.near @a0, rw_font
+        a1 = 'A'
+        a2 = 16
+        a3 = 16
+        invoke ttf.get_glyph
+        sv2 = r0
+        t0 = mem8[sv2 + 152]
+        if t0 ~= 255 then
             a0 = 56
             invoke fail_code
         end
@@ -1048,7 +627,7 @@ echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c <
 RAN_ANY=0
 if [ "$HOST_ARCH" = "x86_64" ]; then
     echo "=== 5. Execute Natively (sysv_x64) ==="
-    "$TMP/test_x64"
+    set +e; "$TMP/test_x64"; rc=$?; set -e; if [ "$rc" -ne 0 ]; then echo "FAIL native exit $rc"; exit "$rc"; fi
     echo "PASS: Native sysv_x64 execution succeeded (exit 0)."
     RAN_ANY=1
 
@@ -1079,7 +658,7 @@ if [ "$RAN_ANY" -eq 0 ]; then
     exit 1
 fi
 
-echo "=== 7. Surface-to-Surface, Scaled (Nearest & Bilinear Premul), Rounded-Clip & Premul/Unpremul (#71) ==="
+echo "=== 7. Bifrost surface clipping and exhaustive premul/unpremul (#71) ==="
 HYDRO="$ROOT/hydro"
 if [ ! -x "$HYDRO" ]; then
     "$KY" build --target sysv_x64 "$ROOT/tools/hydro/hydro.asm" -o "$TMP/hydro_tmp"
@@ -1088,7 +667,8 @@ if [ ! -x "$HYDRO" ]; then
 fi
 
 cat > "$TMP/blit71.hydro" <<'EOF'
-import "std/draw2d/blit.hydro" as blt
+import "std/bifrost/surface.hydro" as blt
+import "std/bifrost/color.hydro" as color
 
 region text
 export function run_blit71(): u64
@@ -1097,8 +677,8 @@ export function run_blit71(): u64
         local hi: u64 = a + 1
         for c in 0 ..< hi do
             local p: u32 = ((a as u32) << 24) | ((c as u32) << 16) | ((c as u32) << 8) | (c as u32)
-            local s: u32 = blt.unpremul_px(p)
-            local back: u32 = blt.premul_px(s)
+            local s: u32 = color.unpremul_px(p)
+            local back: u32 = color.premul_px(s)
             if back ~= p then return 1 end
         end
     end
@@ -1109,111 +689,22 @@ export function run_blit71(): u64
     pbuf[1] = 0x80ff8040
     pbuf[2] = 0xff123456
     pbuf[3] = 0x40ff00ff
-    blt.premul_buffer(&pbuf[0], 4)
+    color.premul_buffer(&pbuf[0], 4)
     if pbuf[0] ~= 0 then return 2 end
     if pbuf[1] ~= 0x80804020 then return 3 end
     if pbuf[2] ~= 0xff123456 then return 4 end
     if pbuf[3] ~= 0x40400040 then return 5 end
 
-    local src_pix: [64]u32
-    local dst_pix: [256]u32
-    local dst_tiled: [256]u32
     local src_s: blt.BlitSurface = { ..0 }
-    local dst_s: blt.BlitSurface = { ..0 }
-    local tile_s: blt.BlitSurface = { ..0 }
-
+    local src_pix: [64]u32
     if blt.surface_init(&src_s, &src_pix[0], 8, 8, 8) ~= 0 then return 6 end
     if blt.surface_validate(&src_s, 256) ~= 0 then return 7 end
-    if blt.surface_validate(&src_s, 252) ~= -1 then return 8 end // undersized backing!
-    if blt.surface_init(&dst_s, &dst_pix[0], 16, 16, 16) ~= 0 then return 9 end
-    if blt.surface_init(&tile_s, &dst_tiled[0], 16, 16, 16) ~= 0 then return 10 end
-
-    // 3. copy_opaque + overlapping diagonal scroll (snapshot-safe!)
-    for y in 0 ..< 8 do
-        for x in 0 ..< 8 do
-            src_pix[y * 8 + x] = 0xff000000 | ((y as u32) << 8) | (x as u32)
-        end
-    end
-    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff111111)
-    local cp: blt.BlitCopyOp = { sx = 0, sy = 0, dx = 2, dy = 2, w = 8, h = 8 }
-    blt.copy_opaque(&dst_s, &src_s, &cp)
-    if dst_pix[2 * 16 + 2] ~= 0xff000000 then return 11 end
-    if dst_pix[9 * 16 + 9] ~= 0xff000707 then return 12 end
-    // Overlapping scroll +1,+1 on dst_s itself
-    local scr: blt.BlitCopyOp = { sx = 2, sy = 2, dx = 3, dy = 3, w = 8, h = 8 }
-    blt.copy_opaque(&dst_s, &dst_s, &scr)
-    if dst_pix[3 * 16 + 3] ~= 0xff000000 then return 13 end
-    if dst_pix[10 * 16 + 10] ~= 0xff000707 then return 14 end
-
-    // 4. copy_premul (skip a==0, fast-copy a==255, blend translucent)
-    src_pix[0] = 0x00000000
-    src_pix[1] = 0x80800000 // premul 50% red
-    src_pix[2] = 0xff00ff00 // opaque green
-    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff000080) // opaque dark blue
-    local cpp: blt.BlitCopyOp = { sx = 0, sy = 0, dx = 0, dy = 0, w = 3, h = 1 }
-    blt.copy_premul(&dst_s, &src_s, &cpp)
-    if dst_pix[0] ~= 0xff000080 then return 15 end // skipped a==0
-    if dst_pix[1] ~= 0xff800040 then return 16 end // 0x80 + mul255(0x80, 127)=0x40
-    if dst_pix[2] ~= 0xff00ff00 then return 17 end // opaque overwrite
-
-    // 5. scale_nearest: 2->3 midpoint test (exact rational DDA selects texel 1 at i=1, NOT 0!)
-    src_pix[0] = 0xffaa0000
-    src_pix[1] = 0xff00bb00
-    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff000000)
-    local sn: blt.BlitScaleOp = { sx = 0, sy = 0, sw = 2, sh = 1, dx = 0, dy = 0, dw = 3, dh = 1 }
-    blt.scale_nearest(&dst_s, &src_s, &sn)
-    if dst_pix[0] ~= 0xffaa0000 then return 18 end
-    if dst_pix[1] ~= 0xff00bb00 then return 19 end // exact midpoint!
-    if dst_pix[2] ~= 0xff00bb00 then return 20 end
-
-    // 6. scale_bilinear: 4-way tiled damage repaint == full repaint bit-for-bit + RGB <= A invariant!
-    for y in 0 ..< 8 do
-        for x in 0 ..< 8 do
-            local al: u32 = 40 + ((x + y) as u32) * 14
-            local straight: u32 = (al << 24) | (((x as u32) * 32) << 16) | (((y as u32) * 32) << 8) | 200
-            src_pix[y * 8 + x] = blt.premul_px(straight)
-        end
-    end
-    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff203040)
-    blt.fill_rect(&tile_s, 0, 0, 16, 16, 0xff203040)
-    local sb: blt.BlitScaleOp = { sx = 1, sy = 1, sw = 6, sh = 6, dx = 1, dy = 1, dw = 13, dh = 11 }
-    blt.scale_bilinear(&dst_s, &src_s, &sb)
-
-    // Render identical op in 4 quadrants via clip rects
-    blt.set_clip(&tile_s, 0, 0, 7, 6)
-    blt.scale_bilinear(&tile_s, &src_s, &sb)
-    blt.set_clip(&tile_s, 7, 0, 16, 6)
-    blt.scale_bilinear(&tile_s, &src_s, &sb)
-    blt.set_clip(&tile_s, 0, 6, 7, 16)
-    blt.scale_bilinear(&tile_s, &src_s, &sb)
-    blt.set_clip(&tile_s, 7, 6, 16, 16)
-    blt.scale_bilinear(&tile_s, &src_s, &sb)
-    blt.set_clip(&tile_s, 0, 0, 16, 16)
-
-    for i in 0 ..< 256 do
-        if dst_pix[i] ~= dst_tiled[i] then return 21 end
-        // Verify premultiplied invariant R, G, B <= A
-        local px: u32 = dst_pix[i]
-        local pa: u32 = (px >> 24) & 255
-        local pr: u32 = (px >> 16) & 255
-        local pg: u32 = (px >> 8) & 255
-        local pb: u32 = px & 255
-        if pr > pa or pg > pa or pb > pa then return 22 end
-    end
-
-    // 7. copy_rounded (opaque mode): corners clipped, interior copied, corner AA smooth
-    blt.fill_rect(&src_s, 0, 0, 8, 8, 0xffffffff)
-    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff000000)
-    local rop: blt.BlitRoundOp = { sx = 0, sy = 0, dx = 2, dy = 2, w = 8, h = 8, radius_px = 3, mode = blt.MODE_OPAQUE }
-    blt.copy_rounded(&dst_s, &src_s, &rop)
-    // Extreme corner (2,2) must be untouched black (outside r=3 circle)
-    if dst_pix[2 * 16 + 2] ~= 0xff000000 then return 23 end
-    // Interior pixels (5,5) and (3,3) (dist=34 <= 40) must be full white
-    if dst_pix[5 * 16 + 5] ~= 0xffffffff then return 24 end
-    if dst_pix[3 * 16 + 3] ~= 0xffffffff then return 25 end
-    // Arc edge pixel (3,2) (dist=47 vs r16=48 -> d16=-1 -> cov=143) must be strictly AA
-    local aa: u32 = dst_pix[2 * 16 + 3] & 255
-    if aa == 0 or aa == 255 then return 26 end
+    if blt.surface_validate(&src_s, 252) ~= -1 then return 8 end
+    blt.fill_rect(&src_s, 0, 0, 8, 8, 0xff111111)
+    if src_pix[0] ~= 0xff111111 then return 9 end
+    blt.set_clip(&src_s, 2, 2, 6, 6)
+    blt.fill_rect(&src_s, 0, 0, 8, 8, 0xff222222)
+    if src_pix[0] ~= 0xff111111 or src_pix[18] ~= 0xff222222 then return 10 end
 
     return 42
 end
@@ -1225,7 +716,8 @@ EOF
 cat > "$TMP/harness71.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/draw2d/blit.hydro" as blt
+import "std/bifrost/surface.hydro" as blt
+import "std/bifrost/color.hydro" as color
 import "blit71.asm" as app
 
 org 0x400000
@@ -1234,6 +726,8 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
 
 emit blt.text
+emit color.text
+emit color.rodata
 emit app.text
 
 contract _start
@@ -1277,6 +771,6 @@ elif [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; then
     set +e; "$TMP/b71_a64"; rc=$?; set -e
     if [ "$rc" -ne 42 ]; then echo "FAIL: blit71 aarch64 exited $rc (expected 42)"; exit 1; fi
 fi
-echo "PASS: #71 surface copy/scroll, 2->3 nearest, 4-way tiled == full bilinear premul, rounded-clip & exhaustive premul/unpremul passed (exit 42 on x86_64 & aarch64)."
+echo "PASS: #71 surface clipping and exhaustive premul/unpremul passed (exit 42 on x86_64 & aarch64)."
 
 echo "=== ALL STD/GFX 2D (BLIT, BOXDRAW, TTF) TESTS PASSED ==="

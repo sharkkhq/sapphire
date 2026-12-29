@@ -436,13 +436,14 @@ end
 			movdqu xmm0, oword [r8]
 			movdqa xmm1, xmm0
 			pand xmm1, xmm3
-			pxor xmm0, xmm1
 			movdqa xmm2, xmm1
 			psrld xmm1, 16
 			pslld xmm2, 16
 			por xmm1, xmm2
-			por xmm0, xmm1
-			movdqu oword [r8], xmm0
+			movdqa xmm4, xmm3
+			pandn xmm4, xmm0
+			por xmm4, xmm1
+			movdqu oword [r8], xmm4
 			add r8, 16
 			sub r9, 4
 			jmp .sr_loop4

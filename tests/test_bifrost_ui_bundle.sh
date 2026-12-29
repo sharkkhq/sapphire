@@ -62,6 +62,7 @@ import "std/bifrost/core.asm" as core
 import "std/bifrost/ui2d.hydro" as ui2d
 import "std/bifrost/ui2d_shaders.hydro" as uish
 import "std/bifrost/ui2d_bundle.hydro" as uib
+import "std/os/time.asm" as ostime
 
 const FB_W: u32 = 64
 const FB_H: u32 = 64
@@ -76,6 +77,7 @@ export struct RenderArgs
 	arena_ptr:    u64
 	arena_bytes:  u64
 	out_rgba:     *u8
+	metrics:      *u64
 end
 
 region text
@@ -407,12 +409,23 @@ region text
 		end
 
 		local cmd: bt.Cmd
+		local frame_start = ostime.clock_monotonic_ns()
 		rc = bf.begin(&dev, &cmd, &cmd_ib)
 		if rc == bt.OK then rc = ui2d.flush(&uctx, &cmd, handle_u64(&rt_tex.handle), 1) end
 		if rc == bt.OK then rc = bf.finish(&cmd) end
 		local fence: bt.Fence
 		if rc == bt.OK then rc = bf.submit(&dev, 0, &cmd, &fence) end
 		if rc == bt.OK then rc = bf.wait(&dev, &fence, 2000000000) end
+		local frame_ns = ostime.clock_monotonic_ns() - frame_start
+		if args.metrics ~= nil then
+			args.metrics[0] = uctx.batch_count as u64
+			args.metrics[1] = 0
+			local memory = vb.size + ib.size + ubo.size + ttbl.size + cmd_ib.size + rt_tex.pitch as u64 * FB_H as u64
+			if args.mapping_scene ~= 0 then args.metrics[1] = 4; memory += sprite_tex.pitch as u64 * sprite_tex.height as u64 end
+			args.metrics[2] = memory
+			args.metrics[3] = frame_ns
+			args.metrics[4] = args.arena_bytes
+		end
 		if rc ~= bt.OK then
 			bf.free_buffer(&dev, &cmd_ib); bf.free_buffer(&dev, &ttbl); bf.free_buffer(&dev, &ubo); bf.free_buffer(&dev, &ib); bf.free_buffer(&dev, &vb)
 			bf.free_pipeline(&dev, pipe_u64); bf.free_texture(&dev, &rt_tex); bf.close(&dev)
@@ -487,6 +500,7 @@ import "std/mem.hydro" as smem
 import "std/arch/cpu.asm" as cpu
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
+import "std/os/time.asm" as ostime
 import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
@@ -523,6 +537,43 @@ _print_kv_hex:
 			a2 += 1
 			a0 = 1
 			invoke osio.write_all
+		end
+		ret
+	end
+
+_print_metrics:
+	do
+		let p @ abi.s0, path @ abi.s1, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			p := a0
+			path := a1
+			t0 = ${BIFROST_MAPPING_SCENE:-0}
+			if t0 ~= 0 then
+				addr.near @a0, msg_path
+				a1 = 12
+				a2 := path
+				invoke _print_kv_hex
+				addr.near @a0, msg_draw
+				a1 = 5
+				a2 = mem64[p]
+				invoke _print_kv_hex
+				addr.near @a0, msg_upload
+				a1 = 7
+				a2 = mem64[p + 8]
+				invoke _print_kv_hex
+				addr.near @a0, msg_memory
+				a1 = 7
+				a2 = mem64[p + 16]
+				invoke _print_kv_hex
+				addr.near @a0, msg_frame
+				a1 = 9
+				a2 = mem64[p + 24]
+				invoke _print_kv_hex
+				addr.near @a0, msg_arena
+				a1 = 6
+				a2 = mem64[p + 32]
+				invoke _print_kv_hex
+			end
 		end
 		ret
 	end
@@ -616,7 +667,7 @@ _start:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, err @ abi.s0
 		let h_ir @ abi.s1, h_base @ abi.s2, h_fast @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(wvs: uib.BundleWriter, wfs: uib.BundleWriter, vs_e: bt.ProgramEntry[4], fs_e: bt.ProgramEntry[4], vs_p: bt.Program, fs_p: bt.Program, blob: uish.UiShaderBlob, rargs: br.RenderArgs), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(wvs: uib.BundleWriter, wfs: uib.BundleWriter, vs_e: bt.ProgramEntry[4], fs_e: bt.ProgramEntry[4], vs_p: bt.Program, fs_p: bt.Program, blob: uish.UiShaderBlob, rargs: br.RenderArgs, metrics: u64[5]), align 16
 			// 1. Metadata, alignment, overflow & core.resolve_program verification
 			invoke br.verify_bundle_metadata
 			if r0:32 ~= 0 then
@@ -643,6 +694,8 @@ _start:
 			mem64[stack + frame.rargs + br.RenderArgs.arena_bytes] = t0
 			t0 = 0
 			mem64[stack + frame.rargs + br.RenderArgs.out_rgba] = t0
+			addr_stack @t0, frame.metrics
+			mem64[stack + frame.rargs + br.RenderArgs.metrics] = t0
 
 			// 2. Render with pure ShaderIR-only bundle (explicit fallback test)
 			addr_stack @a0, frame.wvs
@@ -680,6 +733,9 @@ _start:
 				goto .fail
 			end
 			h_ir := r0
+			addr_stack @a0, frame.metrics
+			a1 = 0
+			invoke _print_metrics
 
 			// 3. Render with baseline CPU SIMD + ShaderIR bundle (SSE2 on x64, NEON on a64)
 			addr_stack @a0, frame.wvs
@@ -719,6 +775,9 @@ _start:
 				goto .fail
 			end
 			h_base := r0
+			addr_stack @a0, frame.metrics
+			a1 = 1
+			invoke _print_metrics
 			if h_base ~= h_ir then
 				err = -301
 				goto .fail
@@ -772,6 +831,9 @@ _start:
 					goto .fail
 				end
 				h_fast := r0
+				addr_stack @a0, frame.metrics
+				a1 = 2
+				invoke _print_metrics
 				if h_fast ~= h_ir then
 					err = -302
 					goto .fail
@@ -819,6 +881,7 @@ emit smem.text
 emit cpu.text
 emit osio.text
 emit osproc.text
+emit ostime.text
 emit fmt.text
 emit bfa.core
 emit ui2d.text
@@ -828,6 +891,12 @@ emit br.text
 msg_ok:   byte "BUNDLE_HASH="
 msg_fail: byte "FAIL="
 msg_simd: byte "SIMD_AVX2="
+msg_path: byte "METRIC_PATH="
+msg_draw: byte "DRAW="
+msg_upload: byte "UPLOAD="
+msg_memory: byte "MEMORY="
+msg_frame: byte "FRAME_NS="
+msg_arena: byte "ARENA="
 
 text_end:
 align 4096
@@ -841,13 +910,21 @@ chmod +x "$TMP/bundle_x64" "$TMP/bundle_a64"
 
 OUT_X64="$(run_x64 "$TMP/bundle_x64")"
 H_X64="$(printf '%s\n' "$OUT_X64" | grep '^BUNDLE_HASH=')"
+EXPECTED_HASH="BUNDLE_HASH=f8167539b4405c6d"
+if [ "${BIFROST_MAPPING_SCENE:-0}" = 1 ]; then EXPECTED_HASH="BUNDLE_HASH=8acb75873b57679c"; fi
+if [ "$H_X64" != "$EXPECTED_HASH" ]; then
+	echo "FAIL: framebuffer hash regression on sysv_x64 (got $H_X64, expected $EXPECTED_HASH)!"
+	exit 1
+fi
 X64_PATH=SSE2
 if printf '%s\n' "$OUT_X64" | grep -q '^SIMD_AVX2=1$'; then X64_PATH='SSE2 == AVX2'; else echo 'SKIP: x86 AVX2 unavailable; tested scalar ShaderIR/SSE2 only'; fi
 echo "  sysv_x64 (scalar ShaderIR == $X64_PATH): $H_X64"
+printf '%s\n' "$OUT_X64" | grep -E '^(METRIC_PATH|DRAW|UPLOAD|MEMORY|FRAME_NS|ARENA)=' || true
 if command -v qemu-aarch64 >/dev/null 2>&1; then
 	OUT_A64="$(run_a64 "$TMP/bundle_a64")"
 	H_A64="$(printf '%s\n' "$OUT_A64" | grep '^BUNDLE_HASH=')"
 	echo "  aapcs64  (ShaderIR == NEON): $H_A64"
+	printf '%s\n' "$OUT_A64" | grep -E '^(METRIC_PATH|DRAW|UPLOAD|MEMORY|FRAME_NS|ARENA)=' || true
 	if [ "$H_X64" != "$H_A64" ]; then echo "FAIL: framebuffer hash mismatch between sysv_x64 ($H_X64) and aapcs64 ($H_A64)!"; exit 1; fi
 else
 	echo 'SKIP: qemu-aarch64 unavailable; ARM64 NEON not run'
@@ -861,6 +938,7 @@ import "std/elf64_exe.asm" as elf
 import "std/mem.hydro" as smem
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
+import "std/os/time.asm" as ostime
 import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
@@ -968,6 +1046,8 @@ _start:
 			mem64[stack + frame.rargs + br.RenderArgs.arena_bytes] = t0
 			addr.near @t0, g_fb_cpu
 			mem64[stack + frame.rargs + br.RenderArgs.out_rgba] = t0
+			t0 = 0
+			mem64[stack + frame.rargs + br.RenderArgs.metrics] = t0
 			addr_stack @a0, frame.rargs
 			invoke br.render_ui_scene
 			if r1:32 ~= 0 then
@@ -1041,6 +1121,7 @@ emit uish.meta_amd_rdna2
 emit smem.text
 emit osio.text
 emit osproc.text
+emit ostime.text
 emit fmt.text
 emit bfa.core
 emit ui2d.text

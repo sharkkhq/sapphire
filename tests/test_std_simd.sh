@@ -27,7 +27,7 @@ for arch in aarch64 x86; do
     fi
 done
 
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/arch/cpu.asm std/arch/dispatch.hydro std/mem_simd.hydro std/scan.hydro std/math/vec_f16.hydro std/math/vec_f32.hydro std/math/vec_f64.hydro std/math/gemm.hydro std/math/geom.hydro std/draw2d/pixel.hydro; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/arch/cpu.asm std/arch/dispatch.hydro std/mem_simd.hydro std/scan.hydro std/math/vec_f16.hydro std/math/vec_f32.hydro std/math/vec_f64.hydro std/math/gemm.hydro std/math/geom.hydro std/bifrost/drivers/cpu_pixel.hydro; then
     echo "FAIL: SIMD Layer 1 modules must be genuinely freestanding"; exit 1
 fi
 echo "PASS: std/simd/ emits 0 bytes on import, maintains Layer 1 freestanding boundaries, and ships SPEC.md!"

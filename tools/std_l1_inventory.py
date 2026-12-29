@@ -180,7 +180,7 @@ def classify_disposition(path: str, baseline_layer: str | None, cur_layer: str, 
         return "port_wave3_parse_enc_facade"
     if top in ("hash", "crypto"):
         return "port_wave4_hash_crypto"
-    if top in ("math", "compress", "audio", "image", "draw2d", "font", "vex", "scene", "video", "time"):
+    if top in ("math", "compress", "audio", "image", "font", "vex", "scene", "video", "time"):
         return "port_wave5_math_media"
     return "port_wave6_gpu_other"
 

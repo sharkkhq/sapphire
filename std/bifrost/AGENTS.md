@@ -1,6 +1,6 @@
 # Bifrost
 
-Core describes hardware operations; drivers encode them; Ergo chooses scene operations. Keep [docs/bifrost.md](../../docs/bifrost.md) current (separate live execution from packet/build evidence). `std/draw2d/` is migrating here (`docs/draw2d-to-bifrost-migration.md`).
+Core describes hardware operations; drivers encode them; Ergo chooses scene operations. Keep [docs/bifrost.md](../../docs/bifrost.md) current (separate live execution from packet/build evidence). `std/draw2d/` is removed (`docs/draw2d-to-bifrost-migration.md`).
 
 - **Layering:** `types.asm` is data-only. Core owns resources, commands, sync, layout queries, and presentation contracts (no rendering policy, codecs, or vendor encodings). Keep static and runtime ops equivalent — select the driver once and bind directly when known; never duplicate the op list per target. Express variation via descriptors/capabilities with one canonical name per op, explicit errors, and bounded writes.
 - **Formats & layout:** `format_info` returns immutable block size, bytes/block, sRGB, and sampling requirements (`nil` if unknown). Check all required `format_usage(&caps, fmt)` bits (`USAGE_SAMPLE`, `USAGE_LINEAR`, `USAGE_COLOR`, `USAGE_DEPTH`) — never infer from family bits. Ergo creation filters default to auto (nearest on point-only formats); reject unsupported explicit filtering pre-allocation; use `NEAREST_FILTER` for explicit nearest. Use `binding_stride` for packed offsets, not allocation budget.

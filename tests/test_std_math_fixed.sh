@@ -17,13 +17,13 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Zero-Byte Import & 6-ABI Proofs (math_fixed, color, tonemap) ==="
 cat > "$TMP/imp_only.asm" <<'EOF'
 import "std/math/fixed.hydro" as mf
-import "std/draw2d/color.hydro" as col
-import "std/draw2d/tonemap.hydro" as tm
+import "std/bifrost/color.hydro" as col
+import "std/bifrost/ui2d_ops.hydro" as tm
 EOF
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$SAPPHIRE" build --target "$abi" "$TMP/imp_only.asm" -o "$TMP/imp_$abi.bin"
 	[ "$(wc -c < "$TMP/imp_$abi.bin")" -eq 0 ] || { echo "FAIL: 0-byte import on $abi"; exit 1; }
-	out="$("$SAPPHIRE" check --target "$abi" --check-unemitted --std-pin --pin-safe --lint --fmt std/draw2d/tonemap.hydro)"
+	out="$("$SAPPHIRE" check --target "$abi" --check-unemitted --std-pin --pin-safe --lint --fmt std/bifrost/ui2d_ops.hydro)"
 	echo "$out" | grep -qE "[0-9]+ proven, 0 violated, 0 unproven, 0 findings" || {
 		echo "FAIL: 6-ABI check on $abi:"
 		echo "$out"
@@ -35,8 +35,8 @@ echo "  PASS: 0-byte import & 35/35 contracts PROVEN across all 6 ABIs"
 echo "=== 2. Dual-Arch Runtime & Cross-Arch Bit-Parity Tests ==="
 cat > "$TMP/suite.hydro" <<'EOF'
 import "std/math/fixed.hydro" as mf
-import "std/draw2d/color.hydro" as col
-import "std/draw2d/tonemap.hydro" as tm
+import "std/bifrost/color.hydro" as col
+import "std/bifrost/ui2d_ops.hydro" as tm
 
 region text
 function abs_diff_i64(a: i64, b: i64): u64
@@ -186,8 +186,8 @@ cat > "$TMP/harness.asm" <<EOF
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
 import "std/math/fixed.hydro" as mf
-import "std/draw2d/color.hydro" as col
-import "std/draw2d/tonemap.hydro" as tm
+import "std/bifrost/color.hydro" as col
+import "std/bifrost/ui2d_ops.hydro" as tm
 import "$TMP/suite.asm" as suite
 
 org hex.ORG_BASE

@@ -5,20 +5,20 @@ source "$(dirname "$0")/test_common.sh"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. std/draw2d/motion.hydro 0-Byte Import & Layer 1 Freestanding Boundary ==="
+echo "=== 1. std/bifrost/motion.hydro 0-Byte Import & Layer 1 Freestanding Boundary ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/draw2d/motion.hydro" as motion
+import "std/bifrost/motion.hydro" as motion
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
 	./sapphire build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
 	sz=$(wc -c < "$TMP/imp_${tgt}.bin")
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: importing std/draw2d/motion.hydro emitted $sz bytes on $tgt"
+		echo "FAIL: importing std/bifrost/motion.hydro emitted $sz bytes on $tgt"
 		exit 1
 	fi
 done
-if grep -nE '^\s*import |(os/linux|abi/linux|syscall|svc\b)' std/draw2d/motion.hydro; then
-	echo "FAIL: std/draw2d/motion.hydro must remain dependency-free and Layer 1 freestanding"
+if grep -nE '^\s*import |(os/linux|abi/linux|syscall|svc\b)' std/bifrost/motion.hydro; then
+	echo "FAIL: std/bifrost/motion.hydro must remain dependency-free and Layer 1 freestanding"
 	exit 1
 fi
 echo "PASS: 0-byte import on all 6 ABIs, zero imports, freestanding!"
@@ -26,12 +26,12 @@ echo "PASS: 0-byte import on all 6 ABIs, zero imports, freestanding!"
 echo "=== 2. 6-ABI Contract, Pin-Safe, No-SIMD, Lint & Fmt Proof ==="
 ./sapphire check \
 	--target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/draw2d/motion.hydro
+	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/bifrost/motion.hydro
 echo "PASS: common 6-ABI contract/fmt/lint proof clean!"
 
 echo "=== 3. Dual-Arch Runtime Differential & Boundary Tests ==="
 cat > "$TMP/lib_wrap.asm" <<'EOF'
-import "std/draw2d/motion.hydro" as motion
+import "std/bifrost/motion.hydro" as motion
 
 export k_ease_out_cubic, function
 export k_ease_in_out_cubic, function
@@ -733,4 +733,4 @@ if [ "$X64_CAN_RUN" -ne 1 ] && [ "$A64_CAN_RUN" -ne 1 ]; then
 	exit 1
 fi
 
-echo "PASS: tests/test_std_draw2d_motion.sh"
+echo "PASS: tests/test_std_bifrost_motion.sh"

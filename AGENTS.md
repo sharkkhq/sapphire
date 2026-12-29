@@ -20,7 +20,7 @@ When a defect class is generalizable, close the tooling gap (or file a focused f
 - **ABI overlaps & limits:** On `aapcs64`, `abi.arg0`/`ret0` share `x0` and `arg1`/`ret1` share `x1` — save or `assert_distinct` before writing `ret0`. On `sysv_x64`, `ret1`/`arg2` share `rdx`. On `win64_x64`, only `abi.arg0..arg3` exist.
 - **Pin-safety & 0-byte import:** Reusable libraries must emit **0 bytes on import** (`region` + caller `emit`) and never clobber `abi.s5`, `r15` (x64), `x28` (AArch64), or `x18` (`darwin_a64`/`win64_a64`).
 - **Hydro sources:** Import canonical `.hydro` directly; never generate or track `.asm` companions (`make check-hydro-sources`).
-- **Graphics:** `std/draw2d/` is deprecated and migrating to `std/bifrost/` (`docs/draw2d-to-bifrost-migration.md`); use Bifrost for all new rendering.
+- **Graphics:** `std/draw2d/` is removed; use `std/bifrost/` (`docs/draw2d-to-bifrost-migration.md`) for all rendering.
 
 ## Ergonomics & Reuse
 - **Portable `do ... end` by default** across all 6 ABIs (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`): use `abi.*`, `:=`, `sext*`/`zext*`, `addr.near`, `addr_stack`, `invoke`/`tail_invoke`/`invoke_ind`, `sys_trap`, `frame save ... locals(...) align 16`, `match`/`when` (0..4095), `struct Name, layout=c` + `assert`, `enum`, `alias`, `dll_import`, and `std/host_exe.asm`. Root files default to 64-bit; rely on `std/` auto-resolution and `sapphire.toml` (no `-I .` or `../../`).

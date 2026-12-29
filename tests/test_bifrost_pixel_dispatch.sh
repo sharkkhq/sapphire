@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# tests/test_draw2d_pixel_dispatch.sh — Issue #375: Baseline-safe typed pixel kernel dispatch
+# tests/test_bifrost_pixel_dispatch.sh — Issue #375: Baseline-safe typed pixel kernel dispatch
 # Verifies:
-#   1. 0-byte import on all 6 ABIs and Layer 1 freestanding boundary for std/draw2d/pixel_dispatch.hydro.
-#   2. 6-ABI contract, pin-safe, lint, and fmt proofs on std/draw2d/pixel_dispatch.hydro and pixel.hydro.
+#   1. 0-byte import on all 6 ABIs and Layer 1 freestanding boundary for std/bifrost/drivers/cpu_pixel_dispatch.hydro.
+#   2. 6-ABI contract, pin-safe, lint, and fmt proofs on std/bifrost/drivers/cpu_pixel_dispatch.hydro and pixel.hydro.
 #   3. Disassembly & code-size inspection on sysv_x64 and aapcs64:
 #      - Zero AVX/AVX2 instructions in baseline pixel_dispatch and baseline pixel.text on x86-64.
 #      - Real AVX2 instructions (vpshufb/vpbroadcastd/vzeroupper) in pixel.text_avx2 on x86-64.
@@ -22,18 +22,18 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Freestanding Boundary ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/draw2d/pixel_dispatch.hydro" as pxd
+import "std/bifrost/drivers/cpu_pixel_dispatch.hydro" as pxd
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
 	"$SAP" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
 	sz="$(wc -c < "$TMP/imp_${tgt}.bin")"
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: importing std/draw2d/pixel_dispatch.hydro emitted $sz bytes on $tgt"
+		echo "FAIL: importing std/bifrost/drivers/cpu_pixel_dispatch.hydro emitted $sz bytes on $tgt"
 		exit 1
 	fi
 done
-if grep -nE '(os/linux|abi/linux|syscall|\bsvc\b)' "$ROOT/std/draw2d/pixel_dispatch.hydro"; then
-	echo "FAIL: std/draw2d/pixel_dispatch.hydro must remain Layer 1 freestanding"
+if grep -nE '(os/linux|abi/linux|syscall|\bsvc\b)' "$ROOT/std/bifrost/drivers/cpu_pixel_dispatch.hydro"; then
+	echo "FAIL: std/bifrost/drivers/cpu_pixel_dispatch.hydro must remain Layer 1 freestanding"
 	exit 1
 fi
 echo "PASS: 0-byte import across all 6 ABIs and freestanding boundary verified."
@@ -42,18 +42,18 @@ echo "=== 2. 6-ABI Contract, Pin-Safe, Lint & Fmt Proofs ==="
 "$SAP" check \
 	--target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 \
 	--check-unemitted --std-pin --pin-safe --lint --fmt \
-	"$ROOT/std/draw2d/pixel.hydro"
+	"$ROOT/std/bifrost/drivers/cpu_pixel.hydro"
 "$SAP" check \
 	--target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 \
 	--check-unemitted --std-pin --pin-safe --lint --fmt \
-	"$ROOT/std/draw2d/pixel_dispatch.hydro"
+	"$ROOT/std/bifrost/drivers/cpu_pixel_dispatch.hydro"
 echo "PASS: 6-ABI contract/pin-safe/lint/fmt proofs clean."
 
 echo "=== 3. Disassembly & Code-Size Verification (sysv_x64 + aapcs64) ==="
 cat > "$TMP/disasm_probe.asm" <<'EOF'
 import "std/arch/cpu.asm" as cpu
-import "std/draw2d/pixel.hydro" as px
-import "std/draw2d/pixel_dispatch.hydro" as pxd
+import "std/bifrost/drivers/cpu_pixel.hydro" as px
+import "std/bifrost/drivers/cpu_pixel_dispatch.hydro" as pxd
 
 export d_select_row, function
 export d_select_rect, function
@@ -300,7 +300,7 @@ cat > "$TMP/dispatch_test.hydro" <<'EOF'
 module_version 1, 0, 0
 
 import "std/arch/cpu.asm" as cpu
-import "std/draw2d/pixel_dispatch.hydro" as pxd
+import "std/bifrost/drivers/cpu_pixel_dispatch.hydro" as pxd
 
 const GUARD_PX: u32 = 0xA55A5AA5
 const GUARD_COUNT: usize = 8
@@ -423,8 +423,8 @@ EOF
 cat > "$TMP/dispatch_main.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/arch/cpu.asm" as cpu
-import "std/draw2d/pixel.hydro" as px
-import "std/draw2d/pixel_dispatch.hydro" as pxd
+import "std/bifrost/drivers/cpu_pixel.hydro" as px
+import "std/bifrost/drivers/cpu_pixel_dispatch.hydro" as pxd
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
 import "std/fmt.hydro" as fmt
@@ -536,4 +536,4 @@ if [ "$H_X64" != "$H_A64" ]; then
 	exit 1
 fi
 echo "PASS: SSE2, AVX2, host-auto, and ARM64 NEON outputs are byte-for-byte identical ($H_X64)!"
-echo "PASS: tests/test_draw2d_pixel_dispatch.sh"
+echo "PASS: tests/test_bifrost_pixel_dispatch.sh"

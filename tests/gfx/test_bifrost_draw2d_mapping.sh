@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bifrost operation mapping: frozen draw2d oracle, CPU dispatch and headless UI2D.
+# Bifrost operation mapping: frozen scalar oracle, CPU dispatch and headless UI2D.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -32,77 +32,128 @@ import "std/bifrost/geom.hydro" as geom
 import "std/bifrost/motion.hydro" as motion
 import "std/bifrost/drivers/cpu_pixel.hydro" as px
 import "std/bifrost/drivers/cpu_pixel_dispatch.hydro" as pxd
-import "std/draw2d/atlas.hydro" as old_atlas
-import "std/draw2d/blit.hydro" as old_blit
-import "std/draw2d/blur.hydro" as old_blur
-import "std/draw2d/color.hydro" as old_color
-import "std/draw2d/geom.hydro" as old_geom
-import "std/draw2d/motion.hydro" as old_motion
-import "std/draw2d/icon.hydro" as old_icon
-import "std/draw2d/tonemap.hydro" as old_tone
-import "std/draw2d/pixel.hydro" as old_px
 
 region text
 	function same(a: *const u8, b: *const u8, n: usize): bool
 		for i in 0 ..< n do if a[i] ~= b[i] then return false end end
 		return true
 	end
+	function ref_swizzle_row(p: *u32, n: u64)
+		for i in 0 ..< n do local v = p[i]; p[i] = (v & 0xff00ff00) | ((v & 255) << 16) | ((v >> 16) & 255) end
+	end
+	function ref_swizzle_rect(p: *u32, stride: u64, w: u64, h: u64)
+		for y in 0 ..< h do ref_swizzle_row(&p[y * stride], w) end
+	end
+	function ref_fill_rect(p: *u32, stride: u64, dims: u64, v: u32)
+		for y in 0 ..< (dims >> 32) do for x in 0 ..< (dims & 0xffffffff) do p[y * stride + x] = v end end
+	end
+	function ref_box(p: *u32, w: u32, h: u32, stride: u32, radius: u32, scratch: *u32)
+		local r = radius as i64; if r > 128 then r = 128 end
+		for y in 0 as i64 ..< h as i64 do
+			for x in 0 as i64 ..< w as i64 do
+				local a: u64 = 0; local rr: u64 = 0; local g: u64 = 0; local b: u64 = 0
+				for k in 0 - r ..< r + 1 do
+					local xx = x + k; if xx < 0 then xx = 0 elseif xx >= w as i64 then xx = w as i64 - 1 end
+					local v = p[y as u64 * stride as u64 + xx as u64]; a += (v as u64) >> 24; rr += ((v as u64) >> 16) & 255; g += ((v as u64) >> 8) & 255; b += (v as u64) & 255
+				end
+				local n = (2 * r + 1) as u64; scratch[x as u64] = (((a + n / 2) / n) << 24) as u32 | (((rr + n / 2) / n) << 16) as u32 | (((g + n / 2) / n) << 8) as u32 | ((b + n / 2) / n) as u32
+			end
+			for x in 0 as u64 ..< w as u64 do p[y as u64 * stride as u64 + x] = scratch[x] end
+		end
+		for x in 0 as i64 ..< w as i64 do
+			for y in 0 as i64 ..< h as i64 do
+				local a: u64 = 0; local rr: u64 = 0; local g: u64 = 0; local b: u64 = 0
+				for k in 0 - r ..< r + 1 do
+					local yy = y + k; if yy < 0 then yy = 0 elseif yy >= h as i64 then yy = h as i64 - 1 end
+					local v = p[yy as u64 * stride as u64 + x as u64]; a += (v as u64) >> 24; rr += ((v as u64) >> 16) & 255; g += ((v as u64) >> 8) & 255; b += (v as u64) & 255
+				end
+				local n = (2 * r + 1) as u64; scratch[y as u64] = (((a + n / 2) / n) << 24) as u32 | (((rr + n / 2) / n) << 16) as u32 | (((g + n / 2) / n) << 8) as u32 | ((b + n / 2) / n) as u32
+			end
+			for y in 0 as u64 ..< h as u64 do p[y * stride as u64 + x as u64] = scratch[y] end
+		end
+	end
+	function ref_half(h: u32): u32
+		local e = (h >> 10) & 31; local m = h & 1023
+		if e == 0 then return color.from_linear12((m >> 8) * 4095 / 65536) end
+		if e == 31 then if m ~= 0 or (h & 0x8000) ~= 0 then return 0 end; return 255 end
+		if (h & 0x8000) ~= 0 then return 0 end
+		if e >= 24 then return 255 end
+		if e < 9 then local v = (m + 1024) >> (9 - e); local d = v as u64 + 65536; return color.from_linear12(((v as u64 * 4095 + d / 2) / d) as u32) end
+		local v = ((m + 1024) as u64) << (e - 9) as u64
+		local d = v + 65536
+		local lin = ((v * 4095) as u32 as u64 + d / 2) / d
+		if lin > 4095 then lin = 4095 end
+		return color.from_linear12(lin as u32)
+	end
 	function pixel(features: u64): i32
 		local a: [1400]u32; local b: [1400]u32
 		for i in 0 as usize ..< 1400 do a[i] = i as u32 * 0x1020304 + 0x12345678; b[i] = a[i] end
+		local state: u32 = 0x12345678
+		for i in 0 as usize ..< 1027 do state = state * 1664525 + 1013904223; a[i] = state; b[i] = state end
 		pxd.swizzle_argb_rgba_row_with_features(&a[0], 1027, features)
-		old_px.swizzle_rb_row(&b[0], 1027)
+		ref_swizzle_row(&b[0], 1027)
 		if not same(&a[0] as *const u8, &b[0] as *const u8, 5600) then return 10 end
 		pxd.swizzle_argb_rgba_rect_with_features(&a[0], 43, 37, 29, features)
-		old_px.swizzle_rb_rect(&b[0], 43, 37, 29)
+		ref_swizzle_rect(&b[0], 43, 37, 29)
 		if not same(&a[0] as *const u8, &b[0] as *const u8, 5600) then return 11 end
 		pxd.fill_u32_rect_with_features(&a[0], 43, 37 | (29 as u64 << 32), 0xA1B2C3D4, features)
-		old_px.fill_u32_rect(&b[0], 43, 37 | (29 as u64 << 32), 0xA1B2C3D4)
+		ref_fill_rect(&b[0], 43, 37 | (29 as u64 << 32), 0xA1B2C3D4)
 		if not same(&a[0] as *const u8, &b[0] as *const u8, 5600) then return 12 end
-		pxd.swizzle_argb_rgba_row(&a[0], 1027); old_px.swizzle_rb_row(&b[0], 1027)
-		pxd.swizzle_argb_rgba_rect(&a[0], 43, 37, 29); old_px.swizzle_rb_rect(&b[0], 43, 37, 29)
-		pxd.fill_u32_rect(&a[0], 43, 37 | (29 as u64 << 32), 0x12345678); old_px.fill_u32_rect(&b[0], 43, 37 | (29 as u64 << 32), 0x12345678)
+		pxd.swizzle_argb_rgba_row(&a[0], 1027); ref_swizzle_row(&b[0], 1027)
+		pxd.swizzle_argb_rgba_rect(&a[0], 43, 37, 29); ref_swizzle_rect(&b[0], 43, 37, 29)
+		pxd.fill_u32_rect(&a[0], 43, 37 | (29 as u64 << 32), 0x12345678); ref_fill_rect(&b[0], 43, 37 | (29 as u64 << 32), 0x12345678)
 		if not same(&a[0] as *const u8, &b[0] as *const u8, 5600) then return 13 end
-		local f: [128]f32; local g: [128]f32
-		px.rgba8_to_f32x4_linear(&f[0], &a[0] as *const u8, 32); old_px.rgba8_to_f32x4_linear(&g[0], &b[0] as *const u8, 32)
-		if not same(&f[0] as *const u8, &g[0] as *const u8, 512) then return 14 end
-		px.f32x4_to_rgba8_linear(&a[0] as *u8, &f[0], 32); old_px.f32x4_to_rgba8_linear(&b[0] as *u8, &g[0], 32)
-		if not same(&a[0] as *const u8, &b[0] as *const u8, 128) then return 15 end
+		local f: [128]f32
+		local rt: [32]u32
+		px.rgba8_to_f32x4_linear(&f[0], &a[0] as *const u8, 32)
+		px.f32x4_to_rgba8_linear(&rt[0] as *u8, &f[0], 32)
+		if not same(&a[0] as *const u8, &rt[0] as *const u8, 128) then return 15 end
 		for i in 0 as usize ..< 1400 do a[i] = i as u32 * 0x1020304 + 0x12345678; b[i] = a[i] end
 		local scratch_a: [43]u32; local scratch_b: [43]u32
-		px.box_separable(&a[0], 37, 29, 43, 3, &scratch_a[0]); old_blur.box_separable(&b[0], 37, 29, 43, 3, &scratch_b[0])
+		px.box_separable(&a[0], 37, 29, 43, 3, &scratch_a[0]); ref_box(&b[0], 37, 29, 43, 3, &scratch_b[0])
 		if not same(&a[0] as *const u8, &b[0] as *const u8, 5600) then return 16 end
 		return 0
 	end
 	function resources(): i32
-		local n: [32]ops.AtlasNode; local o: [32]old_atlas.AtlasNode
-		local a: ops.Atlas; local b: old_atlas.Atlas
-		if not ops.atlas_init(&a, &n[0], 32, (32 as u64 << 32) | 32) or not old_atlas.init(&b, &o[0], 32, (32 as u64 << 32) | 32) then return 20 end
+		local n: [32]ops.AtlasNode
+		local a: ops.Atlas
+		if not ops.atlas_init(&a, &n[0], 32, (32 as u64 << 32) | 32) then return 20 end
+		local packed_area: u64 = 0
 		for i in 0 as u32 ..< 8 do
-			local x: [2]u32; local y: [2]u32
+			local xy: [2]u32
 			local w = (i * 5) % 13 + 1; local h = (i * 3) % 11 + 1
-			if ops.atlas_pack(&a, w, h, &x[0]) ~= old_atlas.pack(&b, w, h, &y[0]) then return 21 end
-			if x[0] ~= y[0] or x[1] ~= y[1] then return 22 end
+			if ops.atlas_pack(&a, w, h, &xy[0]) == 1 then
+				if xy[0] + w > 32 or xy[1] + h > 32 then return 22 end
+				packed_area += (w * h) as u64
+			end
 		end
-		if ops.atlas_occupancy(&a) ~= old_atlas.occupancy(&b) then return 23 end
-		ops.atlas_reset(&a); old_atlas.reset(&b)
-		if a.node_len ~= b.node_len or a.used_area ~= b.used_area then return 24 end
+		if packed_area == 0 or a.used_area ~= packed_area or ops.atlas_occupancy(&a) == 0 then return 23 end
+		ops.atlas_reset(&a)
+		if a.node_len ~= 1 or a.used_area ~= 0 then return 24 end
 		local icon: [10]u8; local dst: [10]u8; local ref: [10]u8
 		for i in 0 as usize ..< 10 do icon[i] = i as u8 * 13 end
 		local desc: ops.IconDesc = { cov_off = 8, width = 2, height = 1 }
-		local old_desc: old_icon.IconDesc = { cov_off = 8, width = 2, height = 1 }
-		local p, wh = ops.icon_get(&desc, 1, 0); local q, old_wh = old_icon.get(&old_desc, 1, 0)
-		if p as u64 ~= (&desc as u64) + 8 or q as u64 ~= (&old_desc as u64) + 8 or wh ~= old_wh then return 25 end
-		if ops.icon_dilate_bold(&dst[0], &icon[0], 5, 2, 5, 5) ~= old_icon.dilate_bold(&ref[0], &icon[0], 5, 2, 5, 5) then return 26 end
-		if not same(&dst[0], &ref[0], 10) then return 27 end
-		for i in 0 as u32 ..< 256 do
-			if color.to_linear12(i) ~= old_color.to_linear12(i) or color.from_linear12(i * 16) ~= old_color.from_linear12(i * 16) then return 28 end
-			if color.premul_px(i * 0x01020304) ~= old_blit.premul_px(i * 0x01020304) then return 29 end
-			if color.unpremul_px(i * 0x01020304) ~= old_blit.unpremul_px(i * 0x01020304) then return 30 end
-			if color.lerp_rgb(i * 0x01020304, 0xFF112233, i) ~= old_blit.lerp_rgb(i * 0x01020304, 0xFF112233, i) then return 31 end
+		local p, wh = ops.icon_get(&desc, 1, 0)
+		if p as u64 ~= (&desc as u64) + 8 or wh ~= 0x00010002 then return 25 end
+		if ops.icon_dilate_bold(&dst[0], &icon[0], 5, 2, 5, 5) < 0 then return 26 end
+		for y in 0 as usize ..< 2 do
+			for x in 0 as usize ..< 5 do
+				local best = icon[y * 5 + x]
+				if x > 0 and icon[y * 5 + x - 1] > best then best = icon[y * 5 + x - 1] end
+				ref[y * 5 + x] = best
+			end
 		end
+		if not same(&dst[0], &ref[0], 10) then return 27 end
+		if color.to_linear12(0) ~= 0 or color.to_linear12(255) ~= 4095 then return 28 end
+		if color.from_linear12(0) ~= 0 or color.from_linear12(4095) ~= 255 then return 28 end
+		for i in 0 as u32 ..< 255 do
+			if color.to_linear12(i) > color.to_linear12(i + 1) then return 28 end
+		end
+		if color.premul_px(0x80FFFFFF) ~= 0x80808080 or color.premul_px(0x00FFFFFF) ~= 0 then return 29 end
+		if color.unpremul_px(0x80808080) ~= 0x80FFFFFF or color.unpremul_px(0x00123456) ~= 0 then return 30 end
+		if color.lerp_rgb(0xFF000000, 0xFF112233, 0) ~= 0xFF000000 or color.lerp_rgb(0xFF000000, 0xFF112233, 255) ~= 0xFF112233 then return 31 end
+		if ops.half_to_alpha_u8(0x0000) ~= 0 or ops.half_to_alpha_u8(0x3c00) ~= 255 or ops.half_to_alpha_u8(0x3800) ~= 128 or ops.half_to_alpha_u8(0x8000) ~= 0 or ops.half_to_alpha_u8(0x7c00) ~= 255 or ops.half_to_alpha_u8(0x7e00) ~= 0 then return 32 end
 		for i in 0 as u32 ..< 65536 do
-			if ops.half_to_alpha_u8(i) ~= old_tone.half_to_alpha_u8(i) then return 32 end
 			local e = (i >> 10) & 31
 			if e >= 9 and e < 24 and (i & 0x8000) == 0 then
 				local m = (i & 1023) + 1024
@@ -111,32 +162,33 @@ region text
 				local lin = (v * 4095 + d / 2) / d
 				if lin > 4095 then lin = 4095 end
 				if ops.half_to_srgb_u8(i) ~= color.from_linear12(lin as u32) then return 32 end
-			elseif ops.half_to_srgb_u8(i) ~= old_tone.half_to_srgb_u8(i) then return 32 end
+			elseif ops.half_to_srgb_u8(i) ~= ref_half(i) then return 100 + e as i32 end
 		end
 		if ops.half_to_srgb_u8(0x7bff) ~= 255 or ops.half_to_srgb_u8(0x7c00) ~= 255 or ops.half_to_srgb_u8(0x7e00) ~= 0 then return 35 end
 		if ops.half_to_srgb_u8(0x4c01) ~= color.from_linear12(3854) or ops.half_to_srgb_u8(0x4fff) ~= color.from_linear12(3971) then return 37 end
-		if ops.half_to_srgb_u8(0x4c01) == old_tone.half_to_srgb_u8(0x4c01) then return 38 end
+		if ops.half_to_srgb_u8(0x4c01) == ref_half(0x4c01) then return 38 end
 		if ops.rgba16f_to_xrgb8888(0x3c007bff7bff7bff) ~= 0xffffffff then return 36 end
 		local vp: ops.AspectViewport = { src_w = 13, src_h = 7, dst_w = 37, dst_h = 29, ..0 }
-		local old_vp: old_blit.AspectViewport = { src_w = 13, src_h = 7, dst_w = 37, dst_h = 29, ..0 }
-		ops.aspect_viewport_compute(&vp); old_blit.aspect_viewport_compute(&old_vp)
-		if vp.vp_x ~= old_vp.vp_x or vp.vp_y ~= old_vp.vp_y or vp.vp_w ~= old_vp.vp_w or vp.vp_h ~= old_vp.vp_h then return 33 end
+		ops.aspect_viewport_compute(&vp)
+		if vp.vp_x ~= 0 or vp.vp_y ~= 5 or vp.vp_w ~= 37 or vp.vp_h ~= 19 then return 33 end
 		local source: [364]u8
 		for i in 0 as usize ..< 364 do source[i] = i as u8 end
-		local aout: [4300]u8; local bout: [4300]u8
-		ops.aspect_rgba_to_bgra(&source[0], &aout[0], &vp, 0x12345678); old_blit.aspect_rgba_to_bgra(&source[0], &bout[0], &old_vp, 0x12345678)
-		if not same(&aout[0], &bout[0], 4292) then return 34 end
+		local aout: [4300]u8
+		ops.aspect_rgba_to_bgra(&source[0], &aout[0], &vp, 0x12345678)
+		local top_px = aout[0] as u32 | (aout[1] as u32 << 8) | (aout[2] as u32 << 16) | (aout[3] as u32 << 24)
+		if top_px ~= 0x12345678 then return 34 end
+		local mid_off: usize = (5 * 37) * 4
+		if aout[mid_off] ~= source[2] or aout[mid_off + 1] ~= source[1] or aout[mid_off + 2] ~= source[0] or aout[mid_off + 3] ~= source[3] then return 34 end
 		return 0
 	end
 	function helpers(): i32
-		local a: geom.RectI32 = { x0 = -3, y0 = 2, x1 = 12, y1 = 17 }; local b: old_geom.RectI32 = { x0 = -3, y0 = 2, x1 = 12, y1 = 17 }
-		if geom.rect_contains_pt(&a, 4, 5) ~= old_geom.rect_contains_pt(&b, 4, 5) then return 40 end
-		if geom.checked_surface_bytes(37, 29, 43, 4, 2) ~= old_geom.checked_surface_bytes(37, 29, 43, 4, 2) then return 41 end
-		if motion.ease_out_cubic(32768) ~= old_motion.ease_out_cubic(32768) then return 42 end
+		local a: geom.RectI32 = { x0 = -3, y0 = 2, x1 = 12, y1 = 17 }
+		if not geom.rect_contains_pt(&a, 4, 5) or geom.rect_contains_pt(&a, 12, 5) or geom.rect_contains_pt(&a, -4, 5) then return 40 end
+		if geom.checked_surface_bytes(37, 29, 43, 4, 2) ~= 9976 then return 41 end
+		if motion.ease_out_cubic(0) ~= 0 or motion.ease_out_cubic(65536) ~= 65536 or motion.ease_out_cubic(32768) ~= 57344 then return 42 end
 		local sp: motion.ScrollbarSpec = { track_len = 100, viewport_len = 20, content_len = 300, scroll_pos = 12, min_thumb = 4, ..0 }
-		local osp: old_motion.ScrollbarSpec = { track_len = 100, viewport_len = 20, content_len = 300, scroll_pos = 12, min_thumb = 4, ..0 }
-		local v, n = motion.scrollbar_thumb(&sp); local ov, on = old_motion.scrollbar_thumb(&osp)
-		if v ~= ov or n ~= on then return 43 end
+		local v, n = motion.scrollbar_thumb(&sp)
+		if n < 4 or n > 100 or v + n > 100 then return 43 end
 		local q: i64 = 0
 		if geom.mul_q16(&q, 0x7fffffffffffffff, 65536) ~= 0 or q ~= 0x7fffffffffffffff then return 44 end
 		if geom.mul_q16(&q, -0x7fffffffffffffff, 65536) ~= 0 or q ~= -0x7fffffffffffffff then return 45 end
@@ -211,15 +263,6 @@ import "std/bifrost/geom.hydro" as geom
 import "std/bifrost/motion.hydro" as motion
 import "std/bifrost/drivers/cpu_pixel.hydro" as px
 import "std/bifrost/drivers/cpu_pixel_dispatch.hydro" as pxd
-import "std/draw2d/atlas.hydro" as old_atlas
-import "std/draw2d/blit.hydro" as old_blit
-import "std/draw2d/blur.hydro" as old_blur
-import "std/draw2d/color.hydro" as old_color
-import "std/draw2d/geom.hydro" as old_geom
-import "std/draw2d/motion.hydro" as old_motion
-import "std/draw2d/icon.hydro" as old_icon
-import "std/draw2d/tonemap.hydro" as old_tone
-import "std/draw2d/pixel.hydro" as old_px
 import "$TMP/mapping.hydro" as mapping
 assert cpu.FEAT_AVX2 == 8
 org host.ORG_BASE
@@ -276,18 +319,6 @@ if_arch x86_64
 	emit px.text_avx2
 end
 emit pxd.text
-emit old_atlas.text
-emit old_blit.text
-emit old_blit.text_aspect
-emit old_blur.text
-emit old_color.text
-emit old_color.rodata
-emit old_geom.text
-emit old_motion.text
-emit old_icon.text
-emit old_tone.text
-emit old_px.text
-emit old_px.rodata
 msg_avx2: byte "SIMD=AVX2", 10
 msg_base: byte "SIMD=BASE", 10
 text_end:

@@ -16,11 +16,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Pin-Safety Check across ALL 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/surface.hydro" as blit
+import "std/bifrost/color.hydro" as color
 import "std/font/ttf.hydro" as ttf
-import "std/draw2d/sdf.hydro" as sdf
+import "std/bifrost/ui2d.hydro" as ui
+import "std/bifrost/bifrost.asm" as bf
 import "std/font/boxdraw.hydro" as bd
-import "std/draw2d/icon.hydro" as icon
+import "std/bifrost/ui2d_ops.hydro" as icon
 import "std/image/types.asm" as it
 import "std/image/qoi.hydro" as qoi
 import "std/image/proc.hydro" as iproc
@@ -51,11 +53,13 @@ echo "=== 2. Emitted 6-ABI Contract & Pin-Safety Proofs (--contracts --pin-safe)
 cat > "$TMP/emit_all_gfx.asm" <<'EOF'
 import "std/parse.hydro" as prs
 import "std/json.hydro" as js
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/surface.hydro" as blit
+import "std/bifrost/color.hydro" as color
 import "std/font/ttf.hydro" as ttf
-import "std/draw2d/sdf.hydro" as sdf
+import "std/bifrost/ui2d.hydro" as ui
+import "std/bifrost/bifrost.asm" as bf
 import "std/font/boxdraw.hydro" as bd
-import "std/draw2d/icon.hydro" as icon
+import "std/bifrost/ui2d_ops.hydro" as icon
 import "std/image/qoi.hydro" as qoi
 import "std/image/proc.hydro" as iproc
 import "std/math/math3d.hydro" as m3d
@@ -70,11 +74,13 @@ emit prs.text_fp
 emit js.text
 emit js.text_fp
 emit blit.text
-emit blit.text_op
+emit color.text
+emit color.rodata
 emit ttf.text
-emit sdf.text
+emit ui.text
+emit bf.core
 emit bd.text
-emit icon.text
+emit icon.icon
 emit qoi.text
 emit iproc.text
 emit m3d.text
@@ -105,11 +111,13 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/parse.hydro" as prs
 import "std/json.hydro" as js
 import "std/compress/deflate.hydro" as deflate
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/surface.hydro" as blit
+import "std/bifrost/color.hydro" as color
 import "std/font/ttf.hydro" as ttf
-import "std/draw2d/sdf.hydro" as sdf
+import "std/bifrost/ui2d.hydro" as ui
+import "std/bifrost/bifrost.asm" as bf
 import "std/font/boxdraw.hydro" as bd
-import "std/draw2d/icon.hydro" as icon
+import "std/bifrost/ui2d_ops.hydro" as icon
 import "std/image/types.asm" as it
 import "std/image/qoi.hydro" as qoi
 import "std/image/png.hydro" as png
@@ -207,23 +215,6 @@ _start:
 	and rsp, -16
 	sub rsp, 64
 
-	// ---- 1. blit._blit_udiv64 (#DE fix on win64_x64!) ----
-	call load_sentinels
-	mov rcx, 1000
-	mov rdx, 7
-	call blit._blit_udiv64
-	call check_sentinels
-	cmp rax, 142
-	jne .fail_1
-
-	call load_sentinels
-	mov rcx, 42
-	xor rdx, rdx
-	call blit._blit_udiv64
-	call check_sentinels
-	test rax, rax
-	jnz .fail_1
-
 	// ---- 2. ttf._ttf_sdiv64 (#DE fix on win64_x64!) ----
 	call load_sentinels
 	mov rcx, -1000
@@ -249,71 +240,32 @@ _start:
 	cmp rax, -42
 	jne .fail_2
 
-	// ---- 3. blit.surface_init (5 args) + fill_rect (6 args) + fill_rect_op (3 args) + vgrad_rect (6 args) ----
 	call load_sentinels
+	// ---- 3. Bifrost surface init/fill and color operations ----
 	lea rcx, [rel surf]
 	lea rdx, [rel fb]
-	mov r8d, 16
-	mov r9d, 16
-	mov qword [rsp + 32], 16
+	mov r8d, 8
+	mov r9d, 8
+	mov dword [rsp + 32], 8
 	call blit.surface_init
 	call check_sentinels
-	test rax, rax
-	jnz .fail_3
-
-	call load_sentinels
-	lea rcx, [rel surf]
-	mov edx, 2
-	mov r8d, 2
-	mov r9d, 4
-	mov qword [rsp + 32], 4
-	mov r10d, 0xff112233
-	mov [rsp + 40], r10
-	call blit.fill_rect
-	call check_sentinels
-	lea r10, [rel fb]
-	mov eax, [r10 + (2 * 16 + 2) * 4]
-	cmp eax, 0xff112233
+	cmp rax, 0
 	jne .fail_3
-
-	// fill_rect_op (<= 4-arg BlitRect descriptor!)
-	lea r10, [rel rect_op]
-	mov dword [r10 + 0], 6
-	mov dword [r10 + 4], 6
-	mov dword [r10 + 8], 2
-	mov dword [r10 + 12], 2
-	call load_sentinels
-	lea rcx, [rel surf]
-	lea rdx, [rel rect_op]
-	mov r8d, 0xff445566
-	call blit.fill_rect_op
-	call check_sentinels
-	lea r10, [rel fb]
-	mov eax, [r10 + (6 * 16 + 6) * 4]
-	cmp eax, 0xff445566
-	jne .fail_3
-
-	// vgrad_rect (6 args, calls _blit_udiv64 internally!)
-	call load_sentinels
 	lea rcx, [rel surf]
 	mov edx, 0
 	mov r8d, 0
-	mov r9d, (4 << 16) | 4
-	mov r10d, 0xff000000
-	mov [rsp + 32], r10
-	mov r10d, 0xffffffff
-	mov [rsp + 40], r10
-	call blit.vgrad_rect
+	mov r9d, 8
+	mov dword [rsp + 32], 8
+	mov dword [rsp + 40], 0xff224466
+	call blit.fill_rect
 	call check_sentinels
-	lea r10, [rel fb]
-	mov eax, [r10 + 0]
-	cmp eax, 0xff000000
-	jne .fail_3
-	mov eax, [r10 + (3 * 16 + 0) * 4]
-	cmp eax, 0xffffffff
+	mov ecx, 0x80402010
+	call color.premul_px
+	call check_sentinels
+	cmp eax, 0x80201008
 	jne .fail_3
 
-	// ---- 4. boxdraw.render_mask + icon.dilate_bold (6 args) + ttf.draw_tofu ----
+	// ---- 4. boxdraw.render_mask + icon.icon_dilate_bold (6 args) + ttf.draw_tofu ----
 	call load_sentinels
 	lea rcx, [rel mask_a]
 	mov edx, 0x2500
@@ -331,7 +283,7 @@ _start:
 	mov r9d, 8
 	mov qword [rsp + 32], 8
 	mov qword [rsp + 40], 8
-	call icon.dilate_bold
+	call icon.icon_dilate_bold
 	call check_sentinels
 	test rax, rax
 	jnz .fail_4
@@ -590,32 +542,18 @@ _start:
 	cmp rax, 1
 	jne .fail_11
 
-	// ---- 12. sdf.combine_coverage + sdf.smoothstep_inv + sdf.disc_ring ----
 	call load_sentinels
-	mov ecx, 0xffffffff
-	mov edx, 128
-	mov r8d, 0xff000000
-	mov r9d, 127
-	call sdf.combine_coverage
+	// ---- 12. Bifrost UI color conversion and SDF descriptor layout ----
+	mov ecx, 0x80402010
+	call ui.rgba_from_argb
 	call check_sentinels
-
-	call load_sentinels
-	mov ecx, 128
-	call sdf.smoothstep_inv
+	cmp eax, 0x40201080
+	jne .fail_12
+	mov ecx, 0x40201080
+	call ui.premul_rgba
 	call check_sentinels
-
-	lea r10, [rel disc_op]
-	mov dword [r10 + sdf.SdfDiscRing.cx16], 128
-	mov dword [r10 + sdf.SdfDiscRing.cy16], 128
-	mov dword [r10 + sdf.SdfDiscRing.r16], 64
-	mov dword [r10 + sdf.SdfDiscRing.rim16], 16
-	mov dword [r10 + sdf.SdfDiscRing.fill_premul], 0xff224466
-	mov dword [r10 + sdf.SdfDiscRing.rim_premul], 0xffffffff
-	call load_sentinels
-	lea rcx, [rel surf]
-	lea rdx, [rel disc_op]
-	call sdf.disc_ring
-	call check_sentinels
+	cmp eax, 0x20100880
+	jne .fail_12
 
 	// ---- 13. png.encode + png.decode RGBA8 round-trip ----
 	lea r10, [rel png_ed]
@@ -708,6 +646,9 @@ _start:
 .fail_11:
 	mov edi, 11
 	jmp do_exit
+.fail_12:
+	mov edi, 12
+	jmp do_exit
 .fail_13:
 	mov edi, 13
 	jmp do_exit
@@ -719,11 +660,13 @@ emit js.text
 emit js.text_fp
 emit deflate.text
 emit blit.text
-emit blit.text_op
+emit color.text
+emit color.rodata
 emit ttf.text
-emit sdf.text
+emit ui.text
+emit bf.core
 emit bd.text
-emit icon.text
+emit icon.icon
 emit qoi.text
 emit png.text
 emit iproc.text

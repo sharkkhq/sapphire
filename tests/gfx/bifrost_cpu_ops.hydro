@@ -1,0 +1,298 @@
+module_version 1, 0, 0
+import "std/bifrost/ui2d.hydro" as ui
+import "std/bifrost/ui2d_ops.hydro" as ops
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/color.hydro" as color
+import "std/bifrost/geom.hydro" as geom
+import "std/bifrost/motion.hydro" as motion
+import "std/bifrost/surface.hydro" as surf
+import "std/bifrost/drivers/cpu_pixel.hydro" as px
+import "std/bifrost/drivers/cpu_pixel_dispatch.hydro" as pxd
+const FNV_OFFSET: u64 = 0xcbf29ce484222325
+const FNV_PRIME: u64 = 0x100000001b3
+const FEAT_AVX2: u64 = 8
+struct SuiteHashes
+ h_tm: u64
+ h_atl: u64
+ h_col: u64
+ h_geo: u64
+ h_mot: u64
+end
+export struct HostAccel
+ has_avx2: u32
+ _pad: u32
+ rgba8_to_f32_avx2: function(dst: *f32, src: *const u8, n: u64)
+ f32_to_rgba8_avx2: function(dst: *u8, src: *const f32, n: u64)
+ mat3x3_avx2: function(dst: *f32, src: *const f32, mat: *const f32, n: u64)
+end
+struct BenchBuffers
+ pix_a: *u32
+ pix_b: *u32
+ pix_c: *u32
+ f32_a: *f32
+ f32_b: *f32
+ scratch: *u8
+ accel: *const HostAccel
+end
+region text
+	function fnv_bytes(h_in: u64, data: *const u8, len: u64): u64
+		local h = h_in
+		for i in 0 as u64 ..< len do
+			h = (h ^ (data[i] as u64)) * FNV_PRIME
+		end
+		return h
+	end
+	function fnv_u32_arr(h_in: u64, data: *const u32, count: u64): u64
+		return fnv_bytes(h_in, data as *const u8, count * 4)
+	end
+	function fnv_u64(h_in: u64, v: u64): u64
+		local tmp: [1]u64
+		tmp[0] = v
+		return fnv_bytes(h_in, &tmp[0] as *const u8, 8)
+	end
+	function fnv_u32(h_in: u64, v: u32): u64
+		local tmp: [1]u32
+		tmp[0] = v
+		return fnv_bytes(h_in, &tmp[0] as *const u8, 4)
+	end
+	function fill_pattern(buf: *u32, count: u64, seed: u32)
+		local st = seed
+		for i in 0 as u64 ..< count do
+			st = st * 1664525 + 1013904223
+			buf[i] = st
+		end
+	end
+	function test_scalar_modules(out: *SuiteHashes)
+		// --- tonemap ---
+		local f16_vals: [10]u32
+		f16_vals[0] = 0x0000; f16_vals[1] = 0x0001; f16_vals[2] = 0x0400; f16_vals[3] = 0x3555; f16_vals[4] = 0x3800
+		f16_vals[5] = 0x3C00; f16_vals[6] = 0x4000; f16_vals[7] = 0x7BFF; f16_vals[8] = 0x7C00; f16_vals[9] = 0xBC00
+		local h_tm = FNV_OFFSET
+		for i in 0 as usize ..< 10 do
+			h_tm = fnv_u32(h_tm, ops.half_to_srgb_u8(f16_vals[i]))
+			h_tm = fnv_u32(h_tm, ops.half_to_alpha_u8(f16_vals[i]))
+			local px64: u64 = (f16_vals[i] as u64)
+				| ((f16_vals[(i + 2) % 10] as u64) << 16)
+				| ((f16_vals[(i + 5) % 10] as u64) << 32)
+				| ((f16_vals[(i + 7) % 10] as u64) << 48)
+			h_tm = fnv_u32(h_tm, ops.rgba16f_to_xrgb8888(px64))
+			h_tm = fnv_u32(h_tm, ops.rgba16f_to_argb8888(px64))
+		end
+
+		// --- atlas ---
+		local nodes: [64]ops.AtlasNode
+		local atl: ops.Atlas
+		local h_atl = FNV_OFFSET
+		if ops.atlas_init(&atl, &nodes[0], 64, (128 << 32) | 128) then
+			local sizes_w: [8]u32
+			sizes_w[0] = 32; sizes_w[1] = 48; sizes_w[2] = 17; sizes_w[3] = 64
+			sizes_w[4] = 33; sizes_w[5] = 25; sizes_w[6] = 40; sizes_w[7] = 19
+			local sizes_h: [8]u32
+			sizes_h[0] = 24; sizes_h[1] = 30; sizes_h[2] = 19; sizes_h[3] = 16
+			sizes_h[4] = 41; sizes_h[5] = 27; sizes_h[6] = 22; sizes_h[7] = 15
+			for i in 0 as usize ..< 8 do
+				local xy: [2]u32
+				local rc = ops.atlas_pack(&atl, sizes_w[i], sizes_h[i], &xy[0])
+				h_atl = fnv_u64(h_atl, rc as u64)
+				h_atl = fnv_u32(h_atl, xy[0])
+				h_atl = fnv_u32(h_atl, xy[1])
+			end
+			h_atl = fnv_u32(h_atl, ops.atlas_occupancy(&atl))
+			ops.atlas_reset(&atl)
+			h_atl = fnv_u32(h_atl, ops.atlas_occupancy(&atl))
+		end
+
+		// --- color ---
+		local h_col = FNV_OFFSET
+		for v in 0 as u32 ..< 256 do
+			local lin = color.to_linear12(v)
+			local back = color.from_linear12(lin)
+			h_col = fnv_u32(h_col, (lin << 16) | back)
+		end
+		h_col = fnv_u32(h_col, color.lerp_linear_rgb(0xFF204080, 0xFFE08020, 32768))
+		h_col = fnv_u32(h_col, color.contrast_ink(0xFF101010))
+		h_col = fnv_u32(h_col, color.contrast_ink(0xFFF0F0F0))
+
+		// --- geom ---
+		local h_geo = FNV_OFFSET
+		local qout: i64 = 0
+		local rc1 = geom.mul_q16(&qout, 98304, 131072) // 1.5 * 2.0 = 3.0
+		h_geo = fnv_u64(h_geo, rc1 as u64); h_geo = fnv_u64(h_geo, qout as u64)
+		local rc2 = geom.div_q16(&qout, 196608, 98304) // 3.0 / 1.5 = 2.0
+		h_geo = fnv_u64(h_geo, rc2 as u64); h_geo = fnv_u64(h_geo, qout as u64)
+		local pr: geom.RectI32
+		local rc3 = geom.pt_to_px_rect(&pr, 10, 15, 100, 50, 98304) // 1.5x scale
+		h_geo = fnv_u64(h_geo, rc3 as u64)
+		h_geo = fnv_u32(h_geo, pr.x0 as u32); h_geo = fnv_u32(h_geo, pr.y0 as u32)
+		h_geo = fnv_u32(h_geo, pr.x1 as u32); h_geo = fnv_u32(h_geo, pr.y1 as u32)
+		h_geo = fnv_u64(h_geo, geom.checked_surface_bytes(1920, 1080, 1920, 4, 2))
+		h_geo = fnv_u64(h_geo, geom.checked_view_bytes(37, 29, 43, 4))
+		local ra: geom.RectI32 = { x0 = 5, y0 = 10, x1 = 40, y1 = 50 }
+		local rb: geom.RectI32 = { x0 = 20, y0 = 30, x1 = 60, y1 = 70 }
+		local ru: geom.RectI32
+		local ri: geom.RectI32
+		geom.rect_union(&ru, &ra, &rb)
+		local hit = geom.rect_intersect(&ri, &ra, &rb)
+		local hit_u32: u32 = 0
+		if hit then hit_u32 = 1 end
+		h_geo = fnv_u32(h_geo, hit_u32)
+		h_geo = fnv_u32(h_geo, ru.x0 as u32); h_geo = fnv_u32(h_geo, ru.x1 as u32)
+		h_geo = fnv_u32(h_geo, ri.x0 as u32); h_geo = fnv_u32(h_geo, ri.y1 as u32)
+		local drects: [8]geom.RectI32
+		local dmg: geom.DamageRegion
+		geom.damage_init(&dmg, &drects[0], 8)
+		geom.damage_add(&dmg, &ra)
+		geom.damage_add(&dmg, &rb)
+		h_geo = fnv_u32(h_geo, dmg.count)
+		h_geo = fnv_u32(h_geo, dmg.bounds.x1 as u32)
+
+		// --- motion ---
+		local h_mot = FNV_OFFSET
+		local ts: [5]u32
+		ts[0] = 0; ts[1] = 16384; ts[2] = 32768; ts[3] = 49152; ts[4] = 65536
+		for i in 0 as usize ..< 5 do
+			h_mot = fnv_u32(h_mot, motion.ease_out_cubic(ts[i]))
+			h_mot = fnv_u32(h_mot, motion.ease_in_out_cubic(ts[i]))
+			h_mot = fnv_u32(h_mot, motion.ease_out_quad(ts[i]))
+			h_mot = fnv_u32(h_mot, motion.lerp_i32(-100, 200, ts[i]) as u32)
+			h_mot = fnv_u32(h_mot, motion.lerp_u32(10, 1000, ts[i]))
+		end
+		h_mot = fnv_u32(h_mot, motion.step_toward_q16(0, 65536, 16, 45) as u32)
+		local tw: motion.Tween
+		motion.tween_init(&tw, 0)
+		motion.tween_set(&tw, 65536, 200000000, 1000000000)
+		h_mot = fnv_u32(h_mot, motion.tween_step(&tw, 1100000000))
+		h_mot = fnv_u32(h_mot, motion.tween_alpha_u8(&tw))
+		local scr: motion.SmoothScroller
+		motion.scroller_init(&scr, 0, 256000)
+		motion.scroller_impulse(&scr, 12800, 1000000000, 0)
+		h_mot = fnv_u32(h_mot, motion.scroller_step(&scr, 1016000000))
+		h_mot = fnv_u32(h_mot, scr.pos_q8 as u32)
+		local sb: motion.ScrollbarSpec = {
+			track_len = 400, viewport_len = 120, content_len = 1000,
+			scroll_pos = 300, min_thumb = 24, _pad0 = 0
+		}
+		local tpos, tlen = motion.scrollbar_thumb(&sb)
+		h_mot = fnv_u32(h_mot, tpos as u32)
+		h_mot = fnv_u32(h_mot, tlen as u32)
+
+		out.h_tm = h_tm
+		out.h_atl = h_atl
+		out.h_col = h_col
+		out.h_geo = h_geo
+		out.h_mot = h_mot
+	end
+	function test_pixel_parity(bb: *const BenchBuffers): (u64, i32)
+		local n: u64 = 1027 // odd count!
+		fill_pattern(bb.pix_a, n, 0x12345678)
+
+		px.rgba8_to_f32x4_linear(bb.f32_a, bb.pix_a as *const u8, n)
+		local h = fnv_bytes(FNV_OFFSET, bb.f32_a as *const u8, n * 16)
+
+		if bb.accel.has_avx2 ~= 0 then
+			local fn_r2f = bb.accel.rgba8_to_f32_avx2
+			fn_r2f(bb.f32_b, bb.pix_a as *const u8, n)
+			local pa = bb.f32_a as *const u32
+			local pb = bb.f32_b as *const u32
+			for i in 0 as u64 ..< n * 4 do
+				if pa[i] ~= pb[i] then return 0, 90 end
+			end
+		end
+
+		px.f32x4_to_rgba8_linear(bb.pix_b as *u8, bb.f32_a, n)
+		h = fnv_u32_arr(h, bb.pix_b, n)
+		if bb.accel.has_avx2 ~= 0 then
+			local fn_f2r = bb.accel.f32_to_rgba8_avx2
+			fn_f2r(bb.pix_c as *u8, bb.f32_a, n)
+			for i in 0 as u64 ..< n do
+				if bb.pix_b[i] ~= bb.pix_c[i] then return 0, 91 end
+			end
+		end
+
+		local mat: [9]f32
+		mat[0] = 0.75; mat[1] = 0.25; mat[2] = 0.0
+		mat[3] = 0.125; mat[4] = 0.75; mat[5] = 0.125
+		mat[6] = 0.0; mat[7] = 0.25; mat[8] = 0.75
+		px.color_mat3x3_f32x4(bb.f32_b, bb.f32_a, &mat[0], n)
+		h = fnv_bytes(h, bb.f32_b as *const u8, n * 16)
+		if bb.accel.has_avx2 ~= 0 then
+			local fn_mat = bb.accel.mat3x3_avx2
+			// Use scratch buffer (262144B >= 1027 * 16 = 16432B) to hold mat3x3_avx2 output
+			local f32_cmp = bb.scratch as *f32
+			fn_mat(f32_cmp, bb.f32_a, &mat[0], n)
+			local pa = bb.f32_b as *const u32
+			local pb = f32_cmp as *const u32
+			for i in 0 as u64 ..< n * 4 do
+				if pa[i] ~= pb[i] then return 0, 93 end
+			end
+		end
+
+		// Also verify sRGB roundtrip & swizzle_rb_row
+		px.rgba8_srgb_to_f32x4(bb.f32_a, bb.pix_a as *const u8, n)
+		px.f32x4_to_rgba8_srgb(bb.pix_b as *u8, bb.f32_a, n)
+		h = fnv_u32_arr(h, bb.pix_b, n)
+
+		for i in 0 as u64 ..< n do bb.pix_b[i] = bb.pix_a[i]; bb.pix_c[i] = bb.pix_a[i] end
+		local baseline: u64 = 0
+		pxd.swizzle_argb_rgba_row_with_features(bb.pix_b, n, baseline)
+		if bb.accel.has_avx2 ~= 0 then
+			pxd.swizzle_argb_rgba_row_with_features(bb.pix_c, n, FEAT_AVX2)
+			for i in 0 as u64 ..< n do
+				if bb.pix_b[i] ~= bb.pix_c[i] then return 0, 92 end
+			end
+		end
+		h = fnv_u32_arr(h, bb.pix_b, n)
+		return h, 0
+	end
+
+ function blur(): i32
+  local pixels: [1400]u32; local other: [1400]u32; local scratch: [43]u32
+  for y in 0 as u32 ..< 29 do for x in 0 as u32 ..< 43 do
+   local i = y * 43 + x; if x >= 37 then pixels[i] = 0xdeadbeef else pixels[i] = 0xff102030 + ((y * 7 + x * 3) & 255) end
+   other[i] = pixels[i]
+  end end
+  px.box_separable(&pixels[0], 37, 29, 43, 3, &scratch[0])
+  px.backdrop_linear(&other[0], 37, 29, 43, 3, &scratch[0])
+  for i in 0 as usize ..< 1247 do if pixels[i] ~= other[i] then return 11 end; if i % 43 >= 37 and pixels[i] ~= 0xdeadbeef then return 12 end end
+  px.gaussian_css(&other[0], 37, 29, 43, 3, &scratch[0])
+  px.box_separable(&pixels[0], 37, 29, 43, 4, &scratch[0])
+  for i in 0 as usize ..< 1247 do if pixels[i] ~= other[i] then return 13 end end
+  local sf: surf.BlitSurface
+  if surf.surface_init(&sf, &pixels[0], 37, 29, 43) ~= 0 then return 14 end
+  surf.set_clip(&sf, 2, 3, 35, 27)
+  local corner = pixels[0]; local outside = pixels[28 * 43 + 36]
+  surf.fill_rect(&sf, 0, 0, 37, 29, 0xffaabbcc)
+  if pixels[0] ~= corner or pixels[3 * 43 + 2] ~= 0xffaabbcc or pixels[28 * 43 + 36] ~= outside or pixels[28 * 43 + 37] ~= 0xdeadbeef then return 15 end
+  return 0
+ end
+ function sdf(): i32
+  local b: ui.Ui2dBatcher; local dev: bt.Device; local batches: [8]ui.UiBatch; local verts: [128]ui.UiVertex; local indices: [192]u32; local ubo: [256]u8
+  local cfg: ui.Ui2dConfig = { dev = &dev, batches = &batches[0], max_batches = 8, ..0 }
+  cfg.vb_buf.cpu_va = &verts[0] as u64; cfg.vb_buf.size = 6144
+  cfg.ib_buf.cpu_va = &indices[0] as u64; cfg.ib_buf.size = 768
+  cfg.ubo_buf.cpu_va = &ubo[0] as u64; cfg.ubo_buf.size = 256
+  if ui.init(&b, &cfg) ~= bt.OK or ui.begin(&b, 64, 64) ~= bt.OK then return 20 end
+  local grad: ui.UiRectRoundedGrad = { x = 2.0, y = 2.0, w = 20.0, h = 20.0, radius_px = 4.0, top_rgba = 0xff0000ff, bottom_rgba = 0x0000ffff, ..0 }
+  if ui.rect_rounded_grad(&b, &grad) ~= bt.OK or verts[0].r ~= 1.0 or verts[2].b ~= 1.0 or verts[0].mode ~= ui.MODE_ROUNDED then return 21 end
+  local ring: ui.UiDisc = { cx = 35.0, cy = 35.0, radius = 12.0, rgba = 0xffffffff, ..0 }
+  if ui.disc_ring(&b, &ring, 3.0, 0xff0000ff) ~= bt.OK or verts[4].mode ~= ui.MODE_DISC_RING or verts[4].param ~= 0.25 or verts[8].mode ~= ui.MODE_DISC then return 22 end
+  if ui.disc_ring(&b, &ring, 12.0, 0xff0000ff) ~= bt.OK or b.vert_count ~= 16 or verts[12].param ~= 1.0 then return 23 end
+  local shadow: ui.UiShadow = { x = 3.0, y = 3.0, w = 15.0, h = 15.0, blur_px = 2.0, rgba = 0xff000080 }
+  if ui.shadow(&b, &shadow) ~= bt.OK or verts[16].mode ~= ui.MODE_SHADOW then return 24 end
+  if ui.disc_ring(&b, &ring, 0.0, 0) ~= bt.OK or b.vert_count ~= 24 or verts[20].mode ~= ui.MODE_DISC then return 25 end
+  if ui.disc_ring(nil, &ring, 3.0, 0) ~= bt.ERR_INVALID or ui.shadow(&b, nil) ~= bt.ERR_INVALID then return 26 end
+  return 0
+ end
+ export function run(mode: u32, arena: *u8, acc: *const HostAccel, out: *u64): i32
+  if mode == 1 then return blur() end
+  if mode == 2 then return sdf() end
+  local sh: SuiteHashes
+  test_scalar_modules(&sh)
+  out[0] = sh.h_tm; out[1] = sh.h_atl; out[2] = sh.h_col; out[3] = sh.h_geo; out[4] = sh.h_mot
+  local bb: BenchBuffers
+  bb.pix_a = arena as *u32; bb.pix_b = (arena as u64 + 8192) as *u32; bb.pix_c = (arena as u64 + 16384) as *u32
+  bb.f32_a = (arena as u64 + 24576) as *f32; bb.f32_b = (arena as u64 + 49152) as *f32; bb.scratch = (arena as u64 + 73728) as *u8; bb.accel = acc
+  local h, rc = test_pixel_parity(&bb); if rc ~= 0 then return rc end; out[5] = h
+  return 0
+ end
+end

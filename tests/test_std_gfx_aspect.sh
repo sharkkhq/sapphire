@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_gfx_aspect.sh — 6-ABI contract + Hydro FFI + dual-arch runtime tests for
-# std/draw2d/blit.hydro region text_aspect (AspectViewport, aspect_viewport_compute,
+# std/bifrost/ui2d_ops.hydro region aspect (AspectViewport, aspect_viewport_compute,
 # aspect_unmap_point, aspect_rgba_to_bgra).
 set -euo pipefail
 
@@ -17,19 +17,19 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 6-ABI Contract, Lint, Format & Pin-Safety Verification ==="
 
-OUT_CHK=$("$SAPPHIRE" check -t sysv_x64,darwin_x64,aapcs64,win64_a64,darwin_a64,win64_x64 --pin-safe --contracts --lint --fmt --check-unemitted std/draw2d/blit.hydro 2>&1)
+OUT_CHK=$("$SAPPHIRE" check -t sysv_x64,darwin_x64,aapcs64,win64_a64,darwin_a64,win64_x64 --pin-safe --contracts --lint --fmt --check-unemitted std/bifrost/ui2d_ops.hydro 2>&1)
 if [ "$(printf '%s\n' "$OUT_CHK" | grep -cE '[0-9]+ proven, 0 violated, 0 unproven, 0 findings' || true)" -ne 6 ]; then
 	printf '%s\n' "$OUT_CHK"
-	echo "FAIL: std/draw2d/blit.hydro did not pass 38 proven, 0 violated, 0 unproven, 0 findings across all 6 ABIs"
+	echo "FAIL: std/bifrost/ui2d_ops.hydro did not pass the contract proof, 0 violated, 0 unproven, 0 findings across all 6 ABIs"
 	exit 1
 fi
-echo "PASS: std/draw2d/blit.hydro -> 38/38 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings across all 6 ABIs."
+echo "PASS: std/bifrost/ui2d_ops.hydro -> PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings across all 6 ABIs."
 
 echo "=== 2. Hydro FFI Typecheck ==="
 
 if [ -x "$HYDRO" ]; then
 	cat > "$TMP/test_aspect_ffi.hydro" <<'EOF'
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/ui2d_ops.hydro" as blit
 
 region text
 	export function exercise(src: *const u8, dst: *u8, vp: *blit.AspectViewport): i32
@@ -51,13 +51,13 @@ echo "=== 3. Build & Run Dual-Arch Runtime Tests (sysv_x64 + aapcs64) ==="
 cat > "$TMP/test_aspect.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/ui2d_ops.hydro" as blit
 
 org 0x400000
 
 emit elf_exe.wx_data(entry=_start, text_end=text_end, data_end=file_end, mem_end=mem_end)
 
-emit blit.text_aspect
+emit blit.text
 
 // fail(arg0=code) -> exit(code)
 fail:

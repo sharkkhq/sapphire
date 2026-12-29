@@ -12,11 +12,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== Sapphire std/ Pin-Safety Regression Suite (#88) ==="
 
-# Group 1: Standalone freestanding modules (blit, sdf, zstd, deflate, lz4, png, interner)
+# Group 1: Standalone freestanding modules (surface, color, geom, pixel, zstd, deflate, lz4, png, interner)
 cat > "$TMP/pin_group1.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/draw2d/blit.hydro" as blit
-import "std/draw2d/sdf.hydro" as sdf
+import "std/bifrost/surface.hydro" as blit
+import "std/bifrost/color.hydro" as bcol
+import "std/bifrost/geom.hydro" as bgeom
+import "std/bifrost/pixel.hydro" as bpix
 import "std/compress/zstd.hydro" as zstd
 import "std/compress/deflate.hydro" as deflate
 import "std/compress/lz4.hydro" as lz4
@@ -25,8 +27,11 @@ import "std/ds/interner.hydro" as interner
 
 org 0x400000
 emit deflate.rodata
+emit bcol.rodata
 emit blit.text
-emit sdf.text
+emit bcol.text
+emit bgeom.text
+emit bpix.blur
 emit zstd.text
 emit deflate.text
 emit lz4.text
@@ -36,7 +41,7 @@ EOF
 
 "$SAPPHIRE" check -S "$ROOT/std" --target sysv_x64,aapcs64 --contracts "$TMP/pin_group1.asm" > "$TMP/g1.out"
 grep '# check summary:' "$TMP/g1.out"
-echo "  PASS: blit, sdf, zstd, deflate, lz4, png, interner are 100% pin-safe on sysv_x64 & aapcs64"
+echo "  PASS: surface, color, geom, pixel, zstd, deflate, lz4, png, interner are 100% pin-safe on sysv_x64 & aapcs64"
 
 # Group 2: WAL (+ fs, crc32c)
 cat > "$TMP/pin_wal.asm" <<'EOF'
