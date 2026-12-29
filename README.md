@@ -38,14 +38,29 @@ length = 17
 align 4
 main:
 	do
-		let fd @ abi.arg0, data @ abi.arg1, size @ abi.arg2, written @ abi.ret0
+		let fd @ abi.arg0, data @ abi.arg1, size @ abi.arg2
 		frame save abi.lr, align 16
 			fd = 1
 			addr.near @data, message
 			size = length
 			invoke io.write_all
-			written -= length
 		end
+		tail_invoke write_status
+	end
+
+contract write_status
+	inputs abi.ret0
+	outputs abi.ret0
+	clobbers flags
+	stack_max 0
+	stack_net 0
+	ensures abi.ret0 == old(abi.ret0) - 17
+end
+
+write_status:
+	do
+		let written @ abi.ret0
+		written -= length
 		ret
 	end
 
@@ -71,10 +86,15 @@ Hello, Sapphire!
 executes in one step. To keep a runnable binary instead:
 
 ```sh
+./sapphire check -t sysv_x64 hello.asm
+./sapphire prove -t sysv_x64 hello.asm
 ./sapphire build -t sysv_x64 hello.asm -o greet
 chmod +x greet
 ./greet
 ```
+
+Expect zero findings from `check`, one `PROVEN` result for `write_status` and the
+same greeting from `./greet`. The proof covers the subtraction, not the I/O.
 
 ## What changes when you switch targets?
 

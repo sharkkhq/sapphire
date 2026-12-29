@@ -23,13 +23,31 @@ Each row counts root `AGENTS.md` plus the listed subtree guides (directory names
 | Defogger: disassemble, trace, patch and debug | tools/defogger | defogger | tools/defogger/README.md, defogger/ktr-format.md | 13163 |
 | Release: make, update-bootstrap, qualify and package | none | sapphire | bootstrap/README.md, qualification.md, release-packaging.md | 9410 |
 
+## Before vs. After Token-per-Task Comparison
+
+The same seven routes above, using `--tokenizer estimate` at `b9225b0e` and again with the task inputs at `e6a82b18`. Each row includes inherited guides, activated skills and full lookups. Savings measure fewer estimated input tokens, not elapsed time or retries.
+
+| Workflow | Before | After | Tokens saved | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Sapphire | 13200 | 10857 | 2343 | 17.8% |
+| Hydro | 24624 | 22449 | 2175 | 8.8% |
+| std | 9328 | 3891 | 5437 | 58.3% |
+| Bifrost | 24289 | 21068 | 3221 | 13.3% |
+| VAPOR | 11428 | 9477 | 1951 | 17.1% |
+| Defogger | 13163 | 7720 | 5443 | 41.4% |
+| Release | 9410 | 7404 | 2006 | 21.3% |
+
+With `sapphire`, `hydro` and `defogger` built on Linux x86-64, `bash tests/test_docs_reader_journey.sh` found **0 broken internal links or anchors in 372 checks** and all four documentation files referenced by the packaging guide. Outside the checkout, both README execution paths printed `Hello, Sapphire!` with a final newline. Static checking reported zero findings; the solver proved the `write_status` subtraction. All three help commands, the `write_all` API lookup, Hydro check and compilation, strict checks of the generated assembly on both Linux ABIs and Defogger inspection of the x86-64 ELF passed.
+
+**Distribution drift:** At `sharkkhq/sapphire-skills` commit `80c8d807fb5fb5011c90f7e071c7b3b98a688792`, all three published `skills/<name>/SKILL.md` files matched the installed Gemini copies byte-for-byte, but none matched this checkout. Drift is reported separately from recipe failures. Set `CHECK_REMOTE_SKILLS=1` for a read-only GitHub comparison; the default checks installed copies only and needs no network.
+
 ### Reproduction and scope
 
 Run `python3 tools/doc_token_baseline.py --tokenizer estimate --json` before and after, comparing `tasks` by name and checking `inputs` for changed routes. Run `python3 tools/doc_token_baseline.py --check` for source lines and a nonzero exit on broken links. Default tokenization uses `cl100k_base` if tiktoken is installed; pin the same method on both sides. Here the per-file estimate is `max(ceil(bytes/4), ceil(4*words/3))`, summed after rounding. Bytes are raw UTF-8, lines count LF plus a final unterminated line, words split on whitespace. No chat framing, source code, tool output or retries are included. Require successful clean-checkout and standalone recipes before accepting savings.
 
 The scanner uses `git ls-files -z` and working-tree bytes. This snapshot predates the report itself; once tracked it is an additional document in live runs. To repeat this snapshot, run the script from `tools/` in a clean checkout of the revision above with the script untracked. Scope: 118 Markdown files anywhere, 31 JSON artifacts under `docs/`, and two license texts. This includes 125 files under `docs/`, all 13 READMEs (the benchmark index is historical), seven agent guides and three skills. No separate guides under `examples/` or skills outside `skills/` were tracked. Example sources, differential `.spec` test inputs, debugger golden `.txt` outputs, manifests and checksums are not prose documents. Tracked code, data and directories are still valid link targets.
 
-## Audit queue
+## Audit queue at the pre-rewrite baseline
 
 ### Links and anchors (3.4, 3.7)
 
