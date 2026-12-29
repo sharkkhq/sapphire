@@ -207,7 +207,7 @@ end
 export function ge_tobytes(out32: *u8, p: *const GeExt)
 	local iz: fe.Fe25519; local x: fe.Fe25519; local y: fe.Fe25519
 	fe.invert(&iz, &p.z); fe.mul(&x, &p.x, &iz); fe.mul(&y, &p.y, &iz); fe.to_bytes(out32, &y)
-	if fe.is_negative(&x) then out32[31] |= 128 end
+	out32[31] |= (fe.is_negative(&x) as u8) << 7
 end
 
 export function ge_frombytes(out: *GeExt, in32: *const u8): bool
