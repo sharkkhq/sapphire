@@ -56,9 +56,19 @@ end
 | Compute | `local=(lx, ly, lz)` (header clause) | Workgroup size (`ShaderIr.local_x/y/z`). |
 | Compute | `shared name: [N]u32` (or `[N]f32`) | Workgroup LDS up to 32 KiB (`SH_OP_SHARED_BYTES`, `LOAD_SHARED_U32`/`STORE_SHARED_U32`). No implicit zeroing or barrier. |
 | Vertex | `input pos: f32x4 @ in_pos`, `@ in_col`, `@ in_uv`, `@ instance_id` | Hardware VS attribute inputs (`SH_SYS_IN_*`, `SH_SYS_INSTANCE_ID`). |
+| Vertex | `input record: u32 @ vertex_index` | Effective vertex record (`SH_SYS_VERTEX_INDEX`), not the invocation number. |
 | Vertex | `output clip: f32x4 @ clip_pos` | Fixed clip-position export (`v4..v7`). |
 | Vertex / Frag | `output/input link: VaryStruct @ varyings` | Shared varying struct (up to 3 vec4 locations = `v8..v19`; fragment emits `BARY_F` prologue automatically). |
 | Fragment | `output color: f32x4 @ mrt0` | Fixed MRT0 RGBA export (`v0..v3`). |
+
+#### Effective vertex index
+
+`vertex_index` is a vertex-only `u32` input. Use it directly with a parallel storage stream, for example `buffer readonly weights: [f32] @ 0` and `local weight: f32 = weights[record]`. No extra attribute, varying, or float conversion is needed, even above 2^24.
+
+- Sequential draw: invocation `i` fetches `first_vertex + i`.
+- Indexed draw: `first_index` selects the starting **element** in the index buffer. The result is `indices[first_index + i]` plus the signed base vertex (`Draw.vertex_offset` where supported), not plus `first_index` or `first_vertex`. With a skipped prefix and `[2, 0, 2, 1]`, both references to `2` select record `2` (record `3` with base `+1`). The same records are selected in every instance.
+
+Bifrost CPU and AMD direct draws support both offsets. Adreno rejects unsupported nonzero bases. The headless and Vulkan RHI draw wrappers support sequential draws only. SPIR-V uses `VertexIndex`, MSL uses `[[vertex_id]]`, and SM80 loads the vertex ID attribute. Intel EU, DXIL and legacy NVIDIA SM30/35/50 reject this input rather than synthesizing a sequential ID.
 
 ### 2.2 Verified Shared Struct Layouts (4-Byte Scalar-Aligned Vectors, Zero `std140` Traps)
 
@@ -191,7 +201,7 @@ end
 A compact 2-state monotonic dataflow pass (`uniform` -> `varying`) tracks uniformity across values, assignments, merges, and loops after `const if` specialization and inlining:
 
 - **Initially `uniform` (workgroup-uniform):** literals, `const`s, shader header parameters, `uniform` slots, `wg_id.{x,y,z}`, and pure expressions whose operands are all `uniform`.
-- **Initially `varying` (potentially divergent):** `local_id`, `global_id`, `bary` varyings, `in_pos`/`in_col`/`in_uv`/`instance_id`, buffer loads, shared loads, atomics, and texture samples.
+- **Initially `varying` (potentially divergent):** `local_id`, `global_id`, `bary` varyings, `in_pos`/`in_col`/`in_uv`/`instance_id`/`vertex_index`, buffer loads, shared loads, atomics, and texture samples.
 - **Divergent assignments (control-dependence taint):** Any assignment to a local variable `x` inside a `varying` `if`/`else`/`match`/`while` marks `x` as `varying` at and after the merge point — even if the assigned RHS itself is a constant (e.g., `if global_id.x > 0 then x = 1 end` makes `x` `varying` afterward).
 - **Loop-carried fixed point:** For every `while` / `for` loop, uniformity iterates monotonically to a fixed point over all loop-carried variables (converges in at most 2 passes per loop because variables only transition `uniform` -> `varying`). If a variable is assigned a `varying` value or assigned under `varying` control flow anywhere in the loop body, it is treated as `varying` at the loop header, condition, and throughout every iteration.
 

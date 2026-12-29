@@ -73,6 +73,7 @@ export struct HlExecCtx
 	prim_id: u32
 	sys_vals: [9]u32
 	instance_id: u32
+	vertex_index: u32
 	vb_vert_ptr: u64
 	bary_ptr: u64
 	tex0_slot: u64
@@ -385,6 +386,8 @@ function _exec_shader(ctx: *HlExecCtx, vregs: *u32): i32
 			local val: u32 = 0
 			if s0 < 9 then
 				val = ctx.sys_vals[s0 as u64]
+			elseif s0 == shir.SH_SYS_VERTEX_INDEX then
+				val = ctx.vertex_index
 			elseif s0 == shir.SH_SYS_INSTANCE_ID then
 				val = ctx.instance_id
 			elseif s0 == shir.SH_SYS_PRIM_ID then
@@ -1348,6 +1351,8 @@ export function cmd_draw(cmd: *gd.GfxCmdBuf, desc: *const gd.GfxDrawDesc): i32
 	if (pipe as u64) == 0 then
 		return gd.GFX_ERR_BAD_HANDLE as i32
 	end
+	// GfxDrawDesc has no index format. Never interpret an indexed draw as sequential.
+	if _handle_to_u64(&desc.index_buf) ~= 0 then return gd.GFX_ERR_UNSUPPORTED as i32 end
 	local vb_stride = pipe.vb_stride as u64
 
 	local color_slot: *HlTexSlot = nil
@@ -1431,6 +1436,7 @@ export function cmd_draw(cmd: *gd.GfxCmdBuf, desc: *const gd.GfxDrawDesc): i32
 		local corner: u64 = 0
 		while corner < 3 do
 			local vid = v_idx + corner
+			vs_ctx.vertex_index = vid as u32
 			vs_ctx.sys_vals[6] = vid as u32
 			if vb_ptr ~= 0 then
 				local byte_off = vid * vb_stride

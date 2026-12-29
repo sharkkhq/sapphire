@@ -64,7 +64,9 @@ export const SH_SYS_IN_UV_W: u32 = 20
 export const SH_SYS_INSTANCE_ID: u32 = 21
 // Fragment shader primitive ID (BuiltIn PrimitiveId in SPIR-V, flat attr3.x on RDNA2/3, r0.z on Adreno A7xx)
 export const SH_SYS_PRIM_ID: u32 = 22
-export const SH_SYS_COUNT: u32 = 23
+// Effective record after index fetch and base vertex, never the index-buffer position.
+export const SH_SYS_VERTEX_INDEX: u32 = 23
+export const SH_SYS_COUNT: u32 = 24
 
 // ---- Fragment Multi-MRT Output Formats (for SH_OP_FS_OUT) ----
 export const SH_MRT_MAX: u32 = 4
@@ -457,6 +459,9 @@ export function emit_op(ir: *ShaderIr, op: u32, dst: u32, src0: u32, src1: u32, 
 	if (ir as u64) == 0 then
 		return false
 	end
+	if op == SH_OP_MOV_SYS and src0 == SH_SYS_VERTEX_INDEX and ((ir.num_bufs >> 8) & 0xFF) ~= SH_STAGE_VERTEX then
+		return false
+	end
 	if op >= SH_OP_SUBGROUP_BALLOT and op <= SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
 		local stage = (ir.num_bufs >> 8) & 0xFF
 		if stage ~= SH_STAGE_COMPUTE then
@@ -780,12 +785,15 @@ export function set_stage(ir: *ShaderIr, stage: u32): bool
 	if (ir as u64) == 0 or stage >= SH_STAGE_COUNT then
 		return false
 	end
-	if stage ~= SH_STAGE_COMPUTE then
+	if stage ~= ((ir.num_bufs >> 8) & 0xFF) then
 		local ops = ir.ops as *const ShaderIrOp
 		local i: u64 = 0
 		while i < ir.count do
 			local op_v = ops[i].op as u32
-			if op_v >= SH_OP_SUBGROUP_BALLOT and op_v <= SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+			if stage ~= SH_STAGE_VERTEX and op_v == SH_OP_MOV_SYS and (ops[i].src0 as u32) == SH_SYS_VERTEX_INDEX then
+				return false
+			end
+			if stage ~= SH_STAGE_COMPUTE and op_v >= SH_OP_SUBGROUP_BALLOT and op_v <= SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
 				return false
 			end
 			i = i + 1
@@ -1013,6 +1021,9 @@ export function emit_v2(ir2: *ShaderIr2, op_ptr: *const ShaderIrOp2): bool
 	end
 	local op_v = op_ptr.op as u32
 	if op_v >= SH_OP_COUNT then
+		return false
+	end
+	if op_v == SH_OP_MOV_SYS and op_ptr.src0 == SH_SYS_VERTEX_INDEX and (ir2.stage as u32) ~= SH_STAGE_VERTEX then
 		return false
 	end
 	// These operations require the classic RDNA2 texture table, not bindless V2.

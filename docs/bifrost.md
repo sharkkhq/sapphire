@@ -12,7 +12,7 @@ The middle column names usable Bifrost paths, including opt-in modules. The last
 | Vector drawing | Gradients, borders, rounded rectangles, shadows, discs, joined polylines, quadratic and cubic Bezier strokes | General path fills, dash patterns, antialiased stroke joins |
 | Text | R8, SDF and MSDF glyph quads | Shaping, layout, fallback and atlas management remain upstream |
 | Scene and cameras | Hierarchy, transforms, layers, perspective, orthographic, reverse Z, orbit, projection and rays | Stereo/multiview, camera rigs and camera-relative large worlds |
-| Geometry | Procedural meshes, submeshes, static merging, dynamic streams, instancing, indirect lists and distance detail levels | Automatic merging of arbitrary materials, meshlets, streaming terrain |
+| Geometry | Procedural meshes, submeshes, [integer vertex indices for auxiliary streams](hydro-shaders.md#effective-vertex-index), static merging, dynamic streams, instancing, indirect lists and distance detail levels | Automatic merging of arbitrary materials, meshlets, streaming terrain |
 | Visibility | Sphere/frustum tests, opaque blocker volumes, sorted transparency, CPU/compute frustum compaction | Depth-pyramid occlusion, hardware visibility queries, spatial acceleration and LOD hysteresis |
 | Interaction | Object IDs, MRT or separate picking, ray/sphere and ray/box tests | Triangle acceleration structures, asynchronous pick queues |
 | Materials | Basic, standard, textured variants, alpha cutout, per-stage uniforms, custom Hydro pairs, cached pipelines | Material graph compiler, reflection-driven binding and hot reload |

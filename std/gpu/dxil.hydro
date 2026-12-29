@@ -15,6 +15,7 @@
 module_version 1, 0, 0
 
 import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/types.asm" as gt
 
 // ---- DXBC Container & Chunk FourCCs (Little-Endian) ----
 export const FOURCC_DXBC: u32 = 0x43425844
@@ -2397,6 +2398,8 @@ function _lower_impl(ir_ptr: u64, out_buf: *u8, cap: u64, out_art: *shir.ShaderA
 				_imm_find_or_add(&ctx, DXOP_THREAD_ID_IN_GRP)
 			elseif s0 < 6 then
 				_imm_find_or_add(&ctx, DXOP_GROUP_ID)
+			elseif s0 == shir.SH_SYS_VERTEX_INDEX then
+				return gt.GPU_ERR_UNSUPPORTED as i64
 			elseif s0 >= shir.SH_SYS_COMPUTE_COUNT then
 				_imm_find_or_add(&ctx, DXOP_LOAD_INPUT)
 				local rel: u32 = 0

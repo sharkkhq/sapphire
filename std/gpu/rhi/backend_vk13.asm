@@ -987,6 +987,11 @@ contract cb_vk13_1
 									jz .vkd_inval
 									test rdx, rdx
 									jz .vkd_inval
+									cmp qword [rdx + gd.GfxDrawDesc.index_buf], 0
+									je .vkd_sequential
+									mov eax, gd.GFX_ERR_UNSUPPORTED
+									jmp .vkd_done
+								.vkd_sequential:
 									mov r11, [rcx + gd.GfxCmdBuf.dev]
 									test r11, r11
 									jz .vkd_inval
@@ -1037,6 +1042,11 @@ contract cb_vk13_1
 										if t1 ~= 0 then
 											fn_p = mem64[t1 + Vk13Ctx.procs]
 											if fn_p ~= 0 then
+												t1 = mem64[a1 + gd.GfxDrawDesc.index_buf]
+												if t1 ~= 0 then
+													r0 = gd.GFX_ERR_UNSUPPORTED
+													goto .done
+												end
 												fn_p = mem64[fn_p + Vk13Procs.cmd_draw]
 												if fn_p ~= 0 then
 													a0 = mem64[a0 + gd.GfxCmdBuf.native_cmd]

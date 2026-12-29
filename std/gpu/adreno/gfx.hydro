@@ -702,7 +702,8 @@ export function emit_draw_ex2(stream: *pm4.Pm4Stream, desc: *const GfxDrawDesc, 
 
 	// 5. Vertex Fetch & Decode (VFD)
 	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_0_OFFSET as u32, 1 | (nattrs << 8))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_1_OFFSET as u32, 0xfcfcfcfc)
+	// VFD vertex ID -> r3.y, instance ID -> r3.x, after the three vec4 attributes.
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_1_OFFSET as u32, 0xfcfc0c0d)
 	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_2_OFFSET as u32, 0x0000fcfc)
 	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_3_OFFSET as u32, 0xfcfcfcfc)
 	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_4_OFFSET as u32, 0xfc)

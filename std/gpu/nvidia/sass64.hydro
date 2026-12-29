@@ -1087,6 +1087,7 @@ export function lower_with_prov(ir: *const u8, out_buf: *u8, out_cap: usize, out
 				end
 				rc = _em_tbl(&ctx, d, scr, scr + 1, OpRow.IADD as u32)
 			else
+				if s0 == shir.SH_SYS_VERTEX_INDEX then return gt.GPU_ERR_UNSUPPORTED as i64 end
 				if s0 >= (shir.SH_SYS_COUNT as u32) then
 					return gt.GPU_ERR_INVALID as i64
 				end

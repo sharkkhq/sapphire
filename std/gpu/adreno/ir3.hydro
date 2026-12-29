@@ -1202,6 +1202,7 @@ export function lower_with_prov(ir_p: *const shir.ShaderIr, out_u64_buf: *u64, c
 
 	// Pre-scan referenced virtual registers & declarative ops
 	local max_vreg: u32 = 0
+	local vertex_ids: bool = false
 	local mrt_cfg: u32 = 0
 	local si: u64 = 0
 	while si < op_cnt do
@@ -1264,11 +1265,11 @@ export function lower_with_prov(ir_p: *const shir.ShaderIr, out_u64_buf: *u64, c
 		then
 			has_dst = true
 		elseif opc == (shir.SH_OP_MOV_SYS as u32) then
-			if (sop.src0 as u32) == (shir.SH_SYS_INSTANCE_ID as u32) then
+			if (sop.src0 as u32) == shir.SH_SYS_INSTANCE_ID or (sop.src0 as u32) == shir.SH_SYS_VERTEX_INDEX then
 				if stage ~= (shir.SH_STAGE_VERTEX as u32) then
 					return 0
 				end
-				out.v0_base = 16
+				vertex_ids = true
 			end
 		elseif opc == (shir.SH_OP_SAMPLE_TEX2D as u32) then
 			d = d + 3
@@ -1334,8 +1335,18 @@ export function lower_with_prov(ir_p: *const shir.ShaderIr, out_u64_buf: *u64, c
 	local v0: u32 = out.v0_base
 	local scr0: u32 = (v0 + max_vreg + 4) & 0xfffffffc
 	local full_regs: u32 = (scr0 + 4) >> 2
+	if vertex_ids then full_regs = full_regs + 1 end
 	if full_regs > 48 then
 		return 0
+	end
+	// Save VFD inputs before v0/v1 overwrite r3.xy. Keep the fixed VPC output registers.
+	if vertex_ids then
+		out.cur_op = shir.SHPROV_NONE
+		out.cur_flags = shir.SHPROV_FLG_GENERATED
+		if push_word(&out, enc_mov_gpr(scr0 + 4, 12)) == 0 then return 0 end
+		sb_mark_alu(&out, scr0 + 4)
+		if push_word(&out, enc_mov_gpr(scr0 + 5, 13)) == 0 then return 0 end
+		sb_mark_alu(&out, scr0 + 5)
 	end
 
 	local cf_stack: [128]u32 // 32 frames * 4 u32s (16B each = 512B)
@@ -1526,14 +1537,13 @@ export function lower_with_prov(ir_p: *const shir.ShaderIr, out_u64_buf: *u64, c
 				return 0
 			end
 			local dg: u32 = dst_v + v0
-			if src0_v == (shir.SH_SYS_INSTANCE_ID as u32) then
-				if stage ~= (shir.SH_STAGE_VERTEX as u32) then
+			if src0_v == shir.SH_SYS_INSTANCE_ID or src0_v == shir.SH_SYS_VERTEX_INDEX then
+				local sys_reg: u32 = scr0 + 4
+				if src0_v == shir.SH_SYS_VERTEX_INDEX then sys_reg = scr0 + 5 end
+				if sb_wait(&out, sys_reg | 0x80, dg | 0x80) == 0 then
 					return 0
 				end
-				if sb_wait(&out, 12 | 0x80, dg | 0x80) == 0 then
-					return 0
-				end
-				if push_word(&out, enc_mov_gpr(dg, 12)) == 0 then
+				if push_word(&out, enc_mov_gpr(dg, sys_reg)) == 0 then
 					return 0
 				end
 				sb_mark_alu(&out, dg)

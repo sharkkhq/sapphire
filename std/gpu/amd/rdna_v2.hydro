@@ -900,7 +900,10 @@ export function lower_v2(desc: *const shir.ShaderLowerDesc): i64
 		elseif bits == shir.SH_OP_MOV_SYS then
 			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), SCR0) & 0xffffffff)
 			right = (operation as *shir.ShaderIrOp2).src0 as u64
-			if right <= shir.SH_SYS_LOCAL_ID_Z then
+			if right == shir.SH_SYS_VERTEX_INDEX then
+				if rdnaV2CtxPtr.stage ~= shir.SH_STAGE_VERTEX then return -1 end
+				_v2_vop1(encoder, RDNA_VOP1_MOV_B32, (vd & 0xffffffff), 0x100)
+			elseif right <= shir.SH_SYS_LOCAL_ID_Z then
 				_v2_vop1(encoder, RDNA_VOP1_MOV_B32, (vd & 0xffffffff), (right | 0x100))
 			elseif right <= shir.SH_SYS_WG_ID_Z then
 				_v2_vop1(encoder, RDNA_VOP1_MOV_B32, (vd & 0xffffffff), ((((right - shir.SH_SYS_WG_ID_X) & 0xffffffff) + RDNA_SGPR_WGID_X) & 0xffffffff))

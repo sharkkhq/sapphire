@@ -567,6 +567,8 @@ s_sem_in_pos:  byte "in_pos", 0
 s_sem_in_col:  byte "in_col", 0
 s_sem_in_uv:   byte "in_uv", 0
 s_sem_inst_id: byte "instance_id", 0
+s_sem_vertex_index: byte "vertex_index", 0
+m_vertex_index: byte "vertex_index requires a u32 input in a vertex shader", 0
 s_sem_prim_id: byte "prim_id", 0
 s_sem_vary:    byte "varyings", 0
 s_sem_clip:    byte "clip_pos", 0
@@ -1979,6 +1981,14 @@ lookup_sh_semantic:
             end
             a0 := s_p
             a1 := s_l
+			addr.near @a2, s_sem_vertex_index
+			invoke hsys.streq_cstr
+			if r0 ~= 0 then
+				r0 = defs.SHSEM_VERTEX_INDEX
+				goto .ret
+			end
+			a0 := s_p
+			a1 := s_l
             addr.near @a2, s_sem_prim_id
             invoke hsys.streq_cstr
             if r0 ~= 0 then
@@ -2976,6 +2986,20 @@ check_header:
 							t0 := r0
 							t1:32 = mem32[s_np + defs.AstNode.op]
 							a0:32 = mem32[s_bp + defs.AstNode.op]
+							if t0 == defs.SHSEM_VERTEX_INDEX then
+								if t1 == defs.SH_STAGE_VERTEX then
+									if a0 == defs.SHB_INPUT then
+										t1:32 = mem32[s_bp + defs.AstNode.type_id]
+										if t1 == defs.TY_ID_U32 then
+											goto .io_sem_done
+										end
+									end
+								end
+								a0 := s_line
+								addr.near @a1, m_vertex_index
+								invoke hsys.diag_err
+								goto .io_sem_done
+							end
 							if t0 >=u defs.SHSEM_IN_POS then
 								if t0 <=u defs.SHSEM_INSTANCE_ID then
 									if t1 ~= defs.SH_STAGE_VERTEX then
@@ -7273,6 +7297,7 @@ check_body:
                             elseif t0 == defs.SHSEM_IN_COL then
                             elseif t0 == defs.SHSEM_IN_UV then
                             elseif t0 == defs.SHSEM_INSTANCE_ID then
+							elseif t0 == defs.SHSEM_VERTEX_INDEX then
                             elseif t0 == defs.SHSEM_PRIM_ID then
                             else
                                 // H4: reject invalid input semantics
@@ -9249,25 +9274,23 @@ emit_expr:
                 t1:32 = mem32[r0 + defs.Sym.kind]
                 if t1 == defs.SYMK_SH_INPUT then
                     t0:32 = mem32[r0 + defs.Sym.flags]
-                    if t0 == defs.SHSEM_INSTANCE_ID then
+					if t0 == defs.SHSEM_VERTEX_INDEX then
+						addr.near @t1, s_sem_vertex_index
+						goto .emit_scalar_input
+					elseif t0 == defs.SHSEM_INSTANCE_ID then
+						addr.near @t1, s_sem_inst_id
+						goto .emit_scalar_input
+					elseif t0 == defs.SHSEM_PRIM_ID then
+						addr.near @t1, s_sem_prim_id
+					.emit_scalar_input:
+						mem64[stack + frame.v1] = t1
                         a0 := s_ind
                         invoke out_indent
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
                         invoke hsys.out_cstr
-                        addr.near @a0, s_sem_inst_id
-                        invoke hsys.out_cstr
-                        invoke hsys.out_nl
-                        goto .ret
-                    elseif t0 == defs.SHSEM_PRIM_ID then
-                        a0 := s_ind
-                        invoke out_indent
-                        a0 := s_dst
-                        invoke out_vreg
-                        addr.near @a0, s_eq_sp
-                        invoke hsys.out_cstr
-                        addr.near @a0, s_sem_prim_id
+						a0 = mem64[stack + frame.v1]
                         invoke hsys.out_cstr
                         invoke hsys.out_nl
                         goto .ret

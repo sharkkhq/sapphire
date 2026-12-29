@@ -66,6 +66,7 @@ struct _Fragments
 	s_gid_y: [8]u8
 	s_gid_z: [8]u8
 	s_iid: [6]u8
+	s_vid: [6]u8
 	s_pid: [6]u8
 	s_vb_pre: [22]u8
 	s_shl: [3]u8
@@ -399,6 +400,7 @@ export function lower_op(m: *MslBuf, instruction: *const shir.ShaderIrOp): i64
 				when shir.SH_SYS_GLOBAL_ID_X then put_cstr(m, &pool.s_gid_x[0])
 				when shir.SH_SYS_GLOBAL_ID_Y then put_cstr(m, &pool.s_gid_y[0])
 				when shir.SH_SYS_GLOBAL_ID_Z then put_cstr(m, &pool.s_gid_z[0])
+				when shir.SH_SYS_VERTEX_INDEX then put_cstr(m, &pool.s_vid[0])
 				when shir.SH_SYS_INSTANCE_ID then put_cstr(m, &pool.s_iid[0])
 				when shir.SH_SYS_PRIM_ID then put_cstr(m, &pool.s_pid[0])
 				else
@@ -973,6 +975,8 @@ _msl_fragments:
 	byte "gid.z;\n", 0
 	assert $ - _msl_fragments == _Fragments.s_iid
 	byte "iid;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_vid
+	byte "vid;\n", 0
 	assert $ - _msl_fragments == _Fragments.s_pid
 	byte "pid;\n", 0
 	assert $ - _msl_fragments == _Fragments.s_vb_pre

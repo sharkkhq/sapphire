@@ -1416,6 +1416,7 @@ export function lower_isa(ir: *const u8, out_buf: *u8, cap_bytes: u64, out_art: 
 			if first >= MAX_VREG then
 				return gt.GPU_ERR_INVALID as i64
 			end
+			if left == shir.SH_SYS_VERTEX_INDEX then return gt.GPU_ERR_UNSUPPORTED as i64 end
 			if left >= shir.SH_SYS_COUNT then
 				return gt.GPU_ERR_INVALID as i64
 			end

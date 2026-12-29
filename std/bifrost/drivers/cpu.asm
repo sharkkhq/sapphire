@@ -43,6 +43,7 @@ struct WorkerWaveScratch, layout=c
 	_pad:  u32[504]  // +6176: 2016 B (pads to 8192 B = 2 pages)
 end
 assert WorkerWaveScratch.SIZE == 8192
+assert WorkerWaveScratch.sysv + shir.SH_SYS_COUNT * 8 * 4 <= WorkerWaveScratch.tri_v
 
 WORKER_SCRATCH_BYTES = WORKER_LDS_BYTES + WorkerWaveScratch.SIZE // 40960 B (10 pages per worker)
 
@@ -8642,7 +8643,7 @@ contract cpu_aot_cb
 			let cdev @ abi.s0, drec @ abi.s1, st @ abi.s2, pipe @ abi.s3, rem_v @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, out_cur: u64, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, tri_v_ptr: u64, wid: u32, chunk_idx: u32, out_cnt: u32, lane: u32, ww: u32, ww_bytes: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, out_cur: u64, sys_pos_ptr: u64, sys_inst_ptr: u64, sys_vertex_ptr: u64, vreg4_ptr: u64, tri_v_ptr: u64, wid: u32, chunk_idx: u32, out_cnt: u32, lane: u32, ww: u32, ww_bytes: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32), align 16
 				mem32[stack + frame.chunk_idx] = a0:32
 				mem32[stack + frame.wid] = a1:32
 				cdev := a2
@@ -8763,6 +8764,9 @@ contract cpu_aot_cb
 				a0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals]
 				a0 += t1
 				mem64[stack + frame.sys_inst_ptr] = a0
+				a0 += t0
+				a0 += t0
+				mem64[stack + frame.sys_vertex_ptr] = a0
 				t1 := t0
 				t1 <<= 2 // * 4
 				a0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs]
@@ -8807,8 +8811,6 @@ contract cpu_aot_cb
 				t0:32 = mem32[drec + PassDrawRec.pstep]
 				a2:32 *= t0:32
 				a1 += a2
-				a2:32 = mem32[drec + PassDrawRec.first_vertex]
-				a1 += a2
 				t0 = mem64[drec + PassDrawRec.ib_host]
 				if t0 ~= 0 then
 					t1:32 = mem32[drec + PassDrawRec.idx_type]
@@ -8831,8 +8833,12 @@ contract cpu_aot_cb
 						a1:32 = mem32[t0 + a1 * 4]
 					end
 					t1:32 = mem32[drec + PassDrawRec.vertex_offset]
-					a1:32 += t1:32
+				else
+					t1:32 = mem32[drec + PassDrawRec.first_vertex]
 				end
+				a1:32 += t1:32
+				a3 = mem64[stack + frame.sys_vertex_ptr]
+				mem32[a3 + a0 * 4] = a1:32
 				t0 = mem64[drec + PassDrawRec.vb_host]
 				if t0 ~= 0 then
 					t1:32 = mem32[drec + PassDrawRec.stride]
@@ -9133,7 +9139,7 @@ contract cpu_aot_cb
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, pipe @ abi.s3, tri_i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(drec: PassDrawRec, wctx: cabi.CpuWaveCtx, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, tri_v_ptr: u64, count: u32, insts: u32, cur_inst: u32, total_prims: u32, draw_id: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(drec: PassDrawRec, wctx: cabi.CpuWaveCtx, sys_pos_ptr: u64, sys_inst_ptr: u64, sys_vertex_ptr: u64, vreg4_ptr: u64, tri_v_ptr: u64, count: u32, insts: u32, cur_inst: u32, total_prims: u32, draw_id: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -9551,6 +9557,9 @@ contract cpu_aot_cb
 				a0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.sys_vals]
 				a0 += t1
 				mem64[stack + frame.sys_inst_ptr] = a0
+				a0 += t0
+				a0 += t0
+				mem64[stack + frame.sys_vertex_ptr] = a0
 				t1 := t0
 				t1 <<= 2
 				a0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs]
@@ -9633,8 +9642,6 @@ contract cpu_aot_cb
 				t0:32 = mem32[stack + frame.drec + PassDrawRec.pstep]
 				a2:32 *= t0:32
 				a1 += a2
-				a2:32 = mem32[desc + bt.Draw.first_vertex]
-				a1 += a2
 				t0 = mem64[stack + frame.drec + PassDrawRec.ib_host]
 				if t0 ~= 0 then
 					t1:32 = mem32[desc + bt.Draw.idx_type]
@@ -9657,8 +9664,12 @@ contract cpu_aot_cb
 						a1:32 = mem32[t0 + a1 * 4]
 					end
 					t1:32 = mem32[desc + bt.Draw.vertex_offset]
-					a1:32 += t1:32
+				else
+					t1:32 = mem32[desc + bt.Draw.first_vertex]
 				end
+				a1:32 += t1:32
+				a3 = mem64[stack + frame.sys_vertex_ptr]
+				mem32[a3 + a0 * 4] = a1:32
 				// Vertex pointer = vb_host + vidx * stride (bounds-checked against vb_rem!)
 				t0 = mem64[stack + frame.drec + PassDrawRec.vb_host]
 				if t0 ~= 0 then
@@ -10107,7 +10118,12 @@ contract cpu_aot_cb
 				t1:32 = mem32[t0 + bt.IndirectDrawCmd.instance_count]
 				mem32[stack + frame.dr + bt.Draw.instances] = t1:32
 				t1:32 = mem32[t0 + bt.IndirectDrawCmd.first_index]
-				mem32[stack + frame.dr + bt.Draw.first_vertex] = t1:32
+				a0:32 = mem32[stack + frame.dr + bt.Draw.idx_type]
+				if a0:32 == bt.IndexType.NONE then
+					mem32[stack + frame.dr + bt.Draw.first_vertex] = t1:32
+				else
+					mem32[stack + frame.dr + bt.Draw.first_index] = t1:32
+				end
 				t1:32 = mem32[t0 + bt.IndirectDrawCmd.vertex_offset]
 				mem32[stack + frame.dr + bt.Draw.vertex_offset] = t1:32
 				t1:32 = mem32[t0 + bt.IndirectDrawCmd.first_instance]

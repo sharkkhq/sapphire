@@ -1173,8 +1173,11 @@ function _move(lowering: *Lowering, output: u64, scratch: u64, operation: *const
 		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
 		bits = lowering.stage
 		if bits == shir.SH_STAGE_VERTEX then
-			if left == shir.SH_SYS_INSTANCE_ID then
-				first = (enc_vop1(RDNA_VOP1_MOV_B32, (saved & 0xffffffff), 0x103) & 0xffffffff)
+			if left == shir.SH_SYS_INSTANCE_ID or left == shir.SH_SYS_VERTEX_INDEX then
+				// v0 is also the record multiplied by stride for attribute loads.
+				operand = 0x100
+				if left == shir.SH_SYS_INSTANCE_ID then operand = 0x103 end
+				first = (enc_vop1(RDNA_VOP1_MOV_B32, (saved & 0xffffffff), operand) & 0xffffffff)
 				if push_word(output, first) == 0 then
 					return 0
 				end

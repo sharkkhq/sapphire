@@ -22,6 +22,7 @@ export const SPV_BUILTIN_PRIMITIVE_ID: u32 = 7
 export const SPV_BUILTIN_WG_ID: u32 = 26
 export const SPV_BUILTIN_LOCAL_ID: u32 = 27
 export const SPV_BUILTIN_GLOBAL_ID: u32 = 28
+export const SPV_BUILTIN_VERTEX_INDEX: u32 = 42
 export const SPV_BUILTIN_INSTANCE_INDEX: u32 = 43
 
 // SPIR-V 1.5 (Vulkan 1.2) Bindless & BDA constants
@@ -196,8 +197,9 @@ export const ID_PTR_IN_U32: u32 = 39 // FS OpTypePointer Input %u32 (for BuiltIn
 export const ID_PTR_OUT_U32: u32 = 40 // FS OpTypePointer Output %u32 (for R32U MRTs)
 export const ID_V_PRIM_ID: u32 = 46 // FS Input BuiltIn PrimitiveId u32
 export const ID_V_OUT3: u32 = 47 // FS Output Location 3 (MRT3)
-// VS-only reused IDs (FS-only IDs 53,54 are never emitted in VS -> preserves ID_CONST_BASE=60!)
-export const ID_VS_PTR_IN_U32: u32 = 53 // VS OpTypePointer Input %u32 (for BuiltIn InstanceIndex)
+// VS-only reused IDs (FS-only IDs 53..55 are never emitted in VS -> preserves ID_CONST_BASE=60!)
+export const ID_VS_PTR_IN_U32: u32 = 53 // Input pointer shared by VertexIndex and InstanceIndex
+export const ID_V_VERTEX_INDEX: u32 = 55 // VS only, reuses FS VAR2
 export const ID_V_INSTANCE_ID: u32 = 54 // VS Input BuiltIn InstanceIndex u32
 export const ID_CONST_BASE: u32 = 60
 
@@ -610,12 +612,15 @@ export function _v2_pass0(state: *SpvCtx2, ir: *const shir.ShaderIr2): u64
 				end
 			when shir.SH_OP_MOV_SYS then
 				value = state.stage
+				if left == shir.SH_SYS_VERTEX_INDEX and value ~= shir.SH_STAGE_VERTEX then return 0 end
 				if value == shir.SH_STAGE_FRAGMENT then
 					if left == shir.SH_SYS_PRIM_ID then
 						state.flags = state.flags | V2_FLG_PRIM_ID
 					end
 				elseif value == shir.SH_STAGE_VERTEX then
-					if left == shir.SH_SYS_INSTANCE_ID then
+					if left == shir.SH_SYS_VERTEX_INDEX then
+						state.gfx_in = state.gfx_in | 16
+					elseif left == shir.SH_SYS_INSTANCE_ID then
 						state.gfx_in = state.gfx_in | 8
 					elseif left >= shir.SH_SYS_IN_POS_X then
 						if left < shir.SH_SYS_INSTANCE_ID then
@@ -891,6 +896,9 @@ export function _v2_emit_preamble(state: *SpvCtx2, ir: *const shir.ShaderIr2)
 		if (limit & 8) ~= 0 then
 			argument = argument + 1
 		end
+		if (limit & 16) ~= 0 then
+			argument = argument + 1
+		end
 		_v2_hdr(state, spv.OP_ENTRY_POINT, argument)
 		_v2_write_word(state, spv.SPV_EXEC_VERTEX)
 		_v2_write_word(state, state.main_id)
@@ -908,6 +916,9 @@ export function _v2_emit_preamble(state: *SpvCtx2, ir: *const shir.ShaderIr2)
 		end
 		if (limit & 8) ~= 0 then
 			_v2_write_word(state, ID_V_INSTANCE_ID)
+		end
+		if (limit & 16) ~= 0 then
+			_v2_write_word(state, ID_V_VERTEX_INDEX)
 		end
 	else
 		// Fragment
@@ -1023,6 +1034,12 @@ export function _v2_emit_preamble(state: *SpvCtx2, ir: *const shir.ShaderIr2)
 			_v2_write_word(state, ID_V_INSTANCE_ID)
 			_v2_write_word(state, spv.SPV_DEC_BUILTIN)
 			_v2_write_word(state, SPV_BUILTIN_INSTANCE_INDEX)
+		end
+		if (state.gfx_in & 16) ~= 0 then
+			_v2_hdr(state, spv.OP_DECORATE, 4)
+			_v2_write_word(state, ID_V_VERTEX_INDEX)
+			_v2_write_word(state, spv.SPV_DEC_BUILTIN)
+			_v2_write_word(state, SPV_BUILTIN_VERTEX_INDEX)
 		end
 	else
 		// Fragment MRT Locations (unbounded!)
@@ -1419,7 +1436,7 @@ export function _v2_emit_preamble(state: *SpvCtx2, ir: *const shir.ShaderIr2)
 			_v2_write_word(state, ID_PTR_OUT_GLP)
 			_v2_write_word(state, spv.SPV_SC_OUTPUT)
 			_v2_write_word(state, ID_T_GL_PERV)
-			if (state.gfx_in & 8) ~= 0 then
+			if (state.gfx_in & 24) ~= 0 then
 				_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
 				_v2_write_word(state, ID_VS_PTR_IN_U32)
 				_v2_write_word(state, spv.SPV_SC_INPUT)
@@ -1534,6 +1551,12 @@ export function _v2_emit_preamble(state: *SpvCtx2, ir: *const shir.ShaderIr2)
 			_v2_hdr(state, spv.OP_VARIABLE, 4)
 			_v2_write_word(state, ID_VS_PTR_IN_U32)
 			_v2_write_word(state, ID_V_INSTANCE_ID)
+			_v2_write_word(state, spv.SPV_SC_INPUT)
+		end
+		if (state.gfx_in & 16) ~= 0 then
+			_v2_hdr(state, spv.OP_VARIABLE, 4)
+			_v2_write_word(state, ID_VS_PTR_IN_U32)
+			_v2_write_word(state, ID_V_VERTEX_INDEX)
 			_v2_write_word(state, spv.SPV_SC_INPUT)
 		end
 	else
@@ -1811,9 +1834,11 @@ export function lower_v2(desc: *const shir.ShaderLowerDesc): i64
 				_v2_write_word(state, id1)
 				_v2_store_vreg(state, dst, id0)
 			when shir.SH_OP_MOV_SYS then
-				if src0 == shir.SH_SYS_PRIM_ID or src0 == shir.SH_SYS_INSTANCE_ID then
+				if src0 == shir.SH_SYS_PRIM_ID or src0 == shir.SH_SYS_INSTANCE_ID or src0 == shir.SH_SYS_VERTEX_INDEX then
 					if src0 == shir.SH_SYS_PRIM_ID then
 						value = ID_V_PRIM_ID
+					elseif src0 == shir.SH_SYS_VERTEX_INDEX then
+						value = ID_V_VERTEX_INDEX
 					else
 						value = ID_V_INSTANCE_ID
 					end

@@ -8,7 +8,7 @@ import "std/gpu/shader_ir.hydro" as shir
 // ---- Hardware Register IDs & Constants ----
 export const IR3_REG_LOCAL_X: u32 = 0       // r0.x
 export const IR3_REG_V0_BASE: u32 = 4       // r1.x for CS/FS (v0..v31 -> regid 4..35)
-export const IR3_REG_V0_BASE_VS: u32 = 12   // r3.x for VS (disjoint from r0=in_pos, r1=in_col, r2=in_uv)
+export const IR3_REG_V0_BASE_VS: u32 = 16 // r0..r2 attributes, r3.xy instance and vertex IDs
 export const IR3_REG_SCR0_LO: u32 = 20      // r5.x when max_vreg < 16 (CS/FS)
 export const IR3_REG_SCR0_HI: u32 = 36      // r9.x when max_vreg >= 16 (CS/FS)
 export const IR3_REG_WGID_X: u32 = 192      // r48.x (0xc0 shared high GPR)
@@ -81,7 +81,7 @@ export struct Ir3V2Ctx
 	max_vreg:     u32 // +48: ir2.max_vreg
 	err:          u32 // +52: sticky overflow/invalid flag
 	stage:        u32 // +56: SH_STAGE_*
-	v0_base:      u32 // +60: 4 (CS/FS) or 12 (VS)
+	v0_base:      u32 // +60: 4 (CS/FS) or 16 (VS)
 	local_x:      u32 // +64: workgroup local_x (for per-fiber spill stride)
 	spill_stride: u32 // +68: num_spills * 4 bytes per fiber
 end
@@ -440,8 +440,8 @@ export function lower_v2(desc: *const shir.ShaderLowerDesc): i64
 	ctx.reg_map = scr_addr
 	ctx.cf_stack = scr_addr + rmap_bytes + iv_bytes
 
-	// Run linear-scan register allocator (hw_avail = 28 scalar GPRs)
-	local used_hw, num_sp = shir.regalloc_linear_v2(ir2 as *const shir.ShaderIr2, HW_AVAIL, scr_addr as *u32, (scr_addr + rmap_bytes) as *u32)
+	// Keep the register allocation between the stage inputs and spill scratch.
+	local used_hw, num_sp = shir.regalloc_linear_v2(ir2 as *const shir.ShaderIr2, SCR0 - ctx.v0_base, scr_addr as *u32, (scr_addr + rmap_bytes) as *u32)
 	local sp_stride: u32 = num_sp << 2
 	ctx.spill_stride = sp_stride
 	ir2.spill_bytes = sp_stride
@@ -470,7 +470,11 @@ export function lower_v2(desc: *const shir.ShaderLowerDesc): i64
 			local gd: u32 = _v2_dst_reg(&ctx as *const Ir3V2Ctx, op_p.dst, SCR0)
 			local sys_id: u32 = op_p.src0
 			local sreg: u32 = IR3_REG_LOCAL_X
-			if sys_id <= (shir.SH_SYS_LOCAL_ID_Z as u32) then
+			if sys_id == shir.SH_SYS_VERTEX_INDEX or sys_id == shir.SH_SYS_INSTANCE_ID then
+				if stg ~= shir.SH_STAGE_VERTEX then return -1 end
+				sreg = 12
+				if sys_id == shir.SH_SYS_VERTEX_INDEX then sreg = 13 end
+			elseif sys_id <= (shir.SH_SYS_LOCAL_ID_Z as u32) then
 				sreg = sys_id + IR3_REG_LOCAL_X
 			elseif sys_id <= (shir.SH_SYS_WG_ID_Z as u32) then
 				sreg = (sys_id - (shir.SH_SYS_WG_ID_X as u32)) + IR3_REG_WGID_X

@@ -4,6 +4,7 @@
 module_version 1, 0, 0
 
 import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/types.asm" as gt
 
 // Public Constants, Targets & Enums
 
@@ -1145,6 +1146,7 @@ export function lower_v2(desc: *const shir.ShaderLowerDesc): i64
 		elseif bits == shir.SH_OP_MOV_SYS then
 			rd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), V2_SCR0) & 0xffffffff)
 			right = (operation as *shir.ShaderIrOp2).src0 as u64
+			if right == shir.SH_SYS_VERTEX_INDEX then return gt.GPU_ERR_UNSUPPORTED as i64 end
 			if right <= shir.SH_SYS_LOCAL_ID_Z then
 				right = (right + (GrfMap.LOCAL_ID as u64)) & 0xffffffff
 			else

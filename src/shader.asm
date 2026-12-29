@@ -33,7 +33,8 @@ SH_SYS_IN_COL_X    = 13
 SH_SYS_IN_UV_X     = 17
 SH_SYS_INSTANCE_ID = 21
 SH_SYS_PRIM_ID     = 22
-SH_SYS_COUNT       = 23
+SH_SYS_VERTEX_INDEX = 23
+SH_SYS_COUNT       = 24
 
 SH_MRT_MAX          = 4
 SH_MRT_MAX_EXT      = 8
@@ -4798,12 +4799,21 @@ parse_decl:
 			invoke push_op
 			goto .pd_body
 
-			// RHS Form 2: instance_id | local_id/wg_id/global_id.{x,y,z} | in_pos/col/uv.{x,y,z,w}
+			// RHS Form 2: instance_id | vertex_index | local_id/wg_id/global_id.{x,y,z} | in_pos/col/uv.{x,y,z,w}
 			.pd_rhs_sys:
+			a0 = sv3
+			addr.near @a1, sh_s_vertex_index
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				sv4 = SH_SYS_VERTEX_INDEX
+				goto .pd_vs_scalar
+			end
 			a0 = sv3
 			addr.near @a1, sh_s_instance_id
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				sv4 = SH_SYS_INSTANCE_ID
+			.pd_vs_scalar:
 				t0 = mem64[stack + frame.stage]
 				if t0 ~= 1 then
 					goto .pd_line_err
@@ -4825,7 +4835,7 @@ parse_decl:
 				addr_stack @a0, frame.sob
 				a1 = SH_OP_MOV_SYS
 				a2 = mem64[stack + frame.tmp0]
-				a3 = SH_SYS_INSTANCE_ID
+				a3 = sv4
 				a4 = 0
 				a5 = 0
 				invoke push_op
@@ -6739,9 +6749,13 @@ lower_target:
 			goto .lt_ret
 
 			.lt_fail:
+			a2 = 1
+			movi @t0, -8
+			if r0 == t0 then
+				a2 = 3 // GPU_ERR_UNSUPPORTED
+			end
 			r0 = 0
 			a1 = 0
-			a2 = 1
 			goto .lt_ret
 			.lt_bad:
 			r0 = 0
@@ -6971,6 +6985,12 @@ emit_as:
 					addr.near @a2, sh_m_rdna2_target
 					invoke sys.diag_err
 					goto .ea_ret
+				elseif a2 == 3 then
+					a0 = mem64[eaa + EAA_FILE]
+					a1 = mem64[eaa + EAA_LINE]
+					addr.near @a2, sh_m_unsupported
+					invoke sys.diag_err
+					goto .ea_ret
 				elseif a2 ~= 0 then
 					goto .ea_err_low
 				end
@@ -7172,6 +7192,7 @@ sh_s_global_id:  byte "global_id", 0
 sh_s_in_pos:     byte "in_pos", 0
 sh_s_in_col:     byte "in_col", 0
 sh_s_in_uv:      byte "in_uv", 0
+sh_s_vertex_index: byte "vertex_index", 0
 sh_s_instance_id: byte "instance_id", 0
 sh_s_shader:     byte "shader", 0
 sh_s_as:         byte "as", 0
@@ -7307,6 +7328,7 @@ sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
 sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30, cpu, cpu_x64_sse2, cpu_x64_avx2, cpu_a64_neon)", 0
 sh_m_rdna2_target: byte "Packed dot products, Wave32 operations, gathers, comparison and explicit LOD-zero samples require amd_rdna2 or shader_ir", 0
+sh_m_unsupported: byte "shader operation unsupported by selected target", 0
 sh_m_ea_low:     byte "shader lowering failed for target", 0
 
 align 8
@@ -7336,7 +7358,7 @@ sh_res_tbl:
 	qword sh_s_subgroup_fmax - sh_res_tbl, sh_s_subgroup_inclusive_fmax - sh_res_tbl, sh_s_subgroup_exclusive_fmax - sh_res_tbl
 	qword sh_s_ballot - sh_res_tbl, sh_s_broadcast_first - sh_res_tbl, sh_s_shuffle - sh_res_tbl
 	qword sh_s_dot4_i8 - sh_res_tbl, sh_s_dot4_u8 - sh_res_tbl
-	qword sh_s_local_id - sh_res_tbl, sh_s_wg_id - sh_res_tbl, sh_s_global_id - sh_res_tbl, sh_s_in_pos - sh_res_tbl, sh_s_in_col - sh_res_tbl, sh_s_in_uv - sh_res_tbl, sh_s_instance_id - sh_res_tbl, sh_s_prim_id - sh_res_tbl
+	qword sh_s_local_id - sh_res_tbl, sh_s_wg_id - sh_res_tbl, sh_s_global_id - sh_res_tbl, sh_s_in_pos - sh_res_tbl, sh_s_in_col - sh_res_tbl, sh_s_in_uv - sh_res_tbl, sh_s_instance_id - sh_res_tbl, sh_s_vertex_index - sh_res_tbl, sh_s_prim_id - sh_res_tbl
 	qword sh_s_buffer - sh_res_tbl, sh_s_uniform - sh_res_tbl, sh_s_texture - sh_res_tbl, sh_s_sample2d - sh_res_tbl, sh_s_let - sh_res_tbl, sh_s_mrt - sh_res_tbl, sh_s_exp_pid - sh_res_tbl
 	qword sh_s_load32 - sh_res_tbl, sh_s_store32 - sh_res_tbl, sh_s_load32_bda - sh_res_tbl, sh_s_store32_bda - sh_res_tbl, sh_s_load16 - sh_res_tbl, sh_s_load16_bda - sh_res_tbl, sh_s_store16 - sh_res_tbl, sh_s_end_shader - sh_res_tbl, sh_s_end - sh_res_tbl
 	qword sh_s_shared - sh_res_tbl, sh_s_ld_sh32 - sh_res_tbl, sh_s_st_sh32 - sh_res_tbl, sh_s_barrier - sh_res_tbl, sh_s_atom_add - sh_res_tbl, sh_s_atom_f32 - sh_res_tbl, sh_s_atom_cas - sh_res_tbl

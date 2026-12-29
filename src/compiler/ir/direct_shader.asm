@@ -953,6 +953,8 @@ _lower_expr:
 						t1 = shdr.SH_SYS_IN_COL_X
 					elseif t1 == defs.SHSEM_IN_UV then
 						t1 = shdr.SH_SYS_IN_UV_X
+					elseif t1 == defs.SHSEM_VERTEX_INDEX then
+						t1 = shdr.SH_SYS_VERTEX_INDEX
 					elseif t1 == defs.SHSEM_INSTANCE_ID then
 						t1 = shdr.SH_SYS_INSTANCE_ID
 					elseif t1 == defs.SHSEM_PRIM_ID then

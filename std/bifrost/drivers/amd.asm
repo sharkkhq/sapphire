@@ -589,6 +589,14 @@ if_abi linux
 		stack_net 0
 	end
 
+	contract _emit_vertex_base
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 128
+		stack_net 0
+	end
+
 	contract _emit_scissor_regs
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -1260,6 +1268,33 @@ if_abi linux
 				r0 = mem64[st + AmdState.shader_slab + gt.GpuSlab.gpu_va]
 				r0 += off
 				.done:
+			end
+			ret
+		end
+
+	_emit_vertex_base:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let cb @ abi.s0, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, locals(s: apm4.AmdPm4Stream), align 16
+				cb := a0
+				t0 = mem64[cb + gt.GpuCmdBuf.ib_cpu_va]
+				mem64[stack + frame.s + apm4.AmdPm4Stream.base] = t0
+				t0 = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
+				t0 >>= 2
+				mem64[stack + frame.s + apm4.AmdPm4Stream.dwords] = t0
+				t0 = mem64[cb + gt.GpuCmdBuf.ib_cap_bytes]
+				t0 >>= 2
+				mem64[stack + frame.s + apm4.AmdPm4Stream.cap] = t0
+				a2 := a1
+				movi @a1, ag3d.GE_INDX_OFFSET
+				addr_stack @a0, frame.s
+				invoke apm4.emit_set_uconfig_reg1
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.s + apm4.AmdPm4Stream.dwords]
+					t0 <<= 2
+					mem64[cb + gt.GpuCmdBuf.cursor_bytes] = t0
+				end
 			end
 			ret
 		end
@@ -5250,7 +5285,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2, rp @ abi.s3, ap @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, vb_stride: u32, vs_u: u64, fs_u: u64, eff_vs_u: u64, eff_fs_u: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, vertex_base: u32, vb_stride: u32, vs_u: u64, fs_u: u64, eff_vs_u: u64, eff_fs_u: u64), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -5645,6 +5680,21 @@ if_abi linux
 					mem64[stack + frame.cb + gt.GpuCmdBuf.cursor_bytes] = a1
 					mem32[st + AmdState.bound_instances] = t0:32
 				end
+				t0:32 = mem32[desc + bt.Draw.idx_type]
+				if t0:32 == bt.IndexType.NONE then
+					a1:32 = mem32[desc + bt.Draw.first_vertex]
+				else
+					a1:32 = mem32[desc + bt.Draw.vertex_offset]
+				end
+				mem32[stack + frame.vertex_base] = a1:32
+				if a1:32 ~= 0 then
+					addr_stack @a0, frame.cb
+					invoke _emit_vertex_base
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .discard
+					end
+				end
 				addr_stack @a0, frame.cb
 				a1 = mem64[stack + frame.vs_u]
 				a2 = mem64[stack + frame.fs_u]
@@ -5667,6 +5717,17 @@ if_abi linux
 				if r0 ~= 0 then
 					r0 = bt.Status.OVERFLOW
 					goto .discard
+				end
+				// Restore the pass default for cached and indirect draws.
+				t0:32 = mem32[stack + frame.vertex_base]
+				if t0:32 ~= 0 then
+					addr_stack @a0, frame.cb
+					a1 = 0
+					invoke _emit_vertex_base
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .discard
+					end
 				end
 				t0 = mem64[desc + bt.Draw.pipeline]
 				if t0 ~= 0 then

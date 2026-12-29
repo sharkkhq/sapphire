@@ -1806,7 +1806,7 @@ if_arch aarch64
 					if t1:32 >=u 48 then
 						t0 = 8
 					end
-					// Also honor VS shader VGPR allocation: full_regs = 6 + nvars/4 (plus +1 when instance_id uses r3.x)
+					// Also honor VS allocation, including saved VFD vertex and instance IDs.
 					a1:32 = mem32[gp + AdrenoGfxPipe.vs_full_regs]
 					a1:32 &= 0xffff
 					if a1:32 >u 6 then
@@ -2662,6 +2662,16 @@ if_arch aarch64
 						r0 = bt.Status.INVALID
 						goto .done
 					end
+					// The VFD path currently programs a zero index offset.
+					if t0:32 == bt.IndexType.NONE then
+						t1:32 = mem32[dr + bt.Draw.first_vertex]
+					else
+						t1:32 = mem32[dr + bt.Draw.vertex_offset]
+					end
+					if t1:32 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
 					t0:32 = mem32[dr + bt.Draw.count]
 					if t0:32 == 0 then
 						r0 = bt.Status.INVALID
@@ -3331,6 +3341,9 @@ if_arch aarch64
 										a0 <<= 2
 									end
 									t1 += a0
+								else
+									a0:32 = mem32[t0 + bt.IndirectDrawCmd.first_index]
+									mem32[stack + frame.dr + bt.Draw.first_vertex] = a0:32
 								end
 								mem64[stack + frame.dr + bt.Draw.ib_va] = t1
 								t1:32 = mem32[desc + bt.IndirectDraw.idx_type]

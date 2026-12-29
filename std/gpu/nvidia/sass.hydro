@@ -479,9 +479,14 @@ export function lower_with_prov(ir: *const u8, out_buf: *u8, cap_bytes: u64, out
 				local attr_off: u32 = 0x80 + ((s0 - (shir.SH_SYS_IN_POS_X as u32)) << 2)
 				local dw0: u32 = OP_ALD | (PRED_PT << 12) | (d << 16) | (GPR_RZ << 24)
 				rc = _emit_insn(&lctx, dw0, (attr_off << 8) | GPR_RZ, 0, CTRL_DEC_W)
-			elseif s0 == (shir.SH_SYS_INSTANCE_ID as u32) then
+			elseif s0 == shir.SH_SYS_INSTANCE_ID or s0 == shir.SH_SYS_VERTEX_INDEX then
+				local attr_off: u32 = 0x2f8
+				if s0 == shir.SH_SYS_VERTEX_INDEX then
+					if lctx.stage ~= shir.SH_STAGE_VERTEX then return gt.GPU_ERR_INVALID as i64 end
+					attr_off = 0x2fc
+				end
 				local dw0: u32 = OP_ALD | (PRED_PT << 12) | (d << 16) | (GPR_RZ << 24)
-				rc = _emit_insn(&lctx, dw0, (0x2f8 << 8) | GPR_RZ, 0, CTRL_DEC_W)
+				rc = _emit_insn(&lctx, dw0, (attr_off << 8) | GPR_RZ, 0, CTRL_DEC_W)
 			else
 				// SH_SYS_PRIM_ID (22): IPA dst, a[0x60] (constant)
 				local dw0: u32 = OP_IPA | (PRED_PT << 12) | (d << 16)
