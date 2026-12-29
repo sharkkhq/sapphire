@@ -25,7 +25,7 @@ const assert(sizeof(TexBlockDecodeReq) == 48)
 // region decode — pure decoders + shared helpers they call
 // =========================================================================
 
-region decode
+region decode, exec
 
     function _ptr_const_add(p: *const u8, off: u64): *const u8
         return ((p as u64) + off) as *const u8
@@ -905,7 +905,7 @@ end
 // region encode — block encoders (emits shared decode helpers on demand)
 // =========================================================================
 
-region encode
+region encode, exec
 
 	asm [=[	emit_once decode]=]
 

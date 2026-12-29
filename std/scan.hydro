@@ -193,7 +193,7 @@ _lstr_27_32:
 ]=]
 end
 
-region _escape, align=16
+region _escape, exec, align=16
 inline function _hex(n: u8): u8
 	if n < 10 then return n + 48 end
 	return n + 87
@@ -903,7 +903,7 @@ end
 
 // Hydro byte vectors have no lane comparisons. Bind just the packed
 // predicates, leaving mask extraction, candidate order and bounds in Hydro.
-region _simd128, allow_simd, align=16
+region _simd128, exec, allow_simd, align=16
 asm [=[emit_once _escape]=]
 
 export function find_byte(ptr: *const u8, len: usize, b0: u8): (usize, bool)
@@ -1504,7 +1504,7 @@ end
 
 // Portable blocks require both native arms even inside this x86-only region.
 asm [=[if_arch x86]=]
-region text_avx2, requires=avx2, align=16
+region text_avx2, exec, requires=avx2, align=16
 asm [=[emit_once _escape]=]
 
 function _clear_upper()
@@ -2067,7 +2067,7 @@ end
 end
 asm [=[end]=]
 
-region _teddy128, allow_simd, align=16
+region _teddy128, exec, allow_simd, align=16
 
 // Split each byte into independent shuffle indices. In particular, bit 7
 // of an input byte must not trigger pshufb's zeroing mode.
@@ -2196,7 +2196,7 @@ end
 end
 
 asm [=[if_arch aarch64]=]
-region _neon, align=16
+region _neon, exec, align=16
 
 export function teddy_1mask(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
 	local pos, bits = _teddy_1mask16(hay, hay_len, tbl)
@@ -2209,7 +2209,7 @@ export function teddy_2mask(hay: *const u8, hay_len: usize, tbl: *const TeddyTab
 end
 end
 asm [=[else]=]
-region text_sse41, requires=sse41, align=16
+region text_sse41, exec, requires=sse41, align=16
 asm [=[emit _teddy128]=]
 
 export function teddy_1mask_sse41(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
@@ -2228,13 +2228,13 @@ asm [=[end]=]
 // has byte table lookups at baseline; x86 opts in separately with SSE4.1.
 asm [=[
 if_arch aarch64
-	region text_simd, requires=asimd, align=16
+	region text_simd, exec, requires=asimd, align=16
 		emit _simd128
 		emit _teddy128
 		emit _neon
 	end
 else
-	region text_simd, requires=sse2, align=16
+	region text_simd, exec, requires=sse2, align=16
 		emit _simd128
 	end
 end
