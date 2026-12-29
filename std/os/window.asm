@@ -16,6 +16,8 @@
 //   open(win, cfg, queue)                   -> WIN_OK / negative WIN_E*
 //   set_config(win, cfg_flags)              -> WIN_OK / negative WIN_E*
 //   poll_fd(win)                            -> fd >= 0 (Linux) / WIN_EUNSUPPORTED (Win32/macOS)
+//   pending(win)                            -> 1 queued / 0 empty / negative WIN_E* (no I/O)
+//   wait_events(win, timeout_ns)            -> WIN_OK / WIN_EAGAIN / negative WIN_E*
 //   pump(win)                               -> WIN_OK / negative WIN_E*
 //   check_resize(win, max_w, max_h)         -> 1 resized / 0 unchanged / negative WIN_E*
 //   next_event(win, out_ev)                 -> 1 popped / 0 empty / negative WIN_E*
@@ -36,6 +38,8 @@ if_abi linux
 	import "linux_window.asm" as lwin
 	import "wayland.asm" as wl_os
 	import "x11.asm" as x11_os
+	import "linux.asm" as los
+	import "../mem.hydro" as mem
 
 	struct LinuxWinAdapter, layout=c
 		lw:          lwin.LinuxWindow
@@ -320,6 +324,15 @@ else
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max _WIN_PUMP_STK
+		stack_net 0
+	end
+
+	// hydro: function pending(win: *const wabi.Window): i64
+	contract pending
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.t0, abi.t1, abi.arg2, flags
+		stack_max 0
 		stack_net 0
 	end
 
@@ -1300,6 +1313,93 @@ else
 
 		// ---- 4. Platform-Dispatched Lifecycle, Poll/Pump, Present, Title, Ops & Close ----
 
+		// pending(win) -> 1 queued / 0 empty / negative WIN_E*; never waits or reads a descriptor.
+		if_abi linux
+		pending:
+			do
+				let win @ abi.arg0, rv @ abi.ret0, p @ abi.t0, q @ abi.t1, v @ abi.arg2
+				if win == 0 then
+					rv = wabi.WIN_EINVAL
+					ret
+				end
+				v:32 = mem32[win + wabi.Window.backend_id]
+				if v:32 == wabi.WIN_BACKEND_NONE then
+					rv = wabi.WIN_ECLOSED
+					ret
+				end
+				p = mem64[win + wabi.Window.queue_ptr]
+				if p ~= 0 then
+					q:32 = mem32[p + wabi.WinEventQueue.head]
+					v:32 = mem32[p + wabi.WinEventQueue.tail]
+					if q:32 ~= v:32 then
+						rv = 1
+						ret
+					end
+				end
+				p = mem64[win + wabi.Window.backend_storage]
+				if p == 0 then
+					rv = wabi.WIN_EINVAL
+					ret
+				end
+				v:32 = mem32[win + wabi.Window.backend_id]
+				if v:32 == wabi.WIN_BACKEND_WAYLAND then
+					q:32 = mem32[p + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_head]
+					v:32 = mem32[p + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_tail]
+					if q:32 ~= v:32 then
+						rv = 1
+						ret
+					end
+				elseif v:32 == wabi.WIN_BACKEND_X11 then
+					q:32 = mem32[p + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.ev_count]
+					if q:32 ~= 0 then
+						rv = 1
+						ret
+					end
+				end
+				movi @q, LinuxWinAdapter.inp + wl_abi.LinuxInput.resized
+				q += p
+				v:32 = mem32[q]
+				if v:32 ~= 0 then
+					rv = 1
+					ret
+				end
+				movi @q, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
+				q += p
+				v:32 = mem32[q]
+				if v:32 ~= 0 then
+					rv = 1
+					ret
+				end
+				rv = 0
+				ret
+			end
+	else
+		pending:
+			do
+				let win @ abi.arg0, rv @ abi.ret0, p @ abi.t0, q @ abi.t1, v @ abi.arg2
+				if win == 0 then
+					rv = wabi.WIN_EINVAL
+					ret
+				end
+				v:32 = mem32[win + wabi.Window.backend_id]
+				if v:32 == wabi.WIN_BACKEND_NONE then
+					rv = wabi.WIN_ECLOSED
+					ret
+				end
+				p = mem64[win + wabi.Window.queue_ptr]
+				if p ~= 0 then
+					q:32 = mem32[p + wabi.WinEventQueue.head]
+					v:32 = mem32[p + wabi.WinEventQueue.tail]
+					if q:32 ~= v:32 then
+						rv = 1
+						ret
+					end
+				end
+				rv = 0
+				ret
+			end
+		end
+
 		if_abi linux
 
 			// Unified Linux Adapter (`sysv_x64` & `aapcs64`) -> std/os/linux_window.asm (Wayland + X11)
@@ -1319,6 +1419,10 @@ else
 					ret
 				end
 				st = mem64[win + wabi.Window.backend_storage]
+				if st == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
 				if t0 == wabi.WIN_BACKEND_WAYLAND then
 					r0 = smem32[st + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.fd]
 					ret
@@ -1999,51 +2103,16 @@ else
 						r0 = wabi.WIN_ECLOSED
 						goto .wwe_done
 					end
-					// Immediate non-blocking return if WinEventQueue already has events
-					t0 = mem64[win + wabi.Window.queue_ptr]
-					if t0 ~= 0 then
-						t1:32 = mem32[t0 + wabi.WinEventQueue.head]
-						a2:32 = mem32[t0 + wabi.WinEventQueue.tail]
-						if t1:32 ~= a2:32 then
-							r0 = 0
-							goto .wwe_done
-						end
+					a0 = win
+					invoke pending
+					if r0 >s 0 then
+						r0 = 0
+						goto .wwe_done
+					end
+					if r0 <s 0 then
+						goto .wwe_done
 					end
 					adp = mem64[win + wabi.Window.backend_storage]
-					if adp == 0 then
-						r0 = wabi.WIN_EINVAL
-						goto .wwe_done
-					end
-					// Also check if backend FIFO / LinuxInput already has pending events
-					t0:32 = mem32[win + wabi.Window.backend_id]
-					if t0:32 == wabi.WIN_BACKEND_WAYLAND then
-						t1:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_head]
-						a2:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_tail]
-						if t1:32 ~= a2:32 then
-							r0 = 0
-							goto .wwe_done
-						end
-					elseif t0:32 == wabi.WIN_BACKEND_X11 then
-						t1:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.ev_count]
-						if t1:32 ~= 0 then
-							r0 = 0
-							goto .wwe_done
-						end
-					end
-					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.resized
-					t0 += adp
-					t1:32 = mem32[t0]
-					if t1:32 ~= 0 then
-						r0 = 0
-						goto .wwe_done
-					end
-					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
-					t0 += adp
-					t1:32 = mem32[t0]
-					if t1:32 ~= 0 then
-						r0 = 0
-						goto .wwe_done
-					end
 
 					// Convert timeout_ns: 0 -> -1 (infinite), >0 -> clamp((timeout_ns + 999999)/1000000, 1, 0x7FFFFFFF)
 					if a1 == 0 then
@@ -2080,6 +2149,10 @@ else
 						r0 = wabi.WIN_ECLOSED
 						goto .wwe_done
 					end
+					t0 = -4                                     // -EINTR: explicitly retryable
+					if r0 == t0 then
+						goto .wwe_done
+					end
 					t0 = -11                                    // -EAGAIN
 					if r0 == t0 then
 						r0 = wabi.WIN_EAGAIN
@@ -2090,37 +2163,13 @@ else
 						goto .wwe_done
 					end
 
-					// Check whether events arrived during poll(2)
-					t0:32 = mem32[win + wabi.Window.backend_id]
-					if t0:32 == wabi.WIN_BACKEND_WAYLAND then
-						t1:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_head]
-						a2:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.ev_tail]
-						if t1:32 ~= a2:32 then
-							r0 = 0
-							goto .wwe_done
-						end
-					elseif t0:32 == wabi.WIN_BACKEND_X11 then
-						t1:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.ev_count]
-						if t1:32 ~= 0 then
-							r0 = 0
-							goto .wwe_done
-						end
-					end
-					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.resized
-					t0 += adp
-					t1:32 = mem32[t0]
-					if t1:32 ~= 0 then
+					a0 = win
+					invoke pending
+					if r0 >s 0 then
 						r0 = 0
-						goto .wwe_done
+					elseif r0 == 0 then
+						r0 = wabi.WIN_EAGAIN
 					end
-					movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
-					t0 += adp
-					t1:32 = mem32[t0]
-					if t1:32 ~= 0 then
-						r0 = 0
-						goto .wwe_done
-					end
-					r0 = wabi.WIN_EAGAIN
 					.wwe_done:
 				end
 				ret
@@ -4430,4 +4479,21 @@ else
 		end
 
 	end
+end
+
+// Optional dependency bundle for the typed facade; importing still emits no bytes.
+region backend, align=16
+if_abi linux
+	emit mem.text
+	emit los.text
+	emit los.ipc
+	emit los.net
+	emit wl_os.text
+	emit x11_os.text
+	emit lwin.text
+elseif_abi win64
+	emit wcsd.text
+elseif_abi darwin
+	emit mac.text
+end
 end
