@@ -382,17 +382,165 @@ end
 		end
 	end
 	export function swizzle_rb_row(pixels: *u32, count: u64)
-		if pixels == nil then return end
-		for i in 0 as usize ..< count as usize do local v = pixels[i]; pixels[i] = (v & 0xff00ff00) | ((v & 255) << 16) | ((v >> 16) & 255) end
+		if pixels == nil or count == 0 then return end
+		asm aarch64 (in(p = pixels @ abi.arg0, n = count @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		_sr_a64_entry:
+			mov x9, x0
+			mov x10, x1
+			addr x11, _rb_mask_neon
+			ldr q2, [x11]
+		.sr_loop8:
+			cmp x10, 8
+			b.lo .sr_check4
+			ldp q0, q1, [x9]
+			tbl v0.16b, {v0.16b}, v2.16b
+			tbl v1.16b, {v1.16b}, v2.16b
+			stp q0, q1, [x9], 32
+			sub x10, x10, 8
+			b .sr_loop8
+		.sr_check4:
+			cmp x10, 4
+			b.lo .sr_tail
+			ldr q0, [x9]
+			tbl v0.16b, {v0.16b}, v2.16b
+			str q0, [x9], 16
+			sub x10, x10, 4
+		.sr_tail:
+			cbz x10, .sr_done
+		.sr_tail_loop:
+			ldrb w11, [x9, 0]
+			ldrb w12, [x9, 2]
+			strb w12, [x9, 0]
+			strb w11, [x9, 2]
+			add x9, x9, 4
+			subs x10, x10, 1
+			b.ne .sr_tail_loop
+		.sr_done:
+		]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, n = count @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		_sr_x64_entry:
+			if_abi win64_x64
+				mov r8, rcx
+				mov r9, rdx
+			else
+				mov r8, rdi
+				mov r9, rsi
+			end
+			lea rax, [rip + _rb_mask_sse2]
+			movdqa xmm3, oword [rax]
+		.sr_loop4:
+			cmp r9, 4
+			jb .sr_tail
+			movdqu xmm0, oword [r8]
+			movdqa xmm1, xmm0
+			pand xmm1, xmm3
+			pxor xmm0, xmm1
+			movdqa xmm2, xmm1
+			psrld xmm1, 16
+			pslld xmm2, 16
+			por xmm1, xmm2
+			por xmm0, xmm1
+			movdqu oword [r8], xmm0
+			add r8, 16
+			sub r9, 4
+			jmp .sr_loop4
+		.sr_tail:
+			test r9, r9
+			jz .sr_done
+		.sr_tail_loop:
+			mov al, byte [r8]
+			mov r10b, byte [r8 + 2]
+			mov byte [r8], r10b
+			mov byte [r8 + 2], al
+			add r8, 4
+			dec r9
+			jnz .sr_tail_loop
+		.sr_done:
+		]=]
 	end
 	export function swizzle_rb_rect(pixels: *u32, stride_px: u64, width: u64, height: u64)
-		if pixels == nil then return end
+		if pixels == nil or width == 0 or height == 0 then return end
 		for y in 0 as usize ..< height as usize do swizzle_rb_row(&pixels[y * stride_px as usize], width) end
 	end
 	export function fill_u32_rect(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
 		if pixels == nil then return end
-		local w = dims_wh & 0xffffffff; local h = dims_wh >> 32
-		for y in 0 as usize ..< h as usize do for x in 0 as usize ..< w as usize do pixels[y * stride_px as usize + x] = color end end
+		local w = dims_wh & 0xffffffff
+		local h = dims_wh >> 32
+		if w == 0 or h == 0 then return end
+		asm aarch64 (in(p = pixels @ abi.arg0, stride = stride_px @ abi.arg1, dims = dims_wh @ abi.arg2, col = color @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		_fr_a64_entry:
+			mov x9, x0
+			lsl x10, x1, 2
+			mov w11, w2
+			lsr x12, x2, 32
+			mov w14, w3
+			dup v0.4s, w14
+		.fr_row:
+			mov x13, x9
+			mov x15, x11
+		.fr_loop8:
+			cmp x15, 8
+			b.lo .fr_check4
+			stp q0, q0, [x13], 32
+			sub x15, x15, 8
+			b .fr_loop8
+		.fr_check4:
+			cmp x15, 4
+			b.lo .fr_tail
+			str q0, [x13], 16
+			sub x15, x15, 4
+		.fr_tail:
+			cbz x15, .fr_next
+		.fr_tail_loop:
+			str w14, [x13], 4
+			subs x15, x15, 1
+			b.ne .fr_tail_loop
+		.fr_next:
+			add x9, x9, x10
+			subs x12, x12, 1
+			b.ne .fr_row
+		]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, stride = stride_px @ abi.arg1, dims = dims_wh @ abi.arg2, col = color @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		_fr_x64_entry:
+			if_abi win64_x64
+				movd xmm0, r9d
+				mov r10, r8
+				mov r11, rdx
+				mov r8, rcx
+			else
+				movd xmm0, ecx
+				mov r10, rdx
+				mov r11, rsi
+				mov r8, rdi
+			end
+			pshufd xmm0, xmm0, 0
+			mov rax, r10
+			mov r10d, r10d
+			shr rax, 32
+			shl r11, 2
+		.fr_row:
+			mov r9, r8
+			mov rdx, r10
+		.fr_loop4:
+			cmp rdx, 4
+			jb .fr_tail
+			movdqu oword [r9], xmm0
+			add r9, 16
+			sub rdx, 4
+			jmp .fr_loop4
+		.fr_tail:
+			test rdx, rdx
+			jz .fr_next
+		.fr_tail_loop:
+			movd dword [r9], xmm0
+			add r9, 4
+			dec rdx
+			jnz .fr_tail_loop
+		.fr_next:
+			add r8, r11
+			dec rax
+			jnz .fr_row
+		]=]
 	end
 	function _mul(a: u32, b: u32): u32
 		local v = a * b + 128
@@ -469,13 +617,109 @@ end
 		color_mat3x3_f32x4(dst, src, mat3x3, pixel_count)
 	end
 	export function swizzle_rb_row_avx2(pixels: *u32, count: u64)
-		swizzle_rb_row(pixels, count)
+		if pixels == nil or count == 0 then return end
+		asm aarch64 () [=[ ]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, n = count @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		_sr2_x64_entry:
+			if_abi win64_x64
+				mov r8, rcx
+				mov r9, rdx
+			else
+				mov r8, rdi
+				mov r9, rsi
+			end
+			lea rax, [rip + _rb_mask_avx2]
+			vmovdqu ymm2, yword [rax]
+		.sr2_loop8:
+			cmp r9, 8
+			jb .sr2_check4
+			vmovdqu ymm0, yword [r8]
+			vpshufb ymm0, ymm0, ymm2
+			vmovdqu yword [r8], ymm0
+			add r8, 32
+			sub r9, 8
+			jmp .sr2_loop8
+		.sr2_check4:
+			cmp r9, 4
+			jb .sr2_zero
+			vmovdqu xmm0, oword [r8]
+			vpshufb xmm0, xmm0, xmm2
+			vmovdqu oword [r8], xmm0
+			add r8, 16
+			sub r9, 4
+		.sr2_zero:
+			vzeroupper
+			test r9, r9
+			jz .sr2_done
+		.sr2_tail_loop:
+			mov al, byte [r8]
+			mov r10b, byte [r8 + 2]
+			mov byte [r8], r10b
+			mov byte [r8 + 2], al
+			add r8, 4
+			dec r9
+			jnz .sr2_tail_loop
+		.sr2_done:
+		]=]
 	end
 	export function swizzle_rb_rect_avx2(pixels: *u32, stride_px: u64, width: u64, height: u64)
-		swizzle_rb_rect(pixels, stride_px, width, height)
+		if pixels == nil or width == 0 or height == 0 then return end
+		for y in 0 as usize ..< height as usize do swizzle_rb_row_avx2(&pixels[y * stride_px as usize], width) end
 	end
 	export function fill_u32_rect_avx2(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
-		fill_u32_rect(pixels, stride_px, dims_wh, color)
+		if pixels == nil then return end
+		local w = dims_wh & 0xffffffff
+		local h = dims_wh >> 32
+		if w == 0 or h == 0 then return end
+		asm aarch64 () [=[ ]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, stride = stride_px @ abi.arg1, dims = dims_wh @ abi.arg2, col = color @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		_fr2_x64_entry:
+			if_abi win64_x64
+				vmovd xmm0, r9d
+				mov r10, r8
+				mov r11, rdx
+				mov r8, rcx
+			else
+				vmovd xmm0, ecx
+				mov r10, rdx
+				mov r11, rsi
+				mov r8, rdi
+			end
+			vpbroadcastd ymm0, xmm0
+			mov rax, r10
+			mov r10d, r10d
+			shr rax, 32
+			shl r11, 2
+		.fr2_row:
+			mov r9, r8
+			mov rdx, r10
+		.fr2_loop8:
+			cmp rdx, 8
+			jb .fr2_check4
+			vmovdqu yword [r9], ymm0
+			add r9, 32
+			sub rdx, 8
+			jmp .fr2_loop8
+		.fr2_check4:
+			cmp rdx, 4
+			jb .fr2_tail
+			vmovdqu oword [r9], xmm0
+			add r9, 16
+			sub rdx, 4
+		.fr2_tail:
+			test rdx, rdx
+			jz .fr2_next
+		.fr2_tail_loop:
+			vmovd dword [r9], xmm0
+			add r9, 4
+			dec rdx
+			jnz .fr2_tail_loop
+		.fr2_next:
+			add r8, r11
+			dec rax
+			jnz .fr2_row
+			vzeroupper
+		]=]
 	end
 end
 asm [=[end]=]
