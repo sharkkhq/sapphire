@@ -1150,9 +1150,9 @@ store_image:
 align 4
 _artifact_hash:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let kind @ abi.s0, out @ abi.s1, idx @ abi.s2, item @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(hash: u8[blake3.Blake3Ctx.SIZE]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(hash: u8[blake3.Blake3Ctx.SIZE], src_buf: u64, src_cap: u64), align 16
 			kind = a0
 			out = a1
 			addr_stack @a0, frame.hash
@@ -1224,14 +1224,23 @@ _artifact_hash:
 				if a0 ~= 0 then
 					t0 = mem8[a0]
 					if t0 ~= '<' then
-						invoke sys.read_file
+						a1 = 1
+						invoke sys.read_file_ex
 						if r0 ~= 0 then
+							mem64[stack + frame.src_buf] = r0
+							mem64[stack + frame.src_cap] = a3
 							t0 := r0
 							t1 := r1
 							addr_stack @a0, frame.hash
 							a1 = t0
 							a2 = t1
 							invoke blake3.update
+							t0 = mem64[stack + frame.src_cap]
+							if t0 ~= 0 then
+								a0 = mem64[stack + frame.src_buf]
+								a1 = t0
+								invoke sys.munmap_anon
+							end
 						end
 					end
 				end
@@ -1299,7 +1308,9 @@ _routine_fragment:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ct @ abi.s0, sym @ abi.s1, data @ abi.s2, start @ abi.s3, finish @ abi.s4, idx @ abi.arg3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(key: u8[32], body: u8[32], record: u8[64], line: u64, endline: u64, length: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(key: u8[32], body: u8[32], record: u8[64], line: u64, endline: u64, length: u64, src_buf: u64, src_cap: u64), align 16
+			t0 = 0
+			mem64[stack + frame.src_cap] = t0
 			movi @a1, st.CT_SIZE
 			a0 *= a1
 			ct = mem64[state + st.ST_CONTRACTS]
@@ -1318,11 +1329,14 @@ _routine_fragment:
 				goto .rf_ret
 			end
 			a0 = mem64[ct + st.CT_FILE]
-			invoke sys.read_file
+			a1 = 1
+			invoke sys.read_file_ex
 			if r0 == 0 then
 				goto .rf_ret
 			end
 			data = r0
+			mem64[stack + frame.src_buf] = r0
+			mem64[stack + frame.src_cap] = a3
 			mem64[stack + frame.length] = r1
 			start = mem64[sym + st.SM_LINE]
 			finish = -1
@@ -1444,6 +1458,12 @@ _routine_fragment:
 			a3 = 64
 			invoke _publish
 			.rf_ret:
+			t0 = mem64[stack + frame.src_cap]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.src_buf]
+				a1 = t0
+				invoke sys.munmap_anon
+			end
 		end
 		ret
 	end

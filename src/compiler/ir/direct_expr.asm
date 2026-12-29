@@ -1079,37 +1079,39 @@ address:
 						a0 = f
 						invoke home
 						if r0 ~= dst then
-							a0 = f
-							a1 = mem32[item + defs.AstNode.b]
-							invoke node
-							tmp = mem32[r0 + defs.AstNode.kind]
-							if tmp ~= defs.NK_IDENT then
-								if tmp ~= defs.NK_INT_LIT then
-									a0 = f
-									a1 = mem32[item + defs.AstNode.b]
-									invoke const_int
-									if r0 == 0 then
+							if r0 ~= spare then
+								a0 = f
+								a1 = mem32[item + defs.AstNode.b]
+								invoke node
+								tmp = mem32[r0 + defs.AstNode.kind]
+								if tmp ~= defs.NK_IDENT then
+									if tmp ~= defs.NK_INT_LIT then
 										a0 = f
 										a1 = mem32[item + defs.AstNode.b]
-										invoke expr_has_call
+										invoke const_int
 										if r0 == 0 then
 											a0 = f
 											a1 = mem32[item + defs.AstNode.b]
-											a2 = spare
-											a3 = dst
-											invoke value
+											invoke expr_has_call
 											if r0 == 0 then
-												goto .done
+												a0 = f
+												a1 = mem32[item + defs.AstNode.b]
+												a2 = spare
+												a3 = dst
+												invoke value
+												if r0 == 0 then
+													goto .done
+												end
+												a0 = f
+												a1 = mem32[item + defs.AstNode.a]
+												a2 = dst
+												a3 = -1
+												invoke value
+												if r0 == 0 then
+													goto .done
+												end
+												goto .idx_scale
 											end
-											a0 = f
-											a1 = mem32[item + defs.AstNode.a]
-											a2 = dst
-											a3 = -1
-											invoke value
-											if r0 == 0 then
-												goto .done
-											end
-											goto .idx_scale
 										end
 									end
 								end
@@ -2763,38 +2765,40 @@ _intrinsic:
 						a0 = f
 						invoke home
 						if r0 ~= dst then
-							a0 = f
-							a1 = mem32[item + defs.AstNode.b]
-							invoke node
-							a1 = mem32[r0 + defs.AstNode.next]
-							a0 = f
-							invoke expr_has_call
-							if r0 == 0 then
+							if r0 ~= other then
 								a0 = f
 								a1 = mem32[item + defs.AstNode.b]
 								invoke node
 								a1 = mem32[r0 + defs.AstNode.next]
 								a0 = f
-								a2 = other
-								a3 = dst
-								invoke value
+								invoke expr_has_call
 								if r0 == 0 then
+									a0 = f
+									a1 = mem32[item + defs.AstNode.b]
+									invoke node
+									a1 = mem32[r0 + defs.AstNode.next]
+									a0 = f
+									a2 = other
+									a3 = dst
+									invoke value
+									if r0 == 0 then
+										goto .done
+									end
+									a0 = f
+									a1 = mem32[item + defs.AstNode.b]
+									a2 = dst
+									a3 = -1
+									invoke value
+									if r0 == 0 then
+										goto .done
+									end
+									a0 = f
+									a1 = item
+									a2 = dst
+									a3 = other
+									invoke divide
 									goto .done
 								end
-								a0 = f
-								a1 = mem32[item + defs.AstNode.b]
-								a2 = dst
-								a3 = -1
-								invoke value
-								if r0 == 0 then
-									goto .done
-								end
-								a0 = f
-								a1 = item
-								a2 = dst
-								a3 = other
-								invoke divide
-								goto .done
 							end
 						end
 					end
@@ -6370,6 +6374,9 @@ value:
 										if r0 == dst then
 											goto .operand
 										end
+										if r0 == spare then
+											goto .operand
+										end
 									end
 								end
 							end
@@ -6750,6 +6757,44 @@ value:
 								mem64[stack + frame.no] = other
 								a0 = f
 								a1 = mem32[item + defs.AstNode.a]
+								invoke node
+								tmp = mem32[r0 + defs.AstNode.kind]
+								if tmp == defs.NK_IDENT then
+									a1 = mem32[r0 + defs.AstNode.d]
+									a0 = f
+									invoke stable_slot
+									if r0 ~= 0 then
+										a0 = f
+										a1 = mem32[item + defs.AstNode.a]
+										invoke node
+										a1 = mem32[r0 + defs.AstNode.d]
+										a0 = f
+										invoke home
+										if r0 ~= dst then
+											if r0 ~= spare then
+												a0 = f
+												a1 = mem32[item + defs.AstNode.b]
+												a2 = spare
+												a3 = dst
+												invoke value
+												if r0 == 0 then
+													goto .done
+												end
+												a0 = f
+												a1 = mem32[item + defs.AstNode.a]
+												a2 = dst
+												a3 = -1
+												invoke value
+												if r0 == 0 then
+													goto .done
+												end
+												goto .bool_cmp
+											end
+										end
+									end
+								end
+								a0 = f
+								a1 = mem32[item + defs.AstNode.a]
 								a2 = dst
 								a3 = spare
 								invoke value
@@ -6764,6 +6809,7 @@ value:
 								if r0 == 0 then
 									goto .done
 								end
+								.bool_cmp:
 								a0 = f
 								a1 = dst
 								a2 = spare

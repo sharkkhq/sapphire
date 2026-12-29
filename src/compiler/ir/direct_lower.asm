@@ -3051,29 +3051,15 @@ lower_declarations:
 					goto .bad
 				end
 				a0 := r0
-				t0 = mem64[state + sapphire.ST_ACT_REG]
-				if t0 >=s 0 then
-					// Defer parameterless region emits inside a region definition until the
-					// enclosing region itself is emitted (matching core.asm:parse_emit).
-					mem64[stack + frame.args + 16] = a0
-					invoke core.mark_org_blocked
-					a0 = sapphire.STMT_EMIT_REG
-					a1 = mem64[ctx + DirectCtx.src_path]
-					a2 = mem32[node + defs.AstNode.line]
-					a3 = mem64[ctx + DirectCtx.mod_idx]
-					a4 = mem64[ctx + DirectCtx.scope_id]
-					a5 = 64
-					invoke core.add_stmt
-					t0 = mem64[stack + frame.args + 16]
-					mem64[r0 + sapphire.SN_ARG1] = t0
-					goto .next
-				end
 				t0 = mem64[ctx + DirectCtx.object_root]
 				if t0 ~= 0 then
-					invoke core.reg_ptr
-					t0 = 1
-					mem64[r0 + sapphire.RG_EMITTED] = t0
-					goto .next
+					t0 = mem64[state + sapphire.ST_ACT_REG]
+					if t0 <s 0 then
+						invoke core.reg_ptr
+						t0 = 1
+						mem64[r0 + sapphire.RG_EMITTED] = t0
+						goto .next
+					end
 				end
 				invoke core_decl.emit_region_into_current
 			end

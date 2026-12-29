@@ -15,16 +15,16 @@ FIXTURES = Path('tests/fixtures/qualification')
 REFERENCE = '165f5c0317106e88f4426954e01a84ad242dcaa3'
 # Exact raw region, then (code_bytes, stack_peak, saves, spills, calls) per symbol.
 X64 = ('4801f74889f84883c007c3', {
-    'fold': {'finish': (18, 0, 0, 0, 0), 'fold': (40, 16, 0, 0, 0), 'main': (169, 56, 0, 4, 2)},
-    'pair': {'split': (54, 24, 0, 2, 0), 'main': (51, 24, 0, 1, 1)},
+    'fold': {'finish': (13, 0, 0, 0, 0), 'fold': (40, 16, 0, 0, 0), 'main': (110, 56, 0, 1, 2)},
+    'pair': {'split': (34, 16, 0, 0, 0), 'main': (42, 24, 0, 0, 1)},
 })
 WIN64 = ('4801d14889c84883c007c3', {
-    'fold': {'finish': (18, 0, 0, 0, 0), 'fold': (40, 16, 0, 0, 0), 'main': (173, 88, 0, 4, 2)},
-    'pair': {'split': (54, 24, 0, 2, 0), 'main': (53, 56, 0, 1, 1)},
+    'fold': {'finish': (13, 0, 0, 0, 0), 'fold': (40, 16, 0, 0, 0), 'main': (112, 88, 0, 1, 2)},
+    'pair': {'split': (34, 16, 0, 0, 0), 'main': (42, 56, 0, 0, 1)},
 })
 ARM = ('0000018b001c0091c0035fd6', {
-    'fold': {'finish': (24, 0, 0, 0, 0), 'fold': (52, 16, 0, 0, 0), 'main': (172, 48, 1, 4, 2)},
-    'pair': {'split': (56, 16, 0, 1, 0), 'main': (64, 16, 1, 1, 1)},
+    'fold': {'finish': (20, 0, 0, 0, 0), 'fold': (52, 16, 0, 0, 0), 'main': (124, 48, 1, 1, 2)},
+    'pair': {'split': (40, 16, 0, 0, 0), 'main': (56, 16, 1, 0, 1)},
 })
 TARGETS = {'sysv_x64': X64, 'aapcs64': ARM, 'win64_x64': WIN64,
            'win64_a64': ARM, 'darwin_x64': X64, 'darwin_a64': ARM}

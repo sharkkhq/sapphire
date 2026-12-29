@@ -55,6 +55,6 @@ set +e
 status=$?
 set -e
 [ "$status" -ne 0 ]
-grep -q 'live=gp:133/fp:0/vec:0 reason=live_pressure source=.*budget.hydro:15 mov insn=mov @ +7' "$TMP/diag"
+grep -q 'live=gp:133/fp:0/vec:0 reason=live_pressure source=.*budget.hydro:16 mov insn=mov @ +7' "$TMP/diag"
 grep -q 'Contract VIOLATED for `pressure.gp`: artifact contract violated:  spills budget.' "$TMP/diag"
 echo 'PASS: register pressure across bitmap words, mixed classes and spill diagnostics'

@@ -931,6 +931,7 @@ _ct_stack_set:
 						if t0 ~= 0 then
 							mem8[ct + CtState.mem_has_ptr_secret] = t1
 						end
+						goto .taint_all
 					end
 				end
 			end

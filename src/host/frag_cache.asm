@@ -1079,14 +1079,18 @@ _scan:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let path @ abi.s0, ctx @ abi.s1, src @ abi.s2, end_p @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(name: u64, length: u64, fresh: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(name: u64, length: u64, fresh: u64, cap: u64), align 16
 			path = a0
 			ctx = a1
-			invoke sys.read_file
+			t0 = 0
+			mem64[stack + frame.cap] = t0
+			a1 = 1
+			invoke sys.read_file_ex
 			if r0 == 0 then
 				goto .done
 			end
 			src = r0
+			mem64[stack + frame.cap] = a3
 			end_p = src
 			end_p += r1
 			cur = src
@@ -1238,6 +1242,12 @@ _scan:
 			end
 		end
 		.done:
+		t0 = mem64[stack + frame.cap]
+		if t0 ~= 0 then
+			a0 = src
+			a1 = t0
+			invoke sys.munmap_anon
+		end
 		r0 = 1
 		end
 		ret

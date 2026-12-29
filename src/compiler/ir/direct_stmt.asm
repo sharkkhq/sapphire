@@ -1551,7 +1551,12 @@ _need:
 							invoke direct_expr.node
 							tmp = mem32[r0 + defs.AstNode.kind]
 							if tmp == defs.NK_IDENT then
-								goto .both
+								a0 = f
+								a1 = mem32[item + defs.AstNode.b]
+								invoke direct_expr.expr_has_call
+								if r0 == 0 then
+									goto .both
+								end
 							end
 						end
 						other = 1

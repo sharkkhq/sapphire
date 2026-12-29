@@ -196,18 +196,18 @@ echo "PASS: Linux Metal GUI spine executed cleanly on sysv_x64 (rc=0) and aapcs6
 echo "=== 4. Verify Win64 PE32+ GUI Subsystem & Imports via llvm-readobj ==="
 for tgt in win64_x64 win64_a64; do
 	OUT="$(llvm-readobj --file-header --coff-imports "$TMP/gui_${tgt}")"
-	printf '%s\n' "$OUT" | grep -q "IMAGE_SUBSYSTEM_WINDOWS_GUI (0x2)" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing IMAGE_SUBSYSTEM_WINDOWS_GUI"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Name: KERNEL32.dll" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing KERNEL32.dll"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Name: USER32.dll" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing USER32.dll"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Name: GDI32.dll" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing GDI32.dll"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: CreateWindowExA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing CreateWindowExA"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: ReleaseCapture" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing ReleaseCapture"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: LoadCursorA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing LoadCursorA"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: SetWindowTextA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing SetWindowTextA"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: SetWindowLongPtrA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing SetWindowLongPtrA"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: GetWindowLongPtrA" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing GetWindowLongPtrA"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: SetDIBitsToDevice" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing SetDIBitsToDevice"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: StretchDIBits" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing StretchDIBits"; exit 1; }
+	grep -q "IMAGE_SUBSYSTEM_WINDOWS_GUI (0x2)" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing IMAGE_SUBSYSTEM_WINDOWS_GUI"; exit 1; }
+	grep -q "Name: KERNEL32.dll" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing KERNEL32.dll"; exit 1; }
+	grep -q "Name: USER32.dll" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing USER32.dll"; exit 1; }
+	grep -q "Name: GDI32.dll" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing GDI32.dll"; exit 1; }
+	grep -q "Symbol: CreateWindowExA" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing CreateWindowExA"; exit 1; }
+	grep -q "Symbol: ReleaseCapture" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing ReleaseCapture"; exit 1; }
+	grep -q "Symbol: LoadCursorA" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing LoadCursorA"; exit 1; }
+	grep -q "Symbol: SetWindowTextA" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing SetWindowTextA"; exit 1; }
+	grep -q "Symbol: SetWindowLongPtrA" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing SetWindowLongPtrA"; exit 1; }
+	grep -q "Symbol: GetWindowLongPtrA" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing GetWindowLongPtrA"; exit 1; }
+	grep -q "Symbol: SetDIBitsToDevice" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing SetDIBitsToDevice"; exit 1; }
+	grep -q "Symbol: StretchDIBits" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $tgt missing StretchDIBits"; exit 1; }
 done
 echo "PASS: win64_x64 & win64_a64 PE32+ GUI headers verified via llvm-readobj (Subsystem=2, KERNEL32+USER32+GDI32)."
 
