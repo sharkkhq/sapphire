@@ -4657,8 +4657,8 @@ dir_incbin:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-		let s_ctx @ abi.s0, s_tok @ abi.s1, s_rel @ abi.s2, s_buf @ abi.s3, s_len @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ib_path: u64), align 16
+		let s_ctx @ abi.s0, s_tok @ abi.s1, s_rel @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			s_ctx = a0
 			s_tok = mem64[s_ctx + PC_KW_TOK]
 			t0 = mem64[s_ctx + PC_IS_IMP]
@@ -4716,15 +4716,54 @@ dir_incbin:
 				invoke sys.diag_err
 				goto .pib_ret
 			end
-			mem64[stack + frame.ib_path] = r0
 			a0 := r0
+			a1 = mem64[s_ctx + PC_FILE]
+			a2 = mem64[s_tok + sapphire.TK_LINE]
+			a3 = mem64[s_ctx + PC_MID]
+			a4 = mem64[s_ctx + PC_SCOPE]
+			invoke emit_incbin
+			goto .pib_ret
+			.pib_err_skip:
+			a0 = mem64[s_ctx + PC_FILE]
+			a1 = mem64[s_tok + sapphire.TK_LINE]
+			invoke sys.diag_err
+			a0 = mem64[s_ctx + PC_TOKS]
+			a1 = mem64[s_ctx + PC_NTOKS]
+			a2 = s_ctx
+			a2 += PC_POS
+			invoke skip_eol
+			.pib_ret:
+		end
+		ret
+	end
+
+// Resolved path, declaring file, line, module, scope -> exact length or -1.
+contract emit_incbin
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+emit_incbin:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let file @ abi.s0, line @ abi.s1, item @ abi.s2, s_buf @ abi.s3, s_len @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ib_path: u64, mid: u64, scope: u64), align 16
+			mem64[stack + frame.ib_path] = a0
+			file = a1
+			line = a2
+			mem64[stack + frame.mid] = a3
+			mem64[stack + frame.scope] = a4
 			invoke sys.read_file
 			if r0 == 0 then
-				a0 = mem64[s_ctx + PC_FILE]
-				a1 = mem64[s_tok + sapphire.TK_LINE]
+				a0 = file
+				a1 = line
 				addr.near @a2, _m_ib_open
 				invoke sys.diag_err
-				goto .pib_ret
+				r0 = -1
+				goto .done
 			end
 			s_buf = r0
 			s_len = r1
@@ -4761,42 +4800,32 @@ dir_incbin:
 			mem64[a0 + sapphire.IB_PATH] = t1
 			mem64[a0 + sapphire.IB_DATA] = s_buf
 			mem64[a0 + sapphire.IB_LEN] = s_len
-			t1 = mem64[s_ctx + PC_MID]
+			t1 = mem64[stack + frame.mid]
 			mem64[a0 + sapphire.IB_MOD] = t1
 			t0 += 1
 			mem64[state + sapphire.ST_INCBIN_LEN] = t0
 			a0 = sapphire.DI_SIZE
 			invoke sys.alloc
-			s_rel = r0
+			item = r0
 			t0 = 1
-			mem64[s_rel + sapphire.DI_KIND] = t0
-			t0 = mem64[s_tok + sapphire.TK_LINE]
-			mem64[s_rel + sapphire.DI_LINE] = t0
-			mem64[s_rel + sapphire.DI_PTR] = s_buf
-			mem64[s_rel + sapphire.DI_LEN] = s_len
+			mem64[item + sapphire.DI_KIND] = t0
+			mem64[item + sapphire.DI_LINE] = line
+			mem64[item + sapphire.DI_PTR] = s_buf
+			mem64[item + sapphire.DI_LEN] = s_len
 			invoke mark_org_blocked
 			a0 = sapphire.STMT_DATA
-			a1 = mem64[s_ctx + PC_FILE]
-			a2 = mem64[s_tok + sapphire.TK_LINE]
-			a3 = mem64[s_ctx + PC_MID]
-			a4 = mem64[s_ctx + PC_SCOPE]
+			a1 = file
+			a2 = line
+			a3 = mem64[stack + frame.mid]
+			a4 = mem64[stack + frame.scope]
 			a5 = 64
 			invoke add_stmt
 			t0 = 1
 			mem64[r0 + sapphire.SN_ARG1] = t0
-			mem64[r0 + sapphire.SN_ARG2] = s_rel
+			mem64[r0 + sapphire.SN_ARG2] = item
 			mem64[r0 + sapphire.SN_ARG3] = t0
-			goto .pib_ret
-			.pib_err_skip:
-			a0 = mem64[s_ctx + PC_FILE]
-			a1 = mem64[s_tok + sapphire.TK_LINE]
-			invoke sys.diag_err
-			a0 = mem64[s_ctx + PC_TOKS]
-			a1 = mem64[s_ctx + PC_NTOKS]
-			a2 = s_ctx
-			a2 += PC_POS
-			invoke skip_eol
-			.pib_ret:
+			r0 = s_len
+		.done:
 		end
 		ret
 	end

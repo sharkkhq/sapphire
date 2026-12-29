@@ -33,8 +33,9 @@ struct DirectRollbackSnap, layout=c
 	rebuilt: u64
 	reused: u64
 	parallel_lowered: u64
+	incbin_len: u64
 end
-assert DirectRollbackSnap.SIZE == 208
+assert DirectRollbackSnap.SIZE == 216
 
 struct DirectString, layout=c
 	next: u64
@@ -506,6 +507,8 @@ take_snapshot:
 		mem64[snap + DirectRollbackSnap.lowered] = t0
 		t0 = mem64[state + sapphire.ST_PARALLEL_LOWERED_FNS]
 		mem64[snap + DirectRollbackSnap.parallel_lowered] = t0
+		t0 = mem64[state + sapphire.ST_INCBIN_LEN]
+		mem64[snap + DirectRollbackSnap.incbin_len] = t0
 		t0 = mem64[state + sapphire.ST_CACHE_ENCODED_FNS]
 		mem64[snap + DirectRollbackSnap.encoded] = t0
 		t0 = mem64[state + sapphire.ST_CACHE_REBUILT_FNS]
@@ -575,6 +578,8 @@ rollback_snapshot:
 			mem64[state + sapphire.ST_CACHE_LOWERED_FNS] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.parallel_lowered]
 			mem64[state + sapphire.ST_PARALLEL_LOWERED_FNS] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.incbin_len]
+			mem64[state + sapphire.ST_INCBIN_LEN] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.encoded]
 			mem64[state + sapphire.ST_CACHE_ENCODED_FNS] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.rebuilt]
@@ -2439,6 +2444,9 @@ lower_declarations:
 			t0 = 1
 			mem64[machine + ext.EC_PORTABLE] = t0
 			t0 = 0
+			mem64[machine + ext.EC_W32] = t0
+			mem64[machine + ext.EC_ALIAS_REFS] = t0
+			mem64[machine + ext.EC_ALIAS_FIRST] = t0
 			mem64[machine + ext.EC_ALIAS_LEN] = t0
 			mem64[machine + ext.EC_LOOP_LEN] = t0
 			mem64[machine + ext.EC_MARK_LEN] = t0
@@ -2664,6 +2672,17 @@ lower_declarations:
 						a0 = ctx
 						a1 = node
 						invoke lower_contract
+						t0 = mem32[node + defs.AstNode.flags]
+						t0 &= defs.NFLG_EMBED
+						if t0 ~= 0 then
+							a0 = ctx
+							a1 = node
+							invoke _lower_embed
+							if r0 == 0 then
+								goto .bad
+							end
+							goto .next
+						end
 						t0 = mem32[node + defs.AstNode.flags]
 						t0 &= defs.NFLG_EXTERN_C
 						if t0 ~= 0 then
@@ -3818,6 +3837,164 @@ add_prove:
 		end
 		ret
 	end
+
+// Each accessor and its payload form a separate link-plan edge.
+contract _embed_region
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_embed_region:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, result @ abi.ret0, t0 @ abi.t0
+		let context @ abi.s0, name @ abi.s1, alignment @ abi.s2, line @ abi.s3, label @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(args: u64[7], attrs: u64), align 16
+			mem64[stack + frame.attrs] = a5
+			context := a0
+			name := a1
+			alignment := a2
+			line := a3
+			label := a4
+			a0 = mem64[context + DirectCtx.mod_idx]
+			invoke core_decl.find_or_create_region
+			mem64[state + sapphire.ST_ACT_REG] = result
+			a0 := result
+			invoke core.reg_ptr
+			mem64[result + sapphire.RG_ALIGN] = alignment
+			t0 = 1
+			mem64[result + sapphire.RG_HAS_ATTRS] = t0
+			t0 = mem64[stack + frame.attrs]
+			mem64[result + sapphire.RG_ATTRS] = t0
+			addr_stack @a0, frame.args
+			mem64[a0 + core.DULA_NAME] = label
+			t0 = 0
+			mem64[a0 + core.DULA_IS_LOCAL] = t0
+			t0 = mem64[context + DirectCtx.mod_idx]
+			mem64[a0 + core.DULA_MOD] = t0
+			t0 = mem64[context + DirectCtx.ext_ctx]
+			t0 = mem64[t0 + ext.EC_SCOPE_PTR]
+			mem64[a0 + core.DULA_SCOPE_PTR] = t0
+			t0 = 64
+			mem64[a0 + core.DULA_BITS] = t0
+			t0 = mem64[context + DirectCtx.src_path]
+			mem64[a0 + core.DULA_FILE] = t0
+			mem64[a0 + core.DULA_LINE] = line
+			invoke core.define_user_label
+			t0 = mem64[context + DirectCtx.ext_ctx]
+			t0 = mem64[t0 + ext.EC_SCOPE_PTR]
+			result = mem64[t0]
+		end
+		ret
+	end
+
+contract _lower_embed
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_lower_embed:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, result @ abi.ret0, t0 @ abi.t0
+		let context @ abi.s0, name @ abi.s1, data @ abi.s2, line @ abi.s3, path @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved: u64, scope: u64, length: u64, fn: direct_expr.Function), align 16
+			context := a0
+			path := a1
+			t0 = mem64[state + sapphire.ST_ACT_REG]
+			mem64[stack + frame.saved] = t0
+			line = mem32[path + defs.AstNode.line]
+			a0 = mem64[path + defs.AstNode.ptr]
+			a1 = mem64[path + defs.AstNode.len]
+			invoke copy_bytes
+			name := result
+			a0 := context
+			a1 = mem64[path + defs.AstNode.val]
+			invoke hydro_node
+			path := result
+			addr.near @a0, _asset_prefix
+			a1 := name
+			a2 = 1
+			invoke layout_name
+			data := result
+			a0 := context
+			a1 := data
+			a2 = mem64[path + defs.AstNode.val]
+			a3 := line
+			a4 := data
+			a5 = sapphire.REG_ATTR_ALLOC
+			invoke _embed_region
+			mem64[stack + frame.scope] = result
+			a0 = mem64[path + defs.AstNode.ptr]
+			a1 = mem64[path + defs.AstNode.len]
+			invoke copy_bytes
+			path := result
+			a0 = mem64[context + DirectCtx.src_path]
+			invoke sys.path_dirname
+			a0 := result
+			a1 := path
+			invoke sys.path_join
+			a0 := result
+			a1 = mem64[context + DirectCtx.src_path]
+			a2 := line
+			a3 = mem64[context + DirectCtx.mod_idx]
+			a4 = mem64[stack + frame.scope]
+			invoke core.emit_incbin
+			if result <s 0 then
+				result = 0
+				goto .done
+			end
+			mem64[stack + frame.length] = result
+			addr.near @a0, _access_prefix
+			a1 := name
+			a2 = 1
+			invoke layout_name
+			a1 := result
+			a0 := context
+			a2 = 4
+			a3 := line
+			a4 := name
+			a5 = sapphire.REG_ATTR_ALLOC | sapphire.REG_ATTR_EXEC
+			invoke _embed_region
+			mem64[context + DirectCtx.scope_id] = result
+			t0 = mem64[context + DirectCtx.ext_ctx]
+			mem64[stack + frame.fn + direct_expr.Function.machine] = t0
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			name = mem64[result + sapphire.AP_ROLES]
+			name += result
+			a0 = sapphire.EXPR_SYM
+			a1 := line
+			a2 = mem64[context + DirectCtx.src_path]
+			invoke expr.make_node
+			mem64[result + sapphire.EX_B] = data
+			a1 := result
+			addr_stack @a0, frame.fn
+			a2 = mem8[name + sapphire.AR_RETURNS]
+			a3 := line
+			invoke direct_expr.symbol_address
+			if result == 0 then
+				goto .done
+			end
+			addr_stack @a0, frame.fn
+			a1 = mem8[name + sapphire.AR_RETURNS + 1]
+			a2 = mem64[stack + frame.length]
+			a3 := line
+			invoke direct_expr.immediate
+			a0 = mem64[context + DirectCtx.ext_ctx]
+			a1 := line
+			invoke ext.emit_ret
+			result = 1
+		.done:
+			t0 = mem64[stack + frame.saved]
+			mem64[state + sapphire.ST_ACT_REG] = t0
+		end
+		ret
+	end
+_asset_prefix: byte "_asset", 0
+_access_prefix: byte "_access", 0
 
 contract emit_rodata_u64_table
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state

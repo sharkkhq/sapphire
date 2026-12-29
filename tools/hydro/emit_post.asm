@@ -4166,6 +4166,81 @@ strings:
 
 // ---- Exported Entry Point: emit.module(root_node) -> ok ----
 
+contract _embed
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_embed:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0
+		let sym @ abi.s0, path @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			invoke parser.node_ptr
+			sym = mem32[result + defs.AstNode.d]
+			a0 = mem64[result + defs.AstNode.val]
+			invoke parser.node_ptr
+			path := result
+			addr.near @a0, _access_region
+			invoke hsys.out_cstr
+			a0 := sym
+			invoke emit_expr.sym_name
+			addr.near @a0, _access_attrs
+			invoke hsys.out_cstr
+			a0 := sym
+			invoke emit_expr.sym_name
+			addr.near @a0, _access_body
+			invoke hsys.out_cstr
+			a0 := sym
+			invoke emit_expr.sym_name
+			addr.near @a0, _access_length
+			invoke hsys.out_cstr
+			a0 := sym
+			invoke emit_expr.sym_name
+			addr.near @a0, _access_minus
+			invoke hsys.out_cstr
+			a0 := sym
+			invoke emit_expr.sym_name
+			addr.near @a0, _asset_region
+			invoke hsys.out_cstr
+			a0 := sym
+			invoke emit_expr.sym_name
+			addr.near @a0, _asset_attrs
+			invoke hsys.out_cstr
+			a0 = mem64[path + defs.AstNode.val]
+			invoke hsys.out_u64
+			addr.near @a0, _asset_label
+			invoke hsys.out_cstr
+			a0 := sym
+			invoke emit_expr.sym_name
+			addr.near @a0, _asset_incbin
+			invoke hsys.out_cstr
+			a0 = mem64[path + defs.AstNode.ptr]
+			a1 = mem64[path + defs.AstNode.len]
+			invoke hsys.out_bytes
+			addr.near @a0, _asset_limit
+			invoke hsys.out_cstr
+			a0 := sym
+			invoke emit_expr.sym_name
+			addr.near @a0, _asset_end
+			invoke hsys.out_cstr
+		end
+		ret
+	end
+_access_region: byte "region _access__", 0
+_access_attrs: byte ", exec, align=4", 10, 0
+_access_body: byte ":", 10, "\tdo", 10, "\t\tlet base @ abi.ret0, length @ abi.ret1", 10, "\t\taddr @base, _asset__", 0
+_access_length: byte 10, "\t\tmovi @length, _limit__", 0
+_access_minus: byte " - _asset__", 0
+_asset_region: byte 10, "\t\tret", 10, "\tend", 10, "end", 10, "region _asset__", 0
+_asset_attrs: byte ", alloc, align=", 0
+_asset_label: byte 10, "_asset__", 0
+_asset_incbin: byte ":", 10, "\tincbin \"", 0
+_asset_limit: byte "\"", 10, "_limit__", 0
+_asset_end: byte ":", 10, "end", 10, 0
+
 contract top_list
     inputs    abi.arg0, state
     outputs   none
@@ -4262,6 +4337,15 @@ top_list:
                     if body ~= 0 then
                         a0 := s_cur
                         invoke func
+                    else
+                        body = mem32[s_np + defs.AstNode.flags]
+                        body &= defs.NFLG_EMBED
+                        if body ~= 0 then
+                            a0 := s_cur
+                            invoke codegen.func_contract
+                            a0 := s_cur
+                            invoke _embed
+                        end
                     end
                 elseif kind == defs.NK_NAMESPACE then
                     a0 = mem32[s_np + defs.AstNode.a]

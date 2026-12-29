@@ -278,6 +278,10 @@ s_mrt:        byte "mrt", 0
 s_input_kw:   byte "input", 0
 s_output_kw:  byte "output", 0
 s_union_kw:   byte "union", 0
+s_embed: byte "embed", 0
+s_embed_byte: byte "u8", 0
+s_embed_len: byte "usize", 0
+m_embed: byte "expected top-level embed name \"relative/path\", align=positive-power-of-two", 0
 s_defer_kw:   byte "defer", 0
 s_s5_reg:     byte "s5", 0
 s_type_kw:    byte "type", 0
@@ -5346,6 +5350,148 @@ parse_asm_portable:
         ret
     end
 
+// Model the accessor as a regular two-result function in module interfaces.
+contract embed_decl
+	inputs state, abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+embed_decl:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let line @ abi.s0, flags_in @ abi.s1, name @ abi.s2, path @ abi.s3, item @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(attrs: u64[3], pointer: u64, length: u64), align 16
+			line := a0
+			flags_in := a1
+			invoke advance
+			t0 = mem64[state + defs.State.parse_depth]
+			if t0 ~= 0 then
+				goto .bad
+			end
+			invoke cur_tok
+			name := result
+			t0 = mem32[name + defs.Token.kind]
+			if t0 ~= defs.TK_IDENT then
+				goto .bad
+			end
+			invoke advance
+			invoke peek_kind
+			if result ~= defs.TK_STR then
+				goto .bad
+			end
+			invoke primary
+			path := result
+			if path == 0 then
+				goto .done
+			end
+			addr_stack @a0, frame.attrs
+			invoke parse_region_attrs
+			t0 = mem64[stack + frame.attrs]
+			t1 = mem64[stack + frame.attrs + 16]
+			t0 |= t1
+			if t0 ~= 0 then
+				goto .bad
+			end
+			a0 := path
+			invoke node_ptr
+			t0 = mem64[stack + frame.attrs + 8]
+			if t0 == 0 then
+				goto .bad
+			end
+			mem64[result + defs.AstNode.val] = t0
+			t1 := result
+			a0 = mem64[t1 + defs.AstNode.ptr]
+			a1 = mem64[t1 + defs.AstNode.len]
+			if a1 == 0 then
+				goto .bad
+			end
+			t0 = mem8[a0]
+			if t0 == '/' then
+				goto .bad
+			end
+			while a1 ~= 0 do
+				a1 -= 1
+				t0 = mem8[a0 + a1]
+				if t0 == 92 then
+					goto .bad
+				end
+				if t0 == 0 then
+					goto .bad
+				end
+			end
+			a0 = defs.NK_TY_NAME
+			a1 := line
+			invoke alloc_node
+			if result == 0 then
+				goto .done
+			end
+			item := result
+			a0 := item
+			invoke node_ptr
+			addr.near @t0, s_embed_byte
+			mem64[result + defs.AstNode.ptr] = t0
+			t0 = 2
+			mem64[result + defs.AstNode.len] = t0
+			a0 = defs.NK_TY_PTR
+			a1 := line
+			invoke alloc_node
+			if result == 0 then
+				goto .done
+			end
+			mem64[stack + frame.pointer] = result
+			a0 := result
+			invoke node_ptr
+			mem32[result + defs.AstNode.a] = item:32
+			t0 = defs.NFLG_CONST_PTR
+			mem32[result + defs.AstNode.flags] = t0:32
+			a0 = defs.NK_TY_NAME
+			a1 := line
+			invoke alloc_node
+			if result == 0 then
+				goto .done
+			end
+			mem64[stack + frame.length] = result
+			a0 := result
+			invoke node_ptr
+			addr.near @t0, s_embed_len
+			mem64[result + defs.AstNode.ptr] = t0
+			t0 = 5
+			mem64[result + defs.AstNode.len] = t0
+			a0 = defs.NK_FUNC_DECL
+			a1 := line
+			invoke alloc_node
+			if result == 0 then
+				goto .done
+			end
+			item := result
+			a0 := item
+			invoke node_ptr
+			t0 = mem64[name + defs.Token.ptr]
+			mem64[result + defs.AstNode.ptr] = t0
+			t0 = mem32[name + defs.Token.len]
+			mem64[result + defs.AstNode.len] = t0
+			movi @t0, defs.NFLG_EMBED | defs.NFLG_HAS_RET2
+			t0 |= flags_in
+			mem32[result + defs.AstNode.flags] = t0:32
+			t0 = mem64[stack + frame.pointer]
+			mem32[result + defs.AstNode.b] = t0:32
+			t0 = mem64[stack + frame.length]
+			mem32[result + defs.AstNode.op] = t0:32
+			mem64[result + defs.AstNode.val] = path
+			result := item
+			goto .done
+		.bad:
+			a0 := line
+			addr.near @a1, m_embed
+			invoke hsys.diag_err
+			result = 0
+		.done:
+		end
+		ret
+	end
+
 // top_decl() -> decl_id: ret0
 top_decl:
     do
@@ -5870,6 +6016,18 @@ top_decl:
                                 end
                             end
                         end
+                    end
+                    invoke cur_tok
+                    t0 := r0
+                    a0 = mem64[t0 + defs.Token.ptr]
+                    a1:32 = mem32[t0 + defs.Token.len]
+                    addr.near @a2, s_embed
+                    invoke hsys.streq_cstr
+                    if r0 ~= 0 then
+                        a0 := s_line
+                        a1 = defs.NFLG_EXPORT
+                        invoke embed_decl
+                        goto .ret
                     end
                     // Check contextual `export type <Ident> = <Type>` or `export union <Ident> ... end`
                     invoke cur_tok
@@ -6643,6 +6801,18 @@ top_decl:
                         mem64[r0 + defs.AstNode.val] = s_a
                     end
                     r0 := s_nid
+                    goto .ret
+                end
+                invoke cur_tok
+                t0 := r0
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_embed
+                invoke hsys.streq_cstr
+                if r0 ~= 0 then
+                    a0 := s_line
+                    a1 = 0
+                    invoke embed_decl
                     goto .ret
                 end
                 invoke cur_tok
