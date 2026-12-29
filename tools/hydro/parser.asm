@@ -5354,7 +5354,7 @@ parse_asm_portable:
 contract embed_decl
 	inputs state, abi.arg0, abi.arg1
 	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
 	stack_net 0
 end
 align 4

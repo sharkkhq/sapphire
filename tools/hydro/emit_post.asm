@@ -4169,7 +4169,7 @@ strings:
 contract _embed
 	inputs abi.arg0, state
 	outputs none
-	clobbers abi.volatile_gp, flags
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
 	stack_net 0
 end
 align 4
