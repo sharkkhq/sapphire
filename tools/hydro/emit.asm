@@ -660,6 +660,17 @@ func_contract:
                 end
             end
 
+            tmp = mem64[stack + frame.words]
+            if tmp == 7 then
+                tmp = mem32[s_sym + defs.Sym.flags]
+                tmp &= defs.SFLG_EXPORT_C | defs.SFLG_EXTERN_C
+                if tmp ~= 0 then
+                    a0 := s_i
+                    a1 := s_n
+                    invoke seven_contract
+                    goto .fc_done
+                end
+            end
             tmp = mem64[state + defs.State.target_abi]
             if tmp == defs.ABI_WIN64_X64 then
                 // Concrete win64_x64 target: tight GP equals abi.volatile_gp on x86-64
@@ -757,8 +768,55 @@ func_contract:
         ret
     end
 
+// A negative clobber kind selects an abstract function-pointer contract.
+contract seven_contract
+	inputs abi.arg0, abi.arg1, state
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+seven_contract:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let id @ abi.s0, kind @ abi.s1, words @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			id := a0
+			kind := a1
+			words = 4
+			addr.near @a0, s_if_abi_win64
+		.loop:
+			invoke hsys.out_cstr
+			a0 := id
+			a2 = 2
+			if kind <s 0 then
+				a1 := words
+				invoke emit_cb_one
+			else
+				a1 := kind
+				if words == 7 then
+					a2 |= 4
+				end
+				a3 := words
+				invoke emit_contract_blk
+			end
+			if words == 4 then
+				words = 6
+				addr.near @a0, .x86
+				goto .loop
+			elseif words == 6 then
+				words = 7
+				addr.near @a0, s_else_nl_col0
+				goto .loop
+			end
+			addr.near @a0, s_end_nl_col0
+			invoke hsys.out_cstr
+		end
+		ret
+	end
+.x86: byte "elseif_arch x86", 10, 0
+
 // emit_contract_blk(sym_id: arg0, clob_kind: arg1, mode: arg2, argument_words: arg3)
-// mode bit0 = win64_x64 (cap inputs<=4), bit1 = indent contract block by one level
+// mode bit0 = win64_x64, bit1 = indent, bit2 = native AArch64 seventh word
 contract emit_contract_blk
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   none
@@ -866,6 +924,12 @@ emit_contract_blk:
                     if tmp >u 6 then
                         tmp = 6
                     end
+                end
+                tmp2 := s_mode
+                tmp2 &= 4
+                if tmp2 ~= 0 then
+                    addr.near @a0, s_input_x6
+                    invoke hsys.out_cstr
                 end
                 tmp2 = mem32[s_sym + defs.Sym.flags]
                 tmp2 &= defs.SFLG_PIN_READ
@@ -2452,6 +2516,11 @@ emit_cb_one:
             else
                 s_i = 0
                 while s_i <u s_argc do
+                    if s_i == 6 then
+                        addr.near @a0, s_input_x6
+                        invoke hsys.out_cstr
+                        break
+                    end
                     if s_i ~= 0 then
                         addr.near @a0, s_comma_sp
                         invoke hsys.out_cstr
@@ -2475,7 +2544,7 @@ emit_cb_one:
                 addr.near @a0, s_none_nl
             else
                 a1 = mem64[s_td + defs.TypeDesc.name_ptr]
-                a1:32 = mem32[a1 + 24]
+                a1:32 = mem32[a1 + defs.FN_RET2]
                 if a1 ~= 0 then
                     addr.near @a0, s_ret01_nl
                 else
@@ -2539,7 +2608,11 @@ emit_cb_contracts:
                     s_argc = mem32[r0 + defs.TypeDesc.count]
                     s_any = 1
                     a0 = mem64[state + defs.State.target_abi]
-                    if a0 == defs.ABI_WIN64_X64 then
+                    if s_argc == 7 then
+                        a0 := s_i
+                        a1 = -1
+                        invoke seven_contract
+                    elseif a0 == defs.ABI_WIN64_X64 then
                         a0 := s_i
                         a1 := s_argc
                         if a1 >u 4 then
@@ -2745,6 +2818,7 @@ s_u8_lbrack:      byte "u8[", 0
 s_contract_pfx:   byte "contract ", 0
 s_inputs_pfx:     byte "\tinputs    ", 0
 s_outputs_pfx:    byte "\toutputs   ", 0
+s_input_x6: byte ", x6", 0
 s_abi_arg:        byte "abi.arg", 0
 s_none_nl:        byte "none", 10, 0
 s_ret0_nl:        byte "abi.ret0", 10, 0
@@ -2857,6 +2931,11 @@ s_get_arg4:       byte "\t\tif_abi win64_x64", 10, "\t\t\tmov @t0, [rsp + 40]", 
 s_get_arg45:      byte "\t\tif_abi win64_x64", 10, "\t\t\tmov @t0, [rsp + 40]", 10, "\t\t\tmov @t1, [rsp + 48]", 10, "\t\telseif_arch x86_64", 10, "\t\t\tmov @t0, r8", 10, "\t\t\tmov @t1, r9", 10, "\t\telseif_arch aarch64", 10, "\t\t\tmov @t0, x4", 10, "\t\t\tmov @t1, x5", 10, "\t\tend", 10, 0
 s_put_arg4:       byte "\t\t\tif_abi win64_x64", 10, "\t\t\t\tmov [rsp + 32], @t0", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmov r8, @t0", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tmov x4, @t0", 10, "\t\t\tend", 10, 0
 s_put_arg5:       byte "\t\t\tif_abi win64_x64", 10, "\t\t\t\tmov [rsp + 40], @t0", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmov r9, @t0", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tmov x5, @t0", 10, "\t\t\tend", 10, 0
+s_capture_arg6: byte "\t\tif_abi win64_x64", 10, "\t\t\tmov rax, [rsp + 56]", 10, "\t\telseif_arch x86", 10, "\t\t\tmov rax, [rsp + 8]", 10, "\t\telse", 10, "\t\tend", 10, 0
+s_get_arg6: byte "\t\t\tif_arch x86", 10, "\t\t\t\tmov @t0, rax", 10, "\t\t\telse", 10, "\t\t\t\tmov @t0, x6", 10, "\t\t\tend", 10, 0
+s_put_arg6: byte "\t\t\tif_abi win64_x64", 10, "\t\t\t\tmov [rsp + 48], @t0", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmov [rsp], @t0", 10, "\t\t\telse", 10, "\t\t\t\tmov x6, @t0", 10, "\t\t\tend", 10, 0
+s_outargs64: byte ", outargs 64", 0
+s_outargs16: byte ", outargs 16", 0
 s_t0_mov_t1:      byte "\t\t\tt0 := t1", 10, 0
 s_rparen:         byte ")", 0
 s_comma_outargs48: byte ", outargs 48", 0

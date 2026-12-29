@@ -366,7 +366,7 @@ m_exp_rbrack: byte "expected ']'", 0
 m_exp_lbrack: byte "expected '['", 0
 m_exp_at:     byte "expected '@'", 0
 m_exp_compute: byte "expected 'compute', 'vertex', or 'fragment' after 'shader'", 0
-m_too_many_fnp: byte "function pointer type supports at most 6 parameters", 0
+m_too_many_fnp: byte "function pointer type supports at most 7 parameters", 0
 m_exp_tex2d:    byte "expected 'texture2d' after ':' in texture binding", 0
 m_exp_abi_s5:   byte "expected 's5' after 'abi.' in pin declaration", 0
 m_exp_sh_loc: byte "shader compute requires local=(lx, ly, lz) clause", 0
@@ -984,7 +984,7 @@ type_expr:
                 addr.near @a1, m_exp_rparen
                 invoke expect
                 t0 = mem64[stack + frame.pcnt]
-                if t0 >u 6 then
+                if t0 >u defs.FN_PARAMS then
                     a0 := s_line
                     addr.near @a1, m_too_many_fnp
                     invoke hsys.diag_err
@@ -5729,6 +5729,8 @@ top_decl:
                     a1 := s_line
                     invoke func_decl
                     goto .ret
+                elseif r0 == defs.KW_EXTERN then
+                    goto .exp_decl
                 elseif r0 == defs.KW_STRUCT then
                     goto .exp_decl
                 elseif r0 == defs.KW_ENUM then
@@ -5747,7 +5749,19 @@ top_decl:
                         a0 := s_nid
                         invoke node_ptr
                         t0:32 = mem32[r0 + defs.AstNode.kind]
-                        if t0 == defs.NK_STRUCT_DECL then
+                        if t0 == defs.NK_FUNC_DECL then
+                            t1:32 = mem32[r0 + defs.AstNode.flags]
+                            t0 := t1
+                            t0 &= defs.NFLG_EXTERN_C
+                            if t0 == 0 then
+                                a0 := s_line
+                                addr.near @a1, m_bad_export
+                                invoke hsys.diag_err
+                                goto .ret
+                            end
+                            t1 |= defs.NFLG_EXPORT
+                            mem32[r0 + defs.AstNode.flags] = t1:32
+                        elseif t0 == defs.NK_STRUCT_DECL then
                             t1:32 = mem32[r0 + defs.AstNode.flags]
                             t1 |= defs.NFLG_EXPORT
                             mem32[r0 + defs.AstNode.flags] = t1:32

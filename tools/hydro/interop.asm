@@ -1905,7 +1905,7 @@ parse_sig_type:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let s_p @ abi.s0, s_end @ abi.s1, s_line @ abi.s2, s_const @ abi.s3, s_start @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_op: u64, mod_sym: u64, fnp: u32[6], fnc: u64, fnr: u64, fnr2: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_op: u64, mod_sym: u64, fnp: u32[defs.FN_PARAMS], fnc: u64, fnr: u64, fnr2: u64), align 16
             s_end := a1
             s_line := a2
             mem64[stack + frame.allow_op] = a3
@@ -2195,9 +2195,9 @@ parse_sig_type:
                             goto .ret
                         end
                         t0 = mem64[stack + frame.fnc]
-                        if t0 >=u 6 then
+                        if t0 >=u defs.FN_PARAMS then
                             a0 := s_line
-                            addr.near @a1, m_sig_too_many
+                            addr.near @a1, sema.m_c_args
                             invoke hsys.diag_err
                             r0 = 0
                             r1 := s_p

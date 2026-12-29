@@ -650,6 +650,8 @@ m_unk_field:    byte "unknown struct field", 0
 m_not_const:    byte "expression is not a compile-time constant", 0
 m_rot_range:    byte "rotate count out of range (expected 0..31 for 32-bit or 0..63 for 64-bit)", 0
 m_cassert_fail: byte "const assert failed", 0
+m_c_args: byte "C ABI supports at most 7 integer or pointer parameters", 0
+m_callback_args: byte "seven-parameter callbacks require a C ABI function", 0
 m_too_many_prm: byte "function exceeds maximum of 6 parameters", 0
 m_c_ret2:       byte "C ABI function cannot return 2 values", 0
 m_agg_sig:      byte "aggregate struct/array cannot be passed or returned by value (use *T or *const T)", 0
@@ -2365,7 +2367,7 @@ intern_fn_type:
 					t1:32 = mem32[r0 + defs.TypeDesc.elem]
 					if t1 == s_ret then
 						a1 = mem64[r0 + defs.TypeDesc.name_ptr]
-						t1:32 = mem32[a1 + 24]
+						t1:32 = mem32[a1 + defs.FN_RET2]
 						t0 = mem64[stack + frame.ret2]
 						if t1 == t0 then
 							t1:32 = mem32[r0 + defs.TypeDesc.count]
@@ -2394,7 +2396,7 @@ intern_fn_type:
 				goto .probe_lp
 			.probe_miss:
 			end
-			a0 = 28
+			a0 = defs.FN_RET2 + 4
 			invoke hsys.alloc
 			mem64[stack + frame.copy] = r0
 			if r0 ~= 0 then
@@ -2405,7 +2407,7 @@ intern_fn_type:
 					a2 += 1
 				end
 				t0 = mem64[stack + frame.ret2]
-				mem32[r0 + 24] = t0:32
+				mem32[r0 + defs.FN_RET2] = t0:32
 			end
 			a0 = defs.TY_FN
 			a1 = 8
@@ -2436,7 +2438,7 @@ fn_sym_to_type:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_sym @ abi.s0, s_line @ abi.s1, s_cur @ abi.s2, s_cnt @ abi.s3, s_ret @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptids: u32[6], nxt: u64, ret2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptids: u32[defs.FN_PARAMS], nxt: u64, ret2: u64), align 16
 			s_line := a1
 			invoke sym_ptr
 			s_sym := r0
@@ -2472,7 +2474,7 @@ fn_sym_to_type:
 					t1 := r0
 					t0:32 = mem32[t1 + defs.AstNode.next]
 					mem64[stack + frame.nxt] = t0
-					if s_cnt <u 6 then
+					if s_cnt <u defs.FN_PARAMS then
 						t0:32 = mem32[t1 + defs.AstNode.type_id]
 						if t0 == 0 then
 							a0:32 = mem32[t1 + defs.AstNode.a]
@@ -2484,12 +2486,23 @@ fn_sym_to_type:
 						s_cnt += 1
 					else
 						a0 := s_line
-						addr.near @a1, m_too_many_prm
+						addr.near @a1, m_c_args
 						invoke hsys.diag_err
 						r0 = defs.TY_ID_ERROR
 						goto .ret
 					end
 					s_cur = mem64[stack + frame.nxt]
+				end
+			end
+			if s_cnt >u 6 then
+				t0 = mem32[s_sym + defs.Sym.flags]
+				t0 &= defs.SFLG_EXPORT_C | defs.SFLG_EXTERN_C
+				if t0 == 0 then
+					a0 := s_line
+					addr.near @a1, m_callback_args
+					invoke hsys.diag_err
+					r0 = defs.TY_ID_ERROR
+					goto .ret
 				end
 			end
 			addr_stack @a0, frame.ptids
@@ -4129,7 +4142,7 @@ resolve_type:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_nid @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_line @ abi.s3, s_res @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fnp: u32[6], fnc: u64, fnr: u64, fnr2: u64, fncur: u64, saved_ns: u64, asym: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fnp: u32[defs.FN_PARAMS], fnc: u64, fnr: u64, fnr2: u64, fncur: u64, saved_ns: u64, asym: u64), align 16
             s_nid := a0
             if s_nid == 0 then
                 r0 = defs.TY_ID_VOID
@@ -4175,16 +4188,16 @@ resolve_type:
                     end
                 end
                 t0 = mem64[stack + frame.fnc]
-                if t0 <u 6 then
+                if t0 <u defs.FN_PARAMS then
                     addr_stack @a1, frame.fnp
                     mem32[a1 + t0 * 4] = s_res:32
                     t0 += 1
                     mem64[stack + frame.fnc] = t0
-                elseif t0 == 6 then
+                elseif t0 == defs.FN_PARAMS then
                     a0 := s_line
-                    addr.near @a1, m_too_many_prm
+                    addr.near @a1, m_c_args
                     invoke hsys.diag_err
-                    t0 = 7
+                    t0 = defs.FN_PARAMS + 1
                     mem64[stack + frame.fnc] = t0
                 end
                 goto .fn_ty_res_lp
@@ -4297,7 +4310,7 @@ resolve_type:
                     end
                 end
                 a1 = mem64[stack + frame.fnc]
-                if a1 >u 6 then
+                if a1 >u defs.FN_PARAMS then
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -7995,6 +8008,10 @@ check_expr:
                     // Mark indirect call + enclosing function clobbers (abi.volatile)
                     t0:32 = mem32[s_np + defs.AstNode.flags]
                     movi @t1, defs.NFLG_INDIRECT_CALL
+                    a1 = mem32[s_np + defs.AstNode.c]
+                    if a1 == 7 then
+                        t1 |= defs.NFLG_NATIVE_SEVEN
+                    end
                     t0 |= t1
                     mem32[s_np + defs.AstNode.flags] = t0:32
                     t0 = mem64[state + defs.State.cur_fn_node]
@@ -8084,7 +8101,7 @@ check_expr:
                     invoke type_ptr
                     s_res:32 = mem32[r0 + defs.TypeDesc.elem]
                     t1 = mem64[r0 + defs.TypeDesc.name_ptr]
-                    t1:32 = mem32[t1 + 24]
+                    t1:32 = mem32[t1 + defs.FN_RET2]
                     if t1 ~= 0 then
                         t0 = mem64[stack + frame.allow_r2]
                         if t0 == 0 then
@@ -8096,9 +8113,18 @@ check_expr:
                     goto .store
                 end
 
-                // Check arg count == param count
+                // Keep the C boundary explicit: internal calls still use the pack.
                 t0 = mem64[stack + frame.tmp1]
                 t1 = mem64[t0 + defs.Sym.val]
+                if t1 == 7 then
+                    a0 = mem32[t0 + defs.Sym.flags]
+                    a0 &= defs.SFLG_EXPORT_C | defs.SFLG_EXTERN_C
+                    if a0 ~= 0 then
+                        a0 = mem32[s_np + defs.AstNode.flags]
+                        a0 |= defs.NFLG_NATIVE_SEVEN
+                        mem32[s_np + defs.AstNode.flags] = a0:32
+                    end
+                end
                 t0:32 = mem32[s_np + defs.AstNode.c]
                 if t0 ~= t1 then
                     a0 = mem64[stack + frame.line]
@@ -9208,7 +9234,7 @@ check_stmt:
                             if a0 ~= 0 then
                                 invoke type_ptr
                                 t0 = mem64[r0 + defs.TypeDesc.name_ptr]
-                                t0:32 = mem32[t0 + 24]
+                                t0:32 = mem32[t0 + defs.FN_RET2]
                                 mem64[stack + frame.tmp2] = t0
                             end
                         end
@@ -12465,6 +12491,8 @@ layout_structs:
                 r0 = mem64[stack + frame.fsize]
                 if r0 ~= 0 then
                     a0 := r0
+                    invoke unwrap_distinct
+                    a0 := r0
                     invoke type_ptr
                     t0:32 = mem32[r0 + defs.TypeDesc.kind]
                     if t0 == defs.TY_STRUCT then
@@ -12679,17 +12707,26 @@ layout_structs:
             .prm_done:
                 t0 = mem64[stack + frame.fcnt]
                 if t0 >u 6 then
-                    // Internal Hydro functions support >6 params via stack arg pack;
-                    // C ABI / extern "asm" FFI remains capped at 6 GP args.
-                    t0:32 = mem32[s_np + defs.AstNode.flags]
-                    movi @a1, defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM
-                    t0 &= a1
-                    if t0 ~= 0 then
+                    a1 = mem32[s_np + defs.AstNode.flags]
+                    a1 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C
+                    if a1 ~= 0 then
+                        if t0 >u defs.FN_PARAMS then
+                            a0 = mem32[s_np + defs.AstNode.line]
+                            addr.near @a1, m_c_args
+                            invoke hsys.diag_err
+                        end
+                    else
+                        t0 = mem32[s_np + defs.AstNode.flags]
+                        t0 &= defs.NFLG_EXTERN_ASM
+                        if t0 == 0 then
+                            goto .arity_done
+                        end
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_too_many_prm
                         invoke hsys.diag_err
                     end
                 end
+            .arity_done:
                 t0 = mem64[stack + frame.fsize]
                 mem32[s_np + defs.AstNode.type_id] = t0:32
                 a0:32 = mem32[s_np + defs.AstNode.d]
@@ -12701,6 +12738,16 @@ layout_structs:
                     mem32[r0 + defs.Sym.ret2_type_id] = t0:32
                     t0 = mem64[stack + frame.fcnt]
                     mem64[r0 + defs.Sym.val] = t0
+                    if t0 == 7 then
+                        // Propagate x6 setup to callers outside the tight x0..x5 mask.
+                        t0 = mem32[r0 + defs.Sym.flags]
+                        a1 := t0
+                        a1 &= defs.SFLG_EXPORT_C
+                        if a1 ~= 0 then
+                            t0 |= defs.SFLG_WIDE_CLOBBERS
+                            mem32[r0 + defs.Sym.flags] = t0:32
+                        end
+                    end
                 end
 
                 // Exported functions/methods must not expose private local structs/enums
@@ -13108,7 +13155,7 @@ check_type_exported:
                     s_i += 1
                 end
                 a0 = mem64[s_td + defs.TypeDesc.name_ptr]
-                a0:32 = mem32[a0 + 24]
+                a0:32 = mem32[a0 + defs.FN_RET2]
                 if a0 ~= 0 then
                     a1 := s_line
                     invoke check_type_exported

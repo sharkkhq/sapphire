@@ -244,7 +244,7 @@ cc_step_x86_ctrl:
 				t1 = mem64[ccc + advise_contracts.CCC_OPS]
 				a0 = st
 				a1 = mem64[t1 + x86_enc.XO_BASE_CLS]
-				invoke advise.resolve_expr_to_label_sym
+				invoke advise.resolve_call_sym
 				if r0 <s 0 then
 					// A direct ELF32 PLT call names a linker-bound external.
 					// Only accept the exact plt(symbol) shape, never arithmetic,

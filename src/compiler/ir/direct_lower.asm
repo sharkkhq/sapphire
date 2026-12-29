@@ -62,8 +62,9 @@ struct DirectCtx, layout=c
 	cond_len:    u64 // persistent conditional stack depth
 	cond_skip:   u64 // persistent inactive skip depth
 	plans:       u64 // Plans* from plan_functions, or 0
+	object_root: u64
 end
-assert DirectCtx.SIZE == 128
+assert DirectCtx.SIZE == 136
 
 // Function bodies planned by isolated workers, in declaration traversal order.
 // lower_func consumes entries monotonically and replays successful blobs.
@@ -973,6 +974,13 @@ lower_hydro_module:
 			mem64[stack + frame.ctx + DirectCtx.cond_len] = t0
 			mem64[stack + frame.ctx + DirectCtx.cond_skip] = t0
 			mem64[stack + frame.ctx + DirectCtx.plans] = t0
+			if caller == 0 then
+				t1 = mem64[state + sapphire.ST_OUT_FMT]
+				if t1 == sapphire.FMT_OBJECT then
+					t0 = 1
+				end
+			end
+			mem64[stack + frame.ctx + DirectCtx.object_root] = t0
 			t0 = -1
 			mem64[stack + frame.ctx + DirectCtx.scope_id] = t0
 			mem64[stack + frame.ctx + DirectCtx.cur_ct_idx] = t0
@@ -2660,6 +2668,29 @@ lower_declarations:
 						a0 = ctx
 						a1 = node
 						invoke lower_contract
+						t0 = mem32[node + defs.AstNode.flags]
+						t0 &= defs.NFLG_EXTERN_C
+						if t0 ~= 0 then
+							t0 = mem64[state + sapphire.ST_ACT_REG]
+							mem64[stack + frame.args] = t0
+							a0 = mem64[node + defs.AstNode.ptr]
+							a1 = mem64[node + defs.AstNode.len]
+							invoke copy_bytes
+							a1 = r0
+							a0 = sapphire.SYM_EXTERN
+							a2 = mem64[ctx + DirectCtx.mod_idx]
+							a3 = -1
+							mem64[state + sapphire.ST_ACT_REG] = a3
+							a4 = mem64[ctx + DirectCtx.src_path]
+							a5 = mem32[node + defs.AstNode.line]
+							invoke core.add_sym
+							a0 := r0
+							invoke core.sym_ptr
+							t0 = C_FUNCTION_META
+							mem64[r0 + sapphire.SM_OBJ_META] = t0
+							t0 = mem64[stack + frame.args]
+							mem64[state + sapphire.ST_ACT_REG] = t0
+						end
 					end
 					goto .next
 				end
@@ -2695,6 +2726,28 @@ lower_declarations:
 				invoke _lower_or_reuse
 				if r0 == 0 then
 					goto .bad
+				end
+				// Imports remain local: an assembly root may publish its own wrapper.
+				t1 = mem64[ctx + DirectCtx.object_root]
+				if t1 == 0 then
+					goto .next
+				end
+				t0 = mem32[node + defs.AstNode.flags]
+				t0 &= defs.NFLG_EXPORT_C
+				if t0 ~= 0 then
+					a0 = mem64[ctx + DirectCtx.scope_id]
+					invoke core.sym_ptr
+					t0 = C_FUNCTION_META | 1
+					mem64[r0 + sapphire.SM_OBJ_META] = t0
+					a0 = mem64[state + sapphire.ST_ACT_REG]
+					invoke core.reg_ptr
+					t0 = mem64[r0 + sapphire.RG_HAS_ATTRS]
+					if t0 == 0 then
+						t0 = sapphire.REG_ATTR_EXEC | sapphire.REG_ATTR_ALLOC
+						mem64[r0 + sapphire.RG_ATTRS] = t0
+						t0 = 1
+						mem64[r0 + sapphire.RG_HAS_ATTRS] = t0
+					end
 				end
 			elseif kind == defs.NK_SHADER_DECL then
 				a0 = ctx
@@ -3176,6 +3229,42 @@ contract_clobbers:
 		ret
 	end
 
+C_FUNCTION_META = (sapphire.SYM_BIND_GLOBAL << 1) | (sapphire.SYM_TYPE_FUNC << 4) | 64
+
+// The outgoing footprint includes Win64 home space, but never the return PC.
+contract c_stack_args
+	inputs abi.arg0, abi.arg1, state
+	clobbers abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+c_stack_args:
+	do
+		let ct @ abi.arg0, count @ abi.arg1, tmp @ abi.t0, words @ abi.t1
+		words := count
+		tmp = mem64[state + sapphire.ST_ABI]
+		if tmp == sapphire.ABI_WIN64_X64 then
+			if words <u 4 then
+				words = 4
+			end
+		else
+			tmp = mem64[state + sapphire.ST_ARCH]
+			if tmp == sapphire.ARCH_AARCH64 then
+				ret
+			end
+			if words <=u 6 then
+				ret
+			end
+			words -= 6
+		end
+		words <<= 3
+		mem64[ct + sapphire.CT_STACK_ARGS] = words
+		tmp = mem64[ct + sapphire.CT_FLAGS]
+		tmp |= sapphire.CT_FLG_HAS_ARGS
+		mem64[ct + sapphire.CT_FLAGS] = tmp
+		ret
+	end
+
 contract lower_contract
 	inputs abi.arg0, abi.arg1, state
 	outputs abi.ret0
@@ -3225,6 +3314,11 @@ lower_contract:
 			mem64[ct + sapphire.CT_LINE] = t0
 			t0 = sapphire.CT_FLG_CLOB_FLAGS
 			t0 |= sapphire.CT_FLG_HAS_SNET
+			t1 = mem32[fn + defs.AstNode.flags]
+			t1 &= defs.NFLG_EXTERN_C
+			if t1 ~= 0 then
+				t0 |= sapphire.CT_FLG_CALLBACK
+			end
 			mem64[ct + sapphire.CT_FLAGS] = t0
 			t0 = idx
 			t0 += 1
@@ -3245,13 +3339,19 @@ lower_contract:
 			a0 = ctx
 			a1 = mem32[fn + defs.AstNode.d]
 			invoke hydro_sym
-			t0 = mem64[r0 + defs.Sym.val]
+			a1 = mem64[r0 + defs.Sym.val]
+			t0 = mem32[fn + defs.AstNode.flags]
+			t0 &= defs.NFLG_EXTERN_C | defs.NFLG_EXPORT_C
+			if t0 ~= 0 then
+				a0 = ct
+				invoke c_stack_args
+			elseif a1 >u 6 then
+				a1 = 6
+			end
+			t0 = a1
 			a0 = mem64[stack + frame.saved]
 			a1 = 0
 			while a1 <u t0 do
-				if a1 >=u 6 then
-					goto .inputs_done
-				end
 				t1 = mem8[a0 + a1]
 				if t1 <u 32 then
 					a2 = 1
@@ -3262,7 +3362,6 @@ lower_contract:
 				end
 				a1 += 1
 			end
-		.inputs_done:
 			a0 = ctx
 			a1 = mem32[fn + defs.AstNode.d]
 			invoke hydro_sym

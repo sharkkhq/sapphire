@@ -487,6 +487,7 @@ NFLG_PAREN          = 8388608 // expression root was explicitly parenthesized
 NFLG_DISTINCT       = 16777216 // `type Name = distinct T` nominal type
 NFLG_BOUND_PROVEN   = 33554432 // span index proven in-bounds by sema
 NFLG_KEEP_PREFIX    = 67108864 // exported function keeps a legacy module prefix
+NFLG_NATIVE_SEVEN   = 268435456 // native seven-word call, or function containing one
 NFLG_KEEP_C_NAME    = 134217728 // exported function keeps a legacy C spelling
 
 // ---- Region Attribute Flags (stored in NK_REGION_DECL.op) ----
@@ -747,7 +748,9 @@ TY_NIL          = 10    // untyped nil pointer
 TY_ENUM         = 11    // enum E: IntType (count = underlying int type_id, elem = first SYMK_ENUM_VAR)
 TY_UNTYPED_FLOAT = 12   // untyped float literal
 TY_VEC          = 13    // fixed 32-bit lane SIMD vector (f32x2..4, i32x2..4, u32x2..4)
-TY_FN           = 14    // typed function pointer (size=8, align=8, elem=ret_tid, count=argc, name_ptr=u32[6] param tids)
+TY_FN           = 14    // name_ptr: parameter type IDs followed by second return type
+FN_PARAMS = 7
+FN_RET2 = FN_PARAMS * 4
 TY_ERROR        = 15    // poison/error type sentinel (suppresses cascading diagnostics)
 TY_SPAN         = 16    // []T borrowed span (size=16, align=8, elem=elem_tid)
 TY_CONST_SPAN   = 17    // []const T borrowed span (size=16, align=8, elem=elem_tid)

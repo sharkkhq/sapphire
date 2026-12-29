@@ -165,7 +165,7 @@ cc_step_a64_ctrl:
 				end
 				a0 = st
 				a1 = mem64[t1 + a64_enc.AO_E]
-				invoke advise.resolve_expr_to_label_sym
+				invoke advise.resolve_call_sym
 				if r0 <s 0 then
 					goto .cac_uncon
 				end

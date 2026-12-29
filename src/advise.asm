@@ -1271,9 +1271,38 @@ align 4
 // resolve_expr_to_label_sym(arg0=Stmt*, arg1=Expr*) -> ret0=sym_idx or -1
 resolve_expr_to_label_sym:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let external @ abi.arg2
+		external = 0
+		tail_invoke _resolve_target
+	end
+
+// External functions are direct call targets, never local CFG edges.
+contract resolve_call_sym
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+resolve_call_sym:
+	do
+		let external @ abi.arg2
+		external = 1
+		tail_invoke _resolve_target
+	end
+
+contract _resolve_target
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+_resolve_target:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
 		let st @ abi.s0, ex @ abi.s1, kind @ abi.s2, sid @ abi.s3, res @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(external: u64), align 16
+			mem64[stack + frame.external] = a2
 			st = a0
 			ex = a1
 			res = -1
@@ -1292,67 +1321,60 @@ resolve_expr_to_label_sym:
 							end
 						end
 					end
-				else
-					if kind == sapphire.EXPR_SYM then
-						a0 = mem64[st + sapphire.SN_MOD]
-						a1 = mem64[ex + sapphire.EX_B]
-						invoke core.find_ordinary_sym
-						if r0 >=s 0 then
-							a0 := r0
-							invoke core.resolve_alias_sym
-							if r0 >=s 0 then
-								sid = r0
-								a0 := r0
-								invoke core.sym_ptr
-								t0 = mem64[r0 + sapphire.SM_KIND]
-								if t0 == 0 then
-									res = sid
-								end
-							end
+				elseif kind == sapphire.EXPR_LOCAL then
+					a0 = mem64[st + sapphire.SN_SCOPE]
+					a1 = mem64[ex + sapphire.EX_B]
+					invoke core.find_local_sym
+					if r0 >=s 0 then
+						sid = r0
+						a0 := r0
+						invoke core.sym_ptr
+						t0 = mem64[r0 + sapphire.SM_KIND]
+						if t0 == sapphire.SYM_LOCAL_LABEL then
+							res = sid
 						end
-					else
-						if kind == sapphire.EXPR_LOCAL then
-							a0 = mem64[st + sapphire.SN_SCOPE]
-							a1 = mem64[ex + sapphire.EX_B]
-							invoke core.find_local_sym
-							if r0 >=s 0 then
-								sid = r0
-								a0 := r0
-								invoke core.sym_ptr
-								t0 = mem64[r0 + sapphire.SM_KIND]
-								if t0 == sapphire.SYM_LOCAL_LABEL then
-									res = sid
-								end
-							end
-						else
-							if kind == sapphire.EXPR_QUAL then
-								// The same alias can name different modules in sibling imports.
-								a0 = mem64[st + sapphire.SN_MOD]
-								a1 = mem64[ex + sapphire.EX_A]
-								invoke core.find_mod_in_scope
-								if r0 >=s 0 then
-									a0 := r0
-									a1 = mem64[ex + sapphire.EX_B]
-									invoke core.find_ordinary_sym
-									if r0 >=s 0 then
-										a0 := r0
-										invoke core.resolve_alias_sym
-										if r0 >=s 0 then
-											sid = r0
-											a0 := r0
-											invoke core.sym_ptr
-											t0 = mem64[r0 + sapphire.SM_KIND]
-											if t0 == 0 then
-												res = sid
-											end
-										end
-									end
-								end
+					end
+				else
+					a0 = mem64[st + sapphire.SN_MOD]
+					if kind == sapphire.EXPR_QUAL then
+						a1 = mem64[ex + sapphire.EX_A]
+						invoke core.find_mod_in_scope
+						if r0 <s 0 then
+							goto .done
+						end
+						a0 := r0
+					elseif kind ~= sapphire.EXPR_SYM then
+						goto .done
+					end
+					a1 = mem64[ex + sapphire.EX_B]
+					invoke core.find_ordinary_sym
+					if r0 <s 0 then
+						goto .done
+					end
+					a0 := r0
+					invoke core.resolve_alias_sym
+					if r0 <s 0 then
+						goto .done
+					end
+					sid = r0
+					a0 := r0
+					invoke core.sym_ptr
+					t0 = mem64[r0 + sapphire.SM_KIND]
+					if t0 == sapphire.SYM_LABEL then
+						res = sid
+					elseif t0 == sapphire.SYM_EXTERN then
+						t0 = mem64[stack + frame.external]
+						if t0 ~= 0 then
+							t0 = mem64[r0 + sapphire.SM_OBJ_META]
+							t0 &= 0x70
+							if t0 == (sapphire.SYM_TYPE_FUNC << 4) | 64 then
+								res = sid
 							end
 						end
 					end
 				end
 			end
+		.done:
 			r0 = res
 		end
 		ret

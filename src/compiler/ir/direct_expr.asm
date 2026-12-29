@@ -283,20 +283,32 @@ transfer:
 			tmp = mem64[a0 + Function.frame_size]
 			mem64[stack + frame.access + ext.EMA_WIDTH] = other
 			if a1 >=u tmp then
-				// Win64 caller-owned arguments start beyond the return PC and shadow space.
-				other = mem64[state + sapphire.ST_ABI]
-				if other ~= sapphire.ABI_WIN64_X64 then
+				// Only the declared incoming stack words are addressable above the frame.
+				other = mem64[state + sapphire.ST_ARCH]
+				if other == sapphire.ARCH_AARCH64 then
 					goto .bad
 				end
-				tmp += 40
+				tmp += 8
+				other = mem64[a0 + Function.arguments]
+				if other == 4 then
+					tmp += 32
+				else
+					other = mem64[a0 + Function.fn]
+					other = mem32[other + defs.AstNode.flags]
+					other &= defs.NFLG_EXPORT_C
+					if other == 0 then
+						goto .bad
+					end
+				end
 				if a1 <u tmp then
 					goto .bad
 				end
 				other = mem64[a0 + Function.parameters]
-				if other <=u 4 then
+				a0 = mem64[a0 + Function.arguments]
+				if other <=u a0 then
 					goto .bad
 				end
-				other -= 4
+				other -= a0
 				other <<= 3
 				tmp += other
 				if a1 >=u tmp then
@@ -1704,6 +1716,34 @@ symbol_address:
 					a1 = line
 					a2 = mem64[machine + ext.EC_FILE]
 					invoke expr.make_node
+					tmp = mem32[target + sapphire.EX_KIND]
+					if tmp == sapphire.EXPR_RELOC then
+						tmp = sapphire.RELOC_OP_GOT_LO12
+						mem32[r0 + sapphire.EX_OP] = tmp:32
+						target = mem64[target + sapphire.EX_A]
+						mem64[r0 + sapphire.EX_A] = target
+						target = r0
+						a0 = machine
+						addr.near @a1, ext.ext_mn_ldr
+						a2 = 2
+						a3 = line
+						invoke ext_emit.alloc_a64
+						insn = r0
+						a0 = insn
+						a0 += a64_enc.AI_OPS
+						a1 = a64_enc.RCLS_X
+						a2 = dst
+						a3 = line
+						invoke ext_emit.aop_reg
+						a0 = insn
+						a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+						tmp = a64_enc.AOP_MEM
+						mem16[a0 + a64_enc.AO_KIND] = tmp:32
+						mem64[a0 + a64_enc.AO_LINE] = line
+						mem64[a0 + a64_enc.AO_B] = dst
+						mem64[a0 + a64_enc.AO_E] = target
+						goto .emit_address
+					end
 					tmp = sapphire.RELOC_OP_LO12
 				else
 					a0 = 0xfff
@@ -1730,6 +1770,10 @@ symbol_address:
 				goto .ok
 			else
 				addr.near @a1, ext.ext_mn_lea
+				tmp = mem32[target + sapphire.EX_KIND]
+				if tmp == sapphire.EXPR_RELOC then
+					addr.near @a1, ext.ext_mn_mov
+				end
 				invoke ext_emit.alloc_x86
 				insn = r0
 				a0 = insn
@@ -1751,6 +1795,7 @@ symbol_address:
 				mem8[a0 + x86_enc.XO_SCALE] = tmp:32
 				mem64[a0 + x86_enc.XO_DISP] = target
 			end
+			.emit_address:
 			a0 = machine
 			a1 = insn
 			a2 = line
@@ -2495,6 +2540,10 @@ _callback_contract:
 			roles = mem64[a0 + Function.roles]
 			words = a2
 			t0 = mem64[a0 + Function.arguments]
+			t1 = mem64[state + sapphire.ST_ARCH]
+			if t1 == sapphire.ARCH_AARCH64 then
+				t0 = defs.FN_PARAMS
+			end
 			if words >u t0 then
 				words = t0
 			end
@@ -2521,6 +2570,9 @@ _callback_contract:
 			mem64[ct + sapphire.CT_NAME] = t0
 			t0 = sapphire.CT_FLG_CALLBACK | sapphire.CT_FLG_HAS_SNET | sapphire.CT_FLG_CLOB_FLAGS
 			mem64[ct + sapphire.CT_FLAGS] = t0
+			a0 = ct
+			a1 = mem32[call_node + defs.TypeDesc.count]
+			invoke direct_lower.c_stack_args
 			a0 = mem64[state + sapphire.ST_ABI]
 			invoke sapphire.abi_profile
 			t0 = mem64[r0 + sapphire.AP_VOLATILE_GP]
@@ -2542,7 +2594,7 @@ _callback_contract:
 				a1 = 1
 				a1 <<= t0
 				t0 = mem64[call_node + defs.TypeDesc.name_ptr]
-				t0 = mem32[t0 + 24]
+				t0 = mem32[t0 + defs.FN_RET2]
 				if t0 ~= 0 then
 					t0 = mem8[roles + sapphire.AR_RETURNS + 1]
 					t1 = 1
@@ -2717,32 +2769,46 @@ _call:
 			tmp = mem64[f + Function.top]
 			if a1 <u tmp then
 				tmp = mem64[f + Function.arguments]
-				if tmp == 4 then
-					if cur >=u tmp then
-						a0 = f
-						a1 += STACK_HOME
-						a2 = mem64[f + Function.second]
-						a3 = 0
-						invoke transfer
-						if r0 == 0 then
-							goto .bad
-						end
-						a0 = f
-						a1 = cur
-						a1 <<= 3
-						a1 += STACK_HOME
-						a2 = mem64[f + Function.second]
-						a3 = 1
-						invoke transfer
-						if r0 == 0 then
-							goto .bad
-						end
-						cur += 1
-						goto .words
+				if tmp ~= 4 then
+					other = mem32[item + defs.AstNode.flags]
+					other &= defs.NFLG_NATIVE_SEVEN
+					if other == 0 then
+						goto .private_args
 					end
-					goto .register
+					other = mem64[state + sapphire.ST_ARCH]
+					if other == sapphire.ARCH_AARCH64 then
+						goto .register
+					end
 				end
-				tmp -= 1
+				if cur >=u tmp then
+					a0 = f
+					a1 += STACK_HOME
+					a2 = mem64[f + Function.second]
+					a3 = 0
+					invoke transfer
+					if r0 == 0 then
+						goto .bad
+					end
+					a0 = f
+					a1 = cur
+					tmp = mem64[f + Function.arguments]
+					if tmp == 6 then
+						a1 -= 6
+					end
+					a1 <<= 3
+					a1 += STACK_HOME
+					a2 = mem64[f + Function.second]
+					a3 = 1
+					invoke transfer
+					if r0 == 0 then
+						goto .bad
+					end
+					cur += 1
+					goto .words
+				end
+				goto .register
+				.private_args:
+				tmp = 5
 				if cur == tmp then
 					other = mem64[f + Function.top]
 					other -= a1
@@ -5782,6 +5848,46 @@ value:
 			a0 = f
 			a1 = item
 			invoke _target
+			mem64[stack + frame.join] = r0
+			a0 = f
+			a1 = mem32[item + defs.AstNode.d]
+			invoke symbol
+			// Both undefined and interposable C definitions need a GOT load in shared objects.
+			tmp = mem32[r0 + defs.Sym.flags]
+			other = mem32[r0 + defs.Sym.kind]
+			if other == defs.SYMK_FUNC then
+				other = mem64[f + Function.context]
+				other = mem64[other + direct_lower.DirectCtx.object_root]
+				if other ~= 0 then
+					tmp &= defs.SFLG_EXTERN_C | defs.SFLG_EXPORT_C
+					goto .address_kind
+				end
+			end
+			tmp &= defs.SFLG_EXTERN_C
+		.address_kind:
+			r0 = mem64[stack + frame.join]
+			if tmp ~= 0 then
+				tmp = mem64[state + sapphire.ST_ABI]
+				if tmp == sapphire.ABI_WIN64_X64 then
+					goto .symbol_address
+				elseif tmp == sapphire.ABI_WIN64_A64 then
+					goto .symbol_address
+				end
+				a0 = sapphire.EXPR_RELOC
+				a1 = line
+				a2 = mem64[f + Function.machine]
+				a2 = mem64[a2 + ext.EC_FILE]
+				invoke expr.make_node
+				tmp = mem64[stack + frame.join]
+				mem64[r0 + sapphire.EX_A] = tmp
+				tmp = mem64[state + sapphire.ST_ARCH]
+				if tmp == sapphire.ARCH_AARCH64 then
+					tmp = sapphire.RELOC_OP_GOT
+				else
+					tmp = sapphire.RELOC_OP_GOTPCREL
+				end
+				mem32[r0 + sapphire.EX_OP] = tmp:32
+			end
 			.symbol_address:
 			a1 = r0
 			a0 = f

@@ -352,18 +352,18 @@ set -e
 [ "$RC_A64" -eq 42 ] || { echo "FAIL: params_a64 exited $RC_A64 (expected 42)" >&2; exit 1; }
 echo "  PASS: 7/8/10/12-param suite runtime exact on sysv_x64 and aapcs64 (both exit 42)"
 
-echo "=== 3. Negative Tests: C ABI / extern asm still capped at 6 parameters ==="
+echo "=== 3. Negative Tests: C ABI capped at 7 parameters ==="
 cat > "$TMP/neg_export_c.hydro" <<'EOF'
 module_version 1, 0, 0
 region text
-export "c" function bad(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64): u64
+export "c" function bad(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64): u64
 	return a + b + c + d + e + f + g
 end
 end
 EOF
 cat > "$TMP/neg_extern_c.hydro" <<'EOF'
 module_version 1, 0, 0
-extern "c" function bad(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64): u64
+extern "c" function bad(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64): u64
 region text
 export function hydro_main(): u64
 	return 0
@@ -375,11 +375,11 @@ set +e
 OUT1="$("$HYDRO" check "$TMP/neg_export_c.hydro" 2>&1)"; RC1=$?
 OUT2="$("$HYDRO" check "$TMP/neg_extern_c.hydro" 2>&1)"; RC2=$?
 set -e
-[ "$RC1" -ne 0 ] || { echo "FAIL: export c >6 params unexpectedly accepted" >&2; exit 1; }
-[ "$RC2" -ne 0 ] || { echo "FAIL: extern c >6 params unexpectedly accepted" >&2; exit 1; }
-printf '%s\n' "$OUT1" | grep -q 'exceeds maximum of 6 parameters' || { echo "FAIL: export c diagnostic missing: $OUT1" >&2; exit 1; }
-printf '%s\n' "$OUT2" | grep -q 'exceeds maximum of 6 parameters' || { echo "FAIL: extern c diagnostic missing: $OUT2" >&2; exit 1; }
-echo "  PASS: export \"c\" and extern \"c\" >6 params rejected with clear diagnostics"
+[ "$RC1" -ne 0 ] || { echo "FAIL: export c >7 params unexpectedly accepted" >&2; exit 1; }
+[ "$RC2" -ne 0 ] || { echo "FAIL: extern c >7 params unexpectedly accepted" >&2; exit 1; }
+printf '%s\n' "$OUT1" | grep -q 'C ABI supports at most 7' || { echo "FAIL: export c diagnostic missing: $OUT1" >&2; exit 1; }
+printf '%s\n' "$OUT2" | grep -q 'C ABI supports at most 7' || { echo "FAIL: extern c diagnostic missing: $OUT2" >&2; exit 1; }
+echo "  PASS: export \"c\" and extern \"c\" >7 params rejected with clear diagnostics"
 
 echo "=== 4. Contextual noinline function / export noinline function & high-fan-in auto-inline cap ==="
 cat > "$TMP/noinline_and_cap.hydro" <<'EOF'
@@ -809,8 +809,8 @@ grep -q '^xno:' "$TMP/xmod_noinline.asm" || { echo "FAIL: missing out-of-line xn
 grep -q 'invoke xn\.xno' "$TMP/xmod_noinline_app.asm" || {
 	echo "FAIL: cross-module export noinline function was unexpectedly inlined" >&2; exit 1;
 }
-make_runner_with_mod xn "$TMP/xmod_noinline.asm" "$TMP/xmod_noinline_app.asm" sysv_x64 "$TMP/xno_x64"
-make_runner_with_mod xn "$TMP/xmod_noinline.asm" "$TMP/xmod_noinline_app.asm" aapcs64 "$TMP/xno_a64"
+make_runner_with_mod xn "$TMP/xmod_noinline.hydro" "$TMP/xmod_noinline_app.asm" sysv_x64 "$TMP/xno_x64"
+make_runner_with_mod xn "$TMP/xmod_noinline.hydro" "$TMP/xmod_noinline_app.asm" aapcs64 "$TMP/xno_a64"
 set +e
 run_x64 "$TMP/xno_x64"; RC_X64=$?
 run_a64 "$TMP/xno_a64"; RC_A64=$?

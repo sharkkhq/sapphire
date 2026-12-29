@@ -541,6 +541,19 @@ _ir_expr:
 								tmp += 1
 							end
 							tmp <<= 3
+						else
+							tmp = mem32[item + defs.AstNode.flags]
+							tmp &= defs.NFLG_NATIVE_SEVEN
+							if tmp ~= 0 then
+								tmp = mem64[state + sapphire.ST_ARCH]
+								if tmp == sapphire.ARCH_AARCH64 then
+									tmp = 0
+								else
+									tmp = 8
+								end
+							end
+						end
+						if tmp ~= 0 then
 							other = mem64[f + direct_expr.Function.outgoing]
 							if tmp >u other then
 								mem64[f + direct_expr.Function.outgoing] = tmp
@@ -1910,6 +1923,15 @@ _assign_slots:
 			tmp = mem64[r0 + sapphire.AP_INT_ARGS]
 			if tmp >u 6 then
 				tmp = 6
+				other = mem64[f + direct_expr.Function.fn]
+				other = mem32[other + defs.AstNode.flags]
+				other &= defs.NFLG_EXPORT_C
+				if other ~= 0 then
+					other = mem64[f + direct_expr.Function.parameters]
+					if other == 7 then
+						tmp = 7
+					end
+				end
 			end
 			other = mem64[f + direct_expr.Function.parameters]
 			if other >u tmp then
@@ -5154,31 +5176,44 @@ _frame:
 				a1 = r0
 				.param_word:
 				tmp = mem64[f + direct_expr.Function.arguments]
-				other = mem64[f + direct_expr.Function.parameters]
 				if tmp == 4 then
-					if index >=u tmp then
-						mem64[stack + frame.slot] = a1
-						a1 = index
-						a1 <<= 3
-						a1 += direct_expr.STACK_HOME + 8
-						tmp = mem64[f + direct_expr.Function.frame_size]
-						a1 += tmp
-						other = mem64[stack + frame.slot]
-						if a1 == other then
-							goto .next_word
-						end
-						a0 = f
-						a2 = mem64[f + direct_expr.Function.first]
-						a3 = 0
-						invoke direct_expr.transfer
-						if r0 == 0 then
-							goto .done
-						end
-						a1 = mem64[stack + frame.slot]
-						a2 = mem64[f + direct_expr.Function.first]
-						goto .copy_param
+					goto .stack_param
+				end
+				other = mem64[f + direct_expr.Function.parameters]
+				if other <=u tmp then
+					goto .register_param
+				end
+				other = mem32[fn + defs.AstNode.flags]
+				other &= defs.NFLG_EXPORT_C
+				if other ~= 0 then
+				.stack_param:
+					if index <u tmp then
+						goto .register_param
 					end
-				elseif other >u tmp then
+					mem64[stack + frame.slot] = a1
+					a1 = index
+					if tmp == 6 then
+						a1 -= 6
+					end
+					a1 <<= 3
+					a1 += direct_expr.STACK_HOME + 8
+					tmp = mem64[f + direct_expr.Function.frame_size]
+					a1 += tmp
+					other = mem64[stack + frame.slot]
+					if a1 == other then
+						goto .next_word
+					end
+					a0 = f
+					a2 = mem64[f + direct_expr.Function.first]
+					a3 = 0
+					invoke direct_expr.transfer
+					if r0 == 0 then
+						goto .done
+					end
+					a1 = mem64[stack + frame.slot]
+					a2 = mem64[f + direct_expr.Function.first]
+					goto .copy_param
+				else
 					tmp -= 1
 					if index >=u tmp then
 						mem64[stack + frame.slot] = a1
@@ -5208,6 +5243,7 @@ _frame:
 						goto .copy_param
 					end
 				end
+				.register_param:
 				other = mem64[f + direct_expr.Function.roles]
 				a2 = mem8[other + index]
 				.copy_param:

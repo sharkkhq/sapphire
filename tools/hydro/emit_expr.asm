@@ -1723,6 +1723,12 @@ calc_spill_expr:
 
                 kind = mem64[stack + frame.argc]
 				if kind >u 6 then
+					op = mem32[s_np + defs.AstNode.flags]
+					op &= defs.NFLG_NATIVE_SEVEN
+					if op ~= 0 then
+						mem64[stack + frame.has_c] = op
+						goto .wide_call
+					end
 					op := kind
 					op -= 5
 					a0 = mem64[state + defs.State.cur_fn_xargs_max]
@@ -1730,13 +1736,16 @@ calc_spill_expr:
 						mem64[state + defs.State.cur_fn_xargs_max] = op
 					end
 				end
+                .wide_call:
                 if kind >=u 5 then
                     // Propagate NFLG_HAS_WIDE_CALL to caller so Win64 reserves outargs 48 even for inlined cold calls
                     a0 = mem64[state + defs.State.cur_fn_node]
                     if a0 ~= 0 then
                         invoke parser.node_ptr
                         op = mem32[r0 + defs.AstNode.flags]
-                        movi @a1, defs.NFLG_HAS_WIDE_CALL
+                        a1 = mem32[s_np + defs.AstNode.flags]
+                        a1 &= defs.NFLG_NATIVE_SEVEN
+                        a1 |= defs.NFLG_HAS_WIDE_CALL
                         op |= a1
                         mem32[r0 + defs.AstNode.flags] = op:32
                     end
@@ -5070,6 +5079,8 @@ emit_wide_arg_t0:
             end
             if s_idx == 4 then
                 addr.near @a0, codegen.s_put_arg4
+            elseif s_idx == 6 then
+                addr.near @a0, codegen.s_put_arg6
             else
                 addr.near @a0, codegen.s_put_arg5
             end
@@ -5155,7 +5166,12 @@ call_raw:
             end
 
             if s_argc ~= 0 then
-				if s_argc >u 6 then
+				tmp = mem32[s_np + defs.AstNode.flags]
+				tmp &= defs.NFLG_NATIVE_SEVEN
+				if tmp ~= 0 then
+					// Stage every argument before writing the outgoing stack area.
+					mem64[stack + frame.has_c] = tmp
+				elseif s_argc >u 6 then
 					tmp := s_argc
 					tmp -= 5
 					mem64[stack + frame.xarg_n] = tmp

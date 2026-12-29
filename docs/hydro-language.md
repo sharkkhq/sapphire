@@ -296,8 +296,8 @@ function Arena.alloc(self: *Arena, size: usize, align: usize): (*u8, bool)
 end
 ```
 
-- **Parameter limit (v0):** Up to **6 GP scalar/pointer arguments** (`abi.arg0..arg5`). Routines needing more accept a caller-owned `*Params` struct.
-- **Aggregates (v0):** Structs and arrays `> 8` bytes are passed and returned via explicit pointers (`*T` or `out: *T`), avoiding target-divergent SysV eightbyte / AAPCS64 HFA / hidden `x8` sret ABI rules.
+- **Parameters:** Internal Hydro functions can pass more than six words using a private argument pack. C functions and typed callbacks accept up to seven integer/pointer arguments. A seven-parameter function used as a callback must use the C ABI. Handwritten `extern "asm"` functions retain the six-word limit.
+- **Aggregates:** Structs and arrays of any size are passed and returned via explicit pointers (`*T` or `out: *T`), avoiding target-divergent SysV eightbyte / AAPCS64 HFA / hidden `x8` sret ABI rules.
 - **Multiple return values (private convention):** A Hydro function may return `0`, `1`, or **2 scalar/pointer values**, mapped 1:1 to `abi.ret0` and `abi.ret1`.
   - This is a **calling convention**, not a tuple type: there is no `local t = alloc(...)`, no Lua vararg list expansion, and no silent result dropping (use `_` to discard explicitly: `local ptr, _ = arena:alloc(n, 8)`).
   - **C ABI boundary rule:** `export "c"` and `extern "c"` functions are restricted to **0 or 1 scalar/pointer return**. To expose a pair-returning routine to C, write an explicit C wrapper taking an `out: **u8` parameter.
@@ -503,11 +503,15 @@ At the `.asm` call boundary, **both a type signature and a Sapphire contract are
 
 ```lua
 extern "asm" function tok_ptr(toks: *Token, idx: usize): *Token = "lexer.tok_ptr"
-extern "c"   function write(fd: i32, buf: *const u8, len: usize): isize = "write"
+export extern "c" function write(fd: i32, data: *const u8, length: usize): isize
 ```
 
 - `extern "asm"` resolves against the imported Sapphire module's `contract` (failing `sapphire check` if no contract exists).
 - `extern "c"` uses the target profile's C calling convention (clobbers `abi.volatile`, 0 or 1 return value, never modifies Hydro `pin` registers).
+
+`export extern "c"` publishes a declaration without a body. Import it as `io.write`, or re-export it with `export from "io.hydro" { write }`. Calls and function addresses refer to the original C symbol. Use `sapphire build --emit obj` and `sapphire check --emit obj --contracts --check-unemitted` for modules with unresolved C imports. Only the object root publishes `export "c"` definitions to the linker; imported regions keep their local names.
+
+At entry, argument seven is in `x6` on ARM64 or at `[rsp + 8]` on SysV/Darwin x64. Windows x64 uses `[rsp + 40]`, `[rsp + 48]`, `[rsp + 56]` for arguments five through seven, after the return address and shadow space. Pass aggregates by pointer, never by value.
 
 ### 8.2 Regions, Placement, and Conditional Target Arms
 

@@ -2181,8 +2181,16 @@ emit_body:
                 end
             end
 
-            // Capture incoming 5th/6th+ params BEFORE frame shifts rsp (Win64 [rsp+40]/[rsp+48], SysV r8/r9, AArch64 x4/x5)
-            // For >6 params, arg4 is p4 and arg5 is the pointer to the caller's p5..pN-1 pack.
+            // Capture x86 stack words before the frame moves rsp. AArch64 keeps x6 live.
+            tmp = mem64[stack + frame.argc]
+            if tmp == 7 then
+                tmp = mem32[s_np + defs.AstNode.flags]
+                tmp &= defs.NFLG_EXPORT_C
+                if tmp ~= 0 then
+                    addr.near @a0, codegen.s_capture_arg6
+                    invoke hsys.out_cstr
+                end
+            end
             tmp = mem64[stack + frame.argc]
             if tmp == 5 then
                 addr.near @a0, codegen.s_get_arg4
@@ -2439,7 +2447,7 @@ emit_body:
                         mem64[stack + frame.tmp_val] = tmp
                     end
 
-                    // Account for outargs 48 when computing total AArch64 frame body size;
+                    // Include outgoing words when computing total AArch64 frame body size;
                     // if > 4095 bytes and not a multiple of 4096, pad to next 4096B boundary
                     // so single-instruction `sub sp, sp, #imm, lsl #12` always assembles cleanly.
                     tmp = mem32[s_np + defs.AstNode.flags]
@@ -2451,7 +2459,13 @@ emit_body:
                         elseif tmp2 == defs.ABI_WIN64_X64 then
                         .add_outargs48_sz:
                             tmp2 = mem64[stack + frame.f_bytes]
-                            tmp2 += 48
+                            tmp = mem32[s_np + defs.AstNode.flags]
+                            tmp &= defs.NFLG_NATIVE_SEVEN
+                            if tmp ~= 0 then
+                                tmp2 += 64
+                            else
+                                tmp2 += 48
+                            end
                             mem64[stack + frame.f_bytes] = tmp2
                         end
                     end
@@ -2483,7 +2497,25 @@ emit_body:
                     addr.near @a0, codegen.s_rparen
                     invoke hsys.out_cstr
                 end
-                // Reserve Win64 48B outargs (32B shadow + 16B stack args 5..6) when calling >=5-arg callees
+                tmp = mem32[s_np + defs.AstNode.flags]
+                tmp &= defs.NFLG_NATIVE_SEVEN
+                if tmp ~= 0 then
+                    tmp2 = mem64[state + defs.State.target_abi]
+                    if tmp2 == defs.ABI_SYSV_X64 then
+                        goto .one_stack_word
+                    elseif tmp2 == defs.ABI_DARWIN_X64 then
+                    .one_stack_word:
+                        addr.near @a0, codegen.s_outargs16
+                        invoke hsys.out_cstr
+                    elseif tmp2 == defs.ABI_WIN64_X64 then
+                        goto .three_stack_words
+                    elseif tmp2 == defs.ABI_PORTABLE then
+                    .three_stack_words:
+                        addr.near @a0, codegen.s_outargs64
+                        invoke hsys.out_cstr
+                    end
+                    goto .outargs_done
+                end
                 tmp = mem32[s_np + defs.AstNode.flags]
                 tmp &= defs.NFLG_HAS_WIDE_CALL
                 if tmp ~= 0 then
@@ -2502,6 +2534,7 @@ emit_body:
                         invoke hsys.out_cstr
                     end
                 end
+            .outargs_done:
                 addr.near @a0, codegen.s_comma_align16
                 invoke hsys.out_cstr
             end
@@ -2522,8 +2555,13 @@ emit_body:
                     tmp2 = mem32[r0 + defs.Sym.type_id]
                     mem64[stack + frame.best_slot] = tmp
                     mem64[stack + frame.best_score] = tmp2
+                    tmp = mem32[s_np + defs.AstNode.flags]
+                    tmp &= defs.NFLG_EXPORT_C
                     if s_n == 5 then
                         tmp2 = mem64[stack + frame.argc]
+                        if tmp ~= 0 then
+                            tmp2 = 6
+                        end
                         if tmp2 <=u 6 then
                             addr.near @a0, codegen.s_t0_mov_t1
                             invoke hsys.out_cstr
@@ -2532,6 +2570,11 @@ emit_body:
                             invoke hsys.out_cstr
                         end
                     elseif s_n >u 5 then
+                        if tmp ~= 0 then
+                            addr.near @a0, codegen.s_get_arg6
+                            invoke hsys.out_cstr
+                            goto .wide_ready
+                        end
                         // Load extra param from caller pack pointer captured in t1
                         tmp = s_n
                         tmp -= 5
@@ -2544,6 +2587,7 @@ emit_body:
                         addr.near @a0, codegen.s_rbrack_nl
                         invoke hsys.out_cstr
                     end
+                .wide_ready:
 					tmp = mem64[stack + frame.p_idx]
 					if tmp ~= 0 then
 						addr.near @a0, codegen.s_st_l
