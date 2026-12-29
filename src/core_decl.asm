@@ -5278,88 +5278,17 @@ parse_region_attrs:
 			mem64[pos_p] = t0
 
 			a0 = mem64[stack + frame.attr_s]
-			addr.near @a1, kf_asimd
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_ARCH]
-				if t0 ~= sapphire.ARCH_AARCH64 then
-					goto .pra_err_arch
-				end
-				reqs |= sapphire.CPU_FEAT_ASIMD
-				goto .pra_req_more
-			end
-			a0 = mem64[stack + frame.attr_s]
-			addr.near @a1, kf_sse2
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_ARCH]
-				if t0 ~= sapphire.ARCH_X86 then
-					goto .pra_err_arch
-				end
-				reqs |= sapphire.CPU_FEAT_SSE2
-				goto .pra_req_more
-			end
-			a0 = mem64[stack + frame.attr_s]
-			addr.near @a1, kf_sse41
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_ARCH]
-				if t0 ~= sapphire.ARCH_X86 then
-					goto .pra_err_arch
-				end
-				reqs |= sapphire.CPU_FEAT_SSE41
-				goto .pra_req_more
-			end
-			a0 = mem64[stack + frame.attr_s]
-			addr.near @a1, kf_avx
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_ARCH]
-				if t0 ~= sapphire.ARCH_X86 then
-					goto .pra_err_arch
-				end
-				reqs |= sapphire.CPU_FEAT_AVX
-				goto .pra_req_more
-			end
-			a0 = mem64[stack + frame.attr_s]
-			addr.near @a1, kf_avx2
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_ARCH]
-				if t0 ~= sapphire.ARCH_X86 then
-					goto .pra_err_arch
-				end
-				reqs |= sapphire.CPU_FEAT_AVX2
-				goto .pra_req_more
-			end
-			a0 = mem64[stack + frame.attr_s]
-			addr.near @a1, kf_fma3
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_ARCH]
-				if t0 ~= sapphire.ARCH_X86 then
-					goto .pra_err_arch
-				end
-				reqs |= sapphire.CPU_FEAT_FMA3
-				goto .pra_req_more
-			end
-			a0 = mem64[stack + frame.attr_s]
-			addr.near @a1, kf_shani
-			invoke sys.strcaseeq
-			if r0 == 0 then
+			invoke region_feature
+			if r0 <s 0 then
+				goto .pra_err_arch
+			elseif r0 == 0 then
 				a0 = mem64[stack + frame.file]
 				a1 = mem64[stack + frame.attr_ln]
-				addr.near @a2, .m_ra_feat
+				addr.near @a2, m_ra_feat
 				invoke sys.diag_err
 				goto .pra_fail
 			end
-			t0 = mem64[state + sapphire.ST_ARCH]
-			if t0 ~= sapphire.ARCH_X86 then
-				goto .pra_err_arch
-			end
-			reqs |= sapphire.CPU_FEAT_SHANI
-
-			.pra_req_more:
+			reqs |= r0
 			t0 = mem64[pos_p]
 			if t0 >=s ntoks then
 				goto .pra_loop
@@ -5471,13 +5400,13 @@ parse_region_attrs:
 			.pra_err_arch:
 			a0 = mem64[stack + frame.file]
 			a1 = mem64[stack + frame.attr_ln]
-			addr.near @a2, .m_ra_arch
+			addr.near @a2, m_ra_arch
 			invoke sys.diag_err
 			goto .pra_fail
 			.pra_err_req:
 			a0 = mem64[stack + frame.file]
 			a1 = 1
-			addr.near @a2, .m_ra_feat
+			addr.near @a2, m_ra_feat
 			invoke sys.diag_err
 			goto .pra_fail
 			.pra_err_align:
@@ -5512,11 +5441,62 @@ parse_region_attrs:
 .ka_nobits:     byte "nobits", 0
 .ka_allow_simd: byte "allow_simd", 0
 .ka_relro:      byte "relro", 0
-.m_ra_arch:   byte "CPU feature in 'requires=' is not valid for target architecture", 0
-.m_ra_feat:   byte "unknown or invalid CPU feature in 'requires='", 0
 .m_ra_align:  byte "'region' align must be a positive power of two", 0
 .m_ra_addr_obj: byte "address regions are for raw address spaces; use a 'nobits' region for object output", 0
 .m_ra_attr:   byte "unknown region attribute", 0
+m_ra_arch: byte "CPU feature in 'requires=' is not valid for target architecture", 0
+m_ra_feat: byte "unknown or invalid CPU feature in 'requires='", 0
+
+// Shared by assembly and direct Hydro lowering: bit, 0 unknown, -1 wrong ISA.
+contract region_feature
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+region_feature:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, arch @ abi.t0
+		let name @ abi.s0, entry @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			name := a0
+			addr.near @entry, .features
+			result = mem64[entry]
+			while result ~= 0 do
+				addr.near @a1, .features
+				a1 += result
+				a0 := name
+				invoke sys.strcaseeq
+				if result == 0 then
+					entry += 16
+					result = mem64[entry]
+					continue
+				end
+				result = mem64[entry + 8]
+				arch = mem64[state + sapphire.ST_ARCH]
+				if result == sapphire.CPU_FEAT_ASIMD then
+					if arch ~= sapphire.ARCH_AARCH64 then
+						result = -1
+					end
+				elseif arch ~= sapphire.ARCH_X86 then
+					result = -1
+				end
+				break
+			end
+		end
+		ret
+	end
+align 8
+.features:
+	qword kf_asimd - .features, sapphire.CPU_FEAT_ASIMD
+	qword kf_sse2 - .features, sapphire.CPU_FEAT_SSE2
+	qword kf_sse41 - .features, sapphire.CPU_FEAT_SSE41
+	qword kf_avx - .features, sapphire.CPU_FEAT_AVX
+	qword kf_avx2 - .features, sapphire.CPU_FEAT_AVX2
+	qword kf_fma3 - .features, sapphire.CPU_FEAT_FMA3
+	qword kf_shani - .features, sapphire.CPU_FEAT_SHANI
+	qword 0, 0
 kf_asimd:     byte "asimd", 0
 kf_sse2:      byte "sse2", 0
 kf_sse41:     byte "sse41", 0

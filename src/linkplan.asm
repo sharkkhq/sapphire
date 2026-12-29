@@ -220,6 +220,66 @@ begin_image:
 		ret
 	end
 
+// Each object region is already a section. Keep its statements, alignment and
+// feature mask in place rather than splicing it into a flat image stream.
+contract place_object
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+place_object:
+	do
+		let a0 @ abi.arg0, result @ abi.ret0, attrs @ abi.t0, section @ abi.t1
+		let plan @ abi.s0, item @ abi.s1, remaining @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			invoke find_plan
+			if result <s 0 then
+				goto .ok
+			end
+			plan = sapphire.LP_SIZE
+			plan *= result
+			a0 := result
+			invoke build_plan
+			if result == 0 then
+				goto .done
+			end
+			attrs = mem64[state + sapphire.ST_LINK_PLANS]
+			plan += attrs
+			item = mem64[plan + sapphire.LP_ITEMS]
+			remaining = mem64[plan + sapphire.LP_ITEM_LEN]
+			while remaining ~= 0 do
+				a0 = mem64[item + sapphire.LI_RID]
+				invoke core.reg_ptr
+				attrs = mem64[result + sapphire.RG_EMITTED]
+				if attrs ~= 2 then
+					attrs = 1
+					mem64[result + sapphire.RG_EMITTED] = attrs
+					mem64[item + sapphire.LI_EMITTED] = attrs
+					attrs = mem64[result + sapphire.RG_ATTRS]
+					attrs |= sapphire.REG_ATTR_ALLOC
+					section = mem64[item + sapphire.LI_CLASS]
+					if section == sapphire.LINK_CLS_TEXT then
+						attrs |= sapphire.REG_ATTR_EXEC
+					elseif section == sapphire.LINK_CLS_DATA then
+						attrs |= sapphire.REG_ATTR_WRITE
+					elseif section == sapphire.LINK_CLS_BSS then
+						attrs |= sapphire.REG_ATTR_WRITE
+						attrs |= sapphire.REG_ATTR_NOBITS
+					end
+					mem64[result + sapphire.RG_ATTRS] = attrs
+				end
+				item += sapphire.LI_SIZE
+				remaining -= 1
+			end
+		.ok:
+			result = 1
+		.done:
+		end
+		ret
+	end
+
 // Check after all manual emits, before pruning or layout can hide a missing section.
 finish_image:
 	do
@@ -2072,7 +2132,15 @@ build_plan:
 				t1 = 1
 				t0 = mem64[stack + frame.itemp]
 				mem64[t0 + sapphire.LI_EXPLICIT] = t1
-				goto .bp_cls_next
+				// A standalone object section still needs a permission class.
+				t1 = mem64[state + sapphire.ST_OUT_FMT]
+				if t1 ~= sapphire.FMT_OBJECT then
+					goto .bp_cls_next
+				end
+				t1 = mem64[r0 + sapphire.RG_EMITTED]
+				if t1 ~= 1 then
+					goto .bp_cls_next
+				end
 			end
 			a0 := r0
 			invoke classify_region

@@ -47,7 +47,7 @@ for tgt in sysv_x64 aapcs64; do
 	for rep in "$D1/rep_${tgt}.txt" "$D1/repp_${tgt}.txt"; do
 		grep -Fq "region crc.text owner=crc (" "$rep" || fail "$tgt: report missing explicit crc.text owner"
 		grep -Eq 'region crc\.text .* status=explicit' "$rep" || fail "$tgt: crc.text not reported explicit"
-		grep -Eq 'region crc\.rodata owner=crc \([^)]*crc32c\.asm\) section=rodata status=planned' "$rep" || \
+		grep -Eq 'region crc\.rodata owner=crc \([^)]*crc32c\.hydro\) section=rodata status=planned' "$rep" || \
 			fail "$tgt: report missing planned crc.rodata table"
 		grep -Fq "path=root hash -> crc.text -> crc.rodata" "$rep" || \
 			fail "$tgt: report missing explicit-owner inclusion path to table"
@@ -69,9 +69,12 @@ for tgt in sysv_x64 aapcs64; do
 	(cd "$D2" && "$SAPPHIRE" build --target "$tgt" --prune main.asm -o "out_${tgt}_p.bin" --link-report "repp_${tgt}.txt")
 	for rep in "$D2/rep_${tgt}.txt" "$D2/repp_${tgt}.txt"; do
 		grep -Eq 'region spk\.decode owner=spk .* status=explicit' "$rep" || fail "$tgt: nested spk.decode not reported explicit"
-		grep -Eq 'region crc32c\.text owner=crc32c \([^)]*crc32c\.asm\) section=text status=planned' "$rep" || \
-			fail "$tgt: spk report missing planned crc32c dependency"
-		grep -Eq 'region xxh\.rodata owner=xxh \([^)]*xxhash\.asm\) section=rodata status=planned' "$rep" || \
+		# corphish.text explicitly places crc32c.text, but not the table it references.
+		grep -Eq 'region crc32c\.text owner=crc32c \([^)]*crc32c\.hydro\) .*status=explicit' "$rep" || \
+			fail "$tgt: spk report missing explicit crc32c dependency"
+		grep -Eq 'region crc32c\.rodata .*section=rodata status=planned .*crc32c\.text -> crc32c\.rodata' "$rep" || \
+			fail "$tgt: spk report missing planned crc32c table"
+		grep -Eq 'region xxh\.rodata owner=xxh \([^)]*xxhash\.hydro\) section=rodata status=planned' "$rep" || \
 			fail "$tgt: spk report missing planned rodata table"
 	done
 done

@@ -25,6 +25,33 @@ comma-separated roots, and repeated `link … as <image>` directives with the
 same image name append roots in declaration order. Root names have the form
 `<module>.<symbol>` (or a bare symbol in the current root module).
 
+## Hydro roots
+
+Hosted `main` already drives the same `image` plan as assembly `link ... as image`. Direct Hydro object builds start without the executable host and seed the plan from local `export "c" function` definitions and explicit [C aliases](hydro-language.md#publishing-a-library). Add a top-level `link module.symbol` for an externally reached callback or a data label. It keeps the symbol live without exporting it. Import alone adds no root.
+
+```lua
+import "left.hydro" as left
+import "right.hydro" as right
+import "kernels.hydro" as kernels
+import "assets.asm" as assets
+
+emit left.left_code
+export "c" plus_one = left.add
+export "c" minus_one = right.subtract
+link kernels.callback
+link assets.colors
+```
+
+```sh
+sapphire build --emit obj --prune --link-report library.plan library.hydro -o library.o
+sapphire check --emit obj --prune --contracts library.hydro
+sapphire check --emit obj --no-prune --contracts --check-unemitted library.hydro
+```
+
+Use direct `sapphire build`/`check`, not `hydro compile` to a companion. The report describes whole-region discovery **before** routine pruning. Production check uses the same roots and pruning as build; the last command separately checks unplaced or dead code. For an app, omit `--emit obj` and use `main` instead of C aliases.
+
+Object regions keep their own section names, alignment, permissions and `requires=` masks. A top-level `emit` explicitly places a standalone section; it still needs a section class and its outgoing references are traversed. To choose a different section, put `emit left.left_code` inside `region placed, exec, align=32 ... end` instead. `requires=avx2` describes an ISA requirement, not a runtime dispatch guard. `tests/hydro/test_hydro_link_plan_373.sh` compares the report with object sections and exercises both placement styles. `tests/hydro/test_lib_export_aliases_372.sh` compares all six targets' symbol addresses and code bytes with a directly compiled baseline.
+
 ## Planning semantics
 
 - Roots are resolved as ordinary symbols (aliases resolve to their targets).

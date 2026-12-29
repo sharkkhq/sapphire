@@ -509,7 +509,10 @@ NK_PARAM        = 6     // ptr/len = name, a = type_node, d = sym_id, val = para
 NK_CONST_ASSERT = 7     // a = const bool expr
 NK_RAW_ASM      = 8     // ptr/len = raw [=[...]=] payload
 NK_IMPORT_DECL  = 9     // ptr/len = path, a = alias NK_IDENT node, d = module sym_id
-NK_EMIT_DECL    = 10    // ptr/len = alias name, a = region NK_IDENT node, d = module sym_id
+NK_EMIT_DECL    = 10    // ptr/len = module, a = member, d = module sym_id; op = placement kind
+PLACE_REGION    = 0
+LINK_SYMBOL     = 1
+LINK_C_ALIAS    = 2     // b = public name NK_IDENT
 NK_REGION_DECL  = 11    // ptr/len = region name, a = first child decl (linked via .next)
 NK_ENUM_DECL    = 12    // ptr/len = name, a = underlying_ty_node, b = first NK_ENUM_VARIANT, d = sym_id
 NK_ENUM_VARIANT = 13    // ptr/len = name, a = opt init_expr (0=auto), val = computed value, d = sym_id

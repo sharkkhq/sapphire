@@ -3031,6 +3031,13 @@ shader_emit_decl:
         frame save abi.lr, abi.s0, align 16
             invoke parser.node_ptr
             s_np := r0
+			a0 = mem32[s_np + defs.AstNode.op]
+			if a0 ~= defs.PLACE_REGION then
+				a0 = mem32[s_np + defs.AstNode.line]
+				addr.near @a1, .direct_only
+				invoke hsys.diag_err
+				goto .done
+			end
             addr.near @a0, codegen.s_emit_pfx
             invoke hsys.out_cstr
             a0 = mem64[s_np + defs.AstNode.ptr]
@@ -3046,9 +3053,11 @@ shader_emit_decl:
                 invoke hsys.out_bytes
             end
             invoke hsys.out_nl
+		.done:
         end
         ret
     end
+.direct_only: byte "link roots and C aliases require direct sapphire build", 0
 
 contract enum_decl
     inputs    abi.arg0, state

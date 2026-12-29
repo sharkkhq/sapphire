@@ -1111,6 +1111,29 @@ lower_hydro_root:
 		let path @ abi.s0
 		frame save abi.lr, abi.s0, locals(pia: u8[64], mid: u64), align 16
 			path = a0
+			a1 = path
+			a2 = 0
+			a3 = 0
+			invoke lower_hydro_module
+			if r0 == 0 then
+				goto .done
+			end
+			mem64[stack + frame.mid] = r1
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 == sapphire.FMT_OBJECT then
+				addr.near @a0, _dl_image
+				invoke linkplan.place_object
+				r1 = mem64[stack + frame.mid]
+				goto .done
+			end
+			a0 = r1
+			addr.near @a1, _dl_main
+			invoke core.find_ordinary_sym
+			if r0 <s 0 then
+				r0 = 1
+				r1 = mem64[stack + frame.mid]
+				goto .done
+			end
 			a0 = path
 			addr.near @a1, _dl_host
 			invoke core_decl.resolve_inc_path
@@ -1132,26 +1155,8 @@ lower_hydro_root:
 			if r0 == 0 then
 				goto .done
 			end
-			mem64[stack + frame.pia] = r1
-			a0 = path
-			a1 = path
-			a2 = 0
-			a3 = 0
-			invoke lower_hydro_module
-			if r0 == 0 then
-				goto .done
-			end
-			mem64[stack + frame.mid] = r1
-			a0 = r1
-			addr.near @a1, _dl_main
-			invoke core.find_ordinary_sym
-			if r0 <s 0 then
-				r0 = 1
-				r1 = mem64[stack + frame.mid]
-				goto .done
-			end
 			a0 = mem64[stack + frame.mid]
-			a1 = mem64[stack + frame.pia]
+			a1 := r1
 			invoke root_entry
 		.done:
 		end
@@ -2564,21 +2569,12 @@ lower_declarations:
 							a1 = mem64[r0 + defs.AstNode.len]
 							a0 = mem64[r0 + defs.AstNode.ptr]
 							invoke copy_bytes
-							mem64[stack + frame.args + 24] = r0 // item_name cstr
-							a1 = r0
-							a0 = sapphire.SYM_ALIAS
-							a2 = mem64[ctx + DirectCtx.mod_idx]
-							a3 = -1
-							a4 = mem64[ctx + DirectCtx.src_path]
-							t1 = mem64[stack + frame.args + 16]
-							a5 = mem32[t1 + defs.AstNode.line]
-							invoke core.add_sym
-							a0 := r0
-							invoke core.sym_ptr
-							t0 = mem64[stack + frame.args + 40]
-							mem64[r0 + sapphire.SM_ADDR] = t0
-							t0 = mem64[stack + frame.args + 24]
-							mem64[r0 + sapphire.SM_CACHE_LO] = t0
+							a1 := r0
+							a2 = mem64[stack + frame.args + 40]
+							a3 := r0
+							a4 = mem64[stack + frame.args + 16]
+							a0 = ctx
+							invoke _import_alias
 							goto .reexp_loop
 						end
 					end
@@ -2739,6 +2735,14 @@ lower_declarations:
 					invoke core.sym_ptr
 					t0 = C_FUNCTION_META | 1
 					mem64[r0 + sapphire.SM_OBJ_META] = t0
+					a2 = mem64[r0 + sapphire.SM_NAME]
+					a1 = mem64[ctx + DirectCtx.mod_idx]
+					a0 = ctx
+					a3 = mem32[node + defs.AstNode.line]
+					invoke _link_root
+					if r0 == 0 then
+						goto .bad
+					end
 					a0 = mem64[state + sapphire.ST_ACT_REG]
 					invoke core.reg_ptr
 					t0 = mem64[r0 + sapphire.RG_HAS_ATTRS]
@@ -2780,7 +2784,27 @@ lower_declarations:
 				if t0 >u t1 then
 					mem64[r0 + sapphire.RG_ALIGN] = t0
 				end
+				t0 = mem32[node + defs.AstNode.b]
+				if t0 ~= 0 then
+					a2 := r0
+					a0 = ctx
+					a1 = node
+					invoke _region_features
+					if r0 == 0 then
+						goto .bad
+					end
+				end
 				t0 = mem32[node + defs.AstNode.op]
+				t1 = t0
+				t1 &= defs.REG_ATTR_ALLOW_SIMD
+				if t1 ~= 0 then
+					t0 -= defs.REG_ATTR_ALLOW_SIMD
+					t0 |= sapphire.REG_ATTR_ALLOW_SIMD
+				end
+				t1 = mem64[r0 + sapphire.RG_REQS]
+				if t1 ~= 0 then
+					t0 |= sapphire.REG_ATTR_HAS_REQUIRES
+				end
 				if t0 ~= 0 then
 					t1 = mem64[r0 + sapphire.RG_HAS_ATTRS]
 					if t1 == 0 then
@@ -2841,6 +2865,31 @@ lower_declarations:
 					end
 				end
 			elseif kind == defs.NK_EMIT_DECL then
+				t0 = mem32[node + defs.AstNode.op]
+				if t0 ~= defs.PLACE_REGION then
+					t1 = mem64[state + sapphire.ST_ACT_REG]
+					if t1 >=s 0 then
+						goto .bad_root
+					end
+					if t0 == defs.LINK_C_ALIAS then
+						t1 = mem64[ctx + DirectCtx.object_root]
+						if t1 == 0 then
+							goto .bad_root
+						end
+					end
+					a0 = mem64[ctx + DirectCtx.mod_idx]
+					invoke core.mod_ptr
+					t0 = mem64[r0 + sapphire.MOD_FLAGS]
+					t0 &= sapphire.MODF_UNIT
+					if t0 == 0 then
+					.bad_root:
+						a0 = mem64[ctx + DirectCtx.src_path]
+						a1 = mem32[node + defs.AstNode.line]
+						addr.near @a2, _dl_bad_root
+						invoke sys.diag_err
+						goto .bad
+					end
+				end
 				t0 = mem64[ctx + DirectCtx.mod_idx]
 				mem64[stack + frame.args] = t0
 				t0 = mem32[node + defs.AstNode.a]
@@ -2855,6 +2904,7 @@ lower_declarations:
 					a0 = mem64[node + defs.AstNode.ptr]
 					a1 = mem64[node + defs.AstNode.len]
 					invoke copy_bytes
+					mem64[stack + frame.args + 16] = r0
 					a1 = r0
 					a0 = mem64[ctx + DirectCtx.mod_idx]
 					invoke core.find_mod_alias
@@ -2872,6 +2922,49 @@ lower_declarations:
 					invoke copy_bytes
 					mem64[stack + frame.args + 8] = r0
 				end
+				t0 = mem32[node + defs.AstNode.op]
+				if t0 ~= defs.PLACE_REGION then
+					if t0 == defs.LINK_C_ALIAS then
+						a0 = ctx
+						a1 = mem32[node + defs.AstNode.b]
+						invoke hydro_node
+						a1 = mem64[r0 + defs.AstNode.len]
+						a0 = mem64[r0 + defs.AstNode.ptr]
+						invoke copy_bytes
+						mem64[stack + frame.args + 24] = r0
+						a1 := r0
+						a0 = mem64[ctx + DirectCtx.mod_idx]
+						invoke core.find_ordinary_sym
+						if r0 >=s 0 then
+							a0 = mem64[ctx + DirectCtx.src_path]
+							a1 = mem32[node + defs.AstNode.line]
+							addr.near @a2, _dl_duplicate
+							invoke sys.diag_err
+							goto .bad
+						end
+						a0 = ctx
+						a1 = mem64[stack + frame.args + 24]
+						a2 = mem64[stack + frame.args + 16]
+						a3 = mem64[stack + frame.args + 8]
+						a4 = node
+						invoke _import_alias
+						t0 = C_FUNCTION_META | 1
+						mem64[r0 + sapphire.SM_OBJ_META] = t0
+						t0 = mem64[ctx + DirectCtx.mod_idx]
+						mem64[stack + frame.args] = t0
+						t0 = mem64[stack + frame.args + 24]
+						mem64[stack + frame.args + 8] = t0
+					end
+					a0 = ctx
+					a1 = mem64[stack + frame.args]
+					a2 = mem64[stack + frame.args + 8]
+					a3 = mem32[node + defs.AstNode.line]
+					invoke _link_root
+					if r0 == 0 then
+						goto .bad
+					end
+					goto .next
+				end
 				a0 = mem64[stack + frame.args]
 				a1 = mem64[stack + frame.args + 8]
 				invoke core_decl.find_region
@@ -2883,6 +2976,16 @@ lower_declarations:
 					goto .bad
 				end
 				a0 := r0
+				t0 = mem64[ctx + DirectCtx.object_root]
+				if t0 ~= 0 then
+					t0 = mem64[state + sapphire.ST_ACT_REG]
+					if t0 <s 0 then
+						invoke core.reg_ptr
+						t0 = 1
+						mem64[r0 + sapphire.RG_EMITTED] = t0
+						goto .next
+					end
+				end
 				invoke core_decl.emit_region_into_current
 			end
 		.next:
@@ -2903,6 +3006,114 @@ lower_declarations:
 			t0 = mem64[stack + frame.old_ext]
 			mem64[ctx + DirectCtx.ext_ctx] = t0
 			mem64[state + sapphire.ST_CUR_MOD] = saved
+		end
+		ret
+	end
+
+_dl_bad_root: byte "composition requires a top-level root (C aliases require --emit obj)", 0
+_dl_duplicate: byte "duplicate C export name", 0
+
+contract _import_alias
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_import_alias:
+	do
+		let a0 @ abi.arg0, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, result @ abi.ret0
+		let owner @ abi.s0, member @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			owner := a2
+			member := a3
+			a5 = mem32[a4 + defs.AstNode.line]
+			a4 = mem64[a0 + DirectCtx.src_path]
+			a2 = mem64[a0 + DirectCtx.mod_idx]
+			a3 = -1
+			a0 = sapphire.SYM_ALIAS
+			invoke core.add_sym
+			a0 := result
+			invoke core.sym_ptr
+			mem64[result + sapphire.SM_ADDR] = owner
+			mem64[result + sapphire.SM_CACHE_LO] = member
+		end
+		ret
+	end
+
+contract _region_features
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_region_features:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, mask @ abi.t0
+		let context @ abi.s0, node @ abi.s1, record @ abi.s2, next_id @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			context := a0
+			node := a1
+			record := a2
+			next_id = mem32[node + defs.AstNode.b]
+			while next_id ~= 0 do
+				a0 := context
+				a1 := next_id
+				invoke hydro_node
+				next_id = mem32[result + defs.AstNode.next]
+				a1 = mem64[result + defs.AstNode.len]
+				a0 = mem64[result + defs.AstNode.ptr]
+				invoke copy_bytes
+				a0 := result
+				invoke core_decl.region_feature
+				if result <=s 0 then
+					addr.near @a2, core_decl.m_ra_feat
+					if result <s 0 then
+						addr.near @a2, core_decl.m_ra_arch
+					end
+					a0 = mem64[context + DirectCtx.src_path]
+					a1 = mem32[node + defs.AstNode.line]
+					invoke sys.diag_err
+					result = 0
+					goto .done
+				end
+				mask = mem64[record + sapphire.RG_REQS]
+				mask |= result
+				mem64[record + sapphire.RG_REQS] = mask
+			end
+			result := record
+		.done:
+		end
+		ret
+	end
+
+contract _link_root
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_link_root:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, result @ abi.ret0
+		let file @ abi.s0, owner @ abi.s1, name @ abi.s2, line @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			file = mem64[a0 + DirectCtx.src_path]
+			owner := a1
+			name := a2
+			line := a3
+			addr.near @a0, _dl_image
+			a1 := file
+			a2 := line
+			invoke linkplan.get_or_create_plan
+			a0 := result
+			a1 := owner
+			a2 := name
+			a3 := file
+			a4 := line
+			invoke linkplan.add_plan_root
 		end
 		ret
 	end

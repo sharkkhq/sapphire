@@ -513,6 +513,33 @@ export extern "c" function write(fd: i32, data: *const u8, length: usize): isize
 
 At entry, argument seven is in `x6` on ARM64 or at `[rsp + 8]` on SysV/Darwin x64. Windows x64 uses `[rsp + 40]`, `[rsp + 48]`, `[rsp + 56]` for arguments five through seven, after the return address and shadow space. Pass aggregates by pointer, never by value.
 
+#### Independent C consumers
+
+Keep shared `export struct`, `export enum` and callback `export type` declarations in a body-free `types.hydro`. The implementation imports those types and defines `export "c" function dispatch(...)`. Consumers import only a declaration module:
+
+```lua
+// api.hydro
+import "types.hydro" as types
+export from "types.hydro" { Event, Kind, Handler, Dispatch }
+export extern "c" function dispatch(event: *const types.Event, callback: types.Handler): i64
+```
+
+Use `export type Dispatch = function(*const Event, Handler): i64` as a compile-time check on **both** declarations. In a separate check-only module importing `api.hydro` and `core.hydro`, bind `local declaration: api.Dispatch = api.dispatch` and `local definition: api.Dispatch = core.dispatch` inside a function. Run `hydro check` on that module; never link it. This catches provider drift without adding implementation dependencies to consumers. Private names cannot be re-exported.
+
+Build each consumer with `sapphire build --emit obj --deps consumer.d consumer.hydro -o consumer.o` and use the depfile in the build system. Interface changes recheck call sites; implementation changes rebuild only the provider. A native linker alone cannot type-check stale C objects. `tests/hydro/test_c_interface_371.sh` exercises the witness, depfiles, layout, callbacks and a single linked definition.
+
+#### Publishing a library
+
+`export from` preserves a Hydro API; it does not select public object symbols. `sapphire export` already supports prefixed Sapphire selections (for example `--prefix demo_ std/os/time.asm::clock_monotonic_ns`), not two independent names for one implementation. Its symbol scanner did not find the seven-argument `export "c"` definition used in the library qualification. Use a direct Hydro object root instead:
+
+```lua
+import "implementation.hydro" as impl
+export "c" total = impl.combine
+export "c" legacy_total = impl.combine
+```
+
+The right side must be a public `export "c" function` definition, possibly reached through `export from`. A normal Hydro function may use a different calling convention, and an extern has no body to alias. The names on the left are C spellings before target decoration. They denote the same instruction address, not forwarding calls, and add no Hydro members. Imported definitions stay local. See [Hydro link plans](link-plan.md#hydro-roots) for placement, extra roots and commands.
+
 ### 8.2 Regions, Placement, and Conditional Target Arms
 
 ```lua

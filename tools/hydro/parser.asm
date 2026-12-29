@@ -281,6 +281,7 @@ s_union_kw:   byte "union", 0
 s_defer_kw:   byte "defer", 0
 s_s5_reg:     byte "s5", 0
 s_type_kw:    byte "type", 0
+s_link_kw: byte "link", 0
 s_from_kw:    byte "from", 0
 s_reexp_pfx:  byte "__hydro_reexp_", 0
 m_empty_reexp:    byte "empty export list in 'export from'", 0
@@ -5714,6 +5715,17 @@ top_decl:
                         invoke hsys.diag_err
                     end
                     invoke advance
+					invoke peek_kind
+					if r0 == defs.TK_IDENT then
+						s_c = defs.LINK_C_ALIAS
+						invoke cur_tok
+						s_b := r0
+						invoke advance
+						a0 = defs.TK_EQ
+						addr.near @a1, m_exp_eq
+						invoke expect
+						goto .qualified_member
+					end
                     a0 = defs.KW_FUNCTION
                     addr.near @a1, m_exp_fn
                     invoke expect_kw
@@ -5757,6 +5769,7 @@ top_decl:
                                 a0 := s_line
                                 addr.near @a1, m_bad_export
                                 invoke hsys.diag_err
+								r0 = 0
                                 goto .ret
                             end
                             t1 |= defs.NFLG_EXPORT
@@ -6184,9 +6197,30 @@ top_decl:
                 goto .ret
             end
 
+			// link module.symbol | export "c" name = module.function
+			if r0 == defs.KW_NONE then
+				invoke cur_tok
+				t0 = mem32[r0 + defs.Token.kind]
+				if t0 == defs.TK_IDENT then
+					a1 = mem32[r0 + defs.Token.len]
+					a0 = mem64[r0 + defs.Token.ptr]
+					addr.near @a2, s_link_kw
+					invoke hsys.streq_cstr
+					if r0 ~= 0 then
+						s_b = 0
+						s_c = defs.LINK_SYMBOL
+						invoke advance
+						goto .qualified_member
+					end
+				end
+				r0 = defs.KW_NONE
+			end
             // emit alias.region  |  emit shader_name as target
             if r0 == defs.KW_EMIT then
+				s_b = 0
+				s_c = defs.PLACE_REGION
                 invoke advance
+			.qualified_member:
                 invoke cur_tok
                 t0 := r0
                 t1:32 = mem32[t0 + defs.Token.kind]
@@ -6204,6 +6238,9 @@ top_decl:
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
                 end
+				if s_c ~= defs.PLACE_REGION then
+					goto .member_dot
+				end
                 invoke peek_kw
                 if r0 == defs.KW_AS then
                     invoke advance
@@ -6215,6 +6252,7 @@ top_decl:
                     invoke shader_emit_tail
                     goto .ret
                 end
+			.member_dot:
                 a0 = defs.TK_DOT
                 addr.near @a1, m_exp_dot
                 invoke expect
@@ -6247,6 +6285,23 @@ top_decl:
                     t0 = mem64[stack + frame.flen]
                     mem64[r0 + defs.AstNode.len] = t0
                 end
+				if s_c == defs.LINK_C_ALIAS then
+					a0 = defs.NK_IDENT
+					a1 := s_line
+					invoke alloc_node
+					if r0 == 0 then
+						r0 = 0
+						goto .ret
+					end
+					s_nid := r0
+					a0 := r0
+					invoke node_ptr
+					t0 = mem64[s_b + defs.Token.ptr]
+					mem64[r0 + defs.AstNode.ptr] = t0
+					t0 = mem32[s_b + defs.Token.len]
+					mem64[r0 + defs.AstNode.len] = t0
+					s_b := s_nid
+				end
                 a0 = defs.NK_EMIT_DECL
                 a1 := s_line
                 invoke alloc_node
@@ -6259,6 +6314,8 @@ top_decl:
                     mem64[r0 + defs.AstNode.ptr] = t0
                     t0 = mem64[stack + frame.len]
                     mem64[r0 + defs.AstNode.len] = t0
+					mem32[r0 + defs.AstNode.op] = s_c:32
+					mem32[r0 + defs.AstNode.b] = s_b:32
                 end
                 r0 := s_nid
                 goto .ret

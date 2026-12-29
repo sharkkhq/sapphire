@@ -682,6 +682,8 @@ m_ambig_op:     byte "ambiguous operator mix; parenthesize the intended subexpre
 m_bad_cast:     byte "invalid type cast", 0
 m_bad_offsetof: byte "offsetof requires a struct type", 0
 m_unk_member:   byte "unknown imported function", 0
+m_link_private: byte "link requires a public symbol", 0
+m_c_alias: byte "C alias requires a public export \"c\" function definition", 0
 m_unk_module:   byte "unknown imported module", 0
 m_destr_call:   byte "2-value local destructuring requires a function call", 0
 m_destr_ret2:   byte "called function does not return 2 values", 0
@@ -12168,6 +12170,46 @@ layout_structs:
                         invoke hsys.diag_err
                     else
                         mem32[s_np + defs.AstNode.d] = s_tmp:32
+						t0 = mem32[s_np + defs.AstNode.op]
+						if t0 == defs.LINK_SYMBOL then
+							let length @ abi.arg2
+							a0 = mem32[s_np + defs.AstNode.a]
+							invoke parser.node_ptr
+							a1 = mem64[r0 + defs.AstNode.ptr]
+							length = mem64[r0 + defs.AstNode.len]
+							a0 := s_tmp
+							invoke interop_reexp.lookup_priv_sym
+							if r0 ~= 0 then
+								a0 = mem32[s_np + defs.AstNode.line]
+								addr.near @a1, m_link_private
+								invoke hsys.diag_err
+							end
+						elseif t0 == defs.LINK_C_ALIAS then
+							let a2 @ abi.arg2
+							a0 = mem32[s_np + defs.AstNode.a]
+							invoke parser.node_ptr
+							a1 = mem64[r0 + defs.AstNode.ptr]
+							a2 = mem64[r0 + defs.AstNode.len]
+							a0 := s_tmp
+							invoke interop.lookup_mod_member
+							if r0 == 0 then
+								goto .bad_c_alias
+							end
+							a0 := r0
+							invoke sym_ptr
+							t0 = mem32[r0 + defs.Sym.kind]
+							if t0 ~= defs.SYMK_IMPORT_FUNC then
+								goto .bad_c_alias
+							end
+							t0 = mem32[r0 + defs.Sym.flags]
+							t0 &= defs.SFLG_EXPORT_C
+							if t0 == 0 then
+							.bad_c_alias:
+								a0 = mem32[s_np + defs.AstNode.line]
+								addr.near @a1, m_c_alias
+								invoke hsys.diag_err
+							end
+						end
                     end
                 end
             elseif s_kind == defs.NK_PIN_DECL then
