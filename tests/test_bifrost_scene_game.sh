@@ -633,16 +633,16 @@ _main:
 			a0 := res
 			movi @a1, gsc.GameResult.SIZE
 			invoke core._zero
-			addr.near @a0, g_entries
+			addr @a0, g_entries
 			movi @a1, bt.ProgramEntry.SIZE * 20
 			invoke core._zero
 
 			// Pack 5 ProgramKind.BUNDLE descriptors (4 ISAs each: AMD_RDNA2, CPU_AVX2, CPU_SSE2, CPU_NEON)
 			// 1) sky_vs
-			addr.near @ent, g_entries
+			addr @ent, g_entries
 			a0 := ent
 			a1 = bt.IsaId.AMD_RDNA2
-			addr.near @a2, k_rdna_sky_vs
+			addr @a2, k_rdna_sky_vs
 			movi @a3, k_rdna_sky_vs.SIZE
 			invoke _fill_entry
 			movi @t0, k_rdna_sky_vs.FULLREGS
@@ -652,19 +652,19 @@ _main:
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 1
 			a1 = bt.IsaId.CPU_AVX2
-			addr.near @a2, k_avx2_sky_vs
+			addr @a2, k_avx2_sky_vs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 2
 			a1 = bt.IsaId.CPU_SSE2
-			addr.near @a2, k_sse2_sky_vs
+			addr @a2, k_sse2_sky_vs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 3
 			a1 = bt.IsaId.CPU_NEON
-			addr.near @a2, k_neon_sky_vs
+			addr @a2, k_neon_sky_vs
 			a3 = 0
 			invoke _fill_entry
 			a0 := bnd
@@ -677,7 +677,7 @@ _main:
 			ent += bt.ProgramEntry.SIZE * 4
 			a0 := ent
 			a1 = bt.IsaId.AMD_RDNA2
-			addr.near @a2, k_rdna_sky_fs
+			addr @a2, k_rdna_sky_fs
 			movi @a3, k_rdna_sky_fs.SIZE
 			invoke _fill_entry
 			movi @t0, k_rdna_sky_fs.FULLREGS
@@ -687,19 +687,19 @@ _main:
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 1
 			a1 = bt.IsaId.CPU_AVX2
-			addr.near @a2, k_avx2_sky_fs
+			addr @a2, k_avx2_sky_fs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 2
 			a1 = bt.IsaId.CPU_SSE2
-			addr.near @a2, k_sse2_sky_fs
+			addr @a2, k_sse2_sky_fs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 3
 			a1 = bt.IsaId.CPU_NEON
-			addr.near @a2, k_neon_sky_fs
+			addr @a2, k_neon_sky_fs
 			a3 = 0
 			invoke _fill_entry
 			a0 := bnd
@@ -712,7 +712,7 @@ _main:
 			ent += bt.ProgramEntry.SIZE * 4
 			a0 := ent
 			a1 = bt.IsaId.AMD_RDNA2
-			addr.near @a2, k_rdna_game_vs
+			addr @a2, k_rdna_game_vs
 			movi @a3, k_rdna_game_vs.SIZE
 			invoke _fill_entry
 			movi @t0, k_rdna_game_vs.FULLREGS
@@ -722,19 +722,19 @@ _main:
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 1
 			a1 = bt.IsaId.CPU_AVX2
-			addr.near @a2, k_avx2_game_vs
+			addr @a2, k_avx2_game_vs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 2
 			a1 = bt.IsaId.CPU_SSE2
-			addr.near @a2, k_sse2_game_vs
+			addr @a2, k_sse2_game_vs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 3
 			a1 = bt.IsaId.CPU_NEON
-			addr.near @a2, k_neon_game_vs
+			addr @a2, k_neon_game_vs
 			a3 = 0
 			invoke _fill_entry
 			a0 := bnd
@@ -747,7 +747,7 @@ _main:
 			ent += bt.ProgramEntry.SIZE * 4
 			a0 := ent
 			a1 = bt.IsaId.AMD_RDNA2
-			addr.near @a2, k_rdna_game_fs
+			addr @a2, k_rdna_game_fs
 			movi @a3, k_rdna_game_fs.SIZE
 			invoke _fill_entry
 			movi @t0, k_rdna_game_fs.FULLREGS
@@ -757,19 +757,19 @@ _main:
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 1
 			a1 = bt.IsaId.CPU_AVX2
-			addr.near @a2, k_avx2_game_fs
+			addr @a2, k_avx2_game_fs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 2
 			a1 = bt.IsaId.CPU_SSE2
-			addr.near @a2, k_sse2_game_fs
+			addr @a2, k_sse2_game_fs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 3
 			a1 = bt.IsaId.CPU_NEON
-			addr.near @a2, k_neon_game_fs
+			addr @a2, k_neon_game_fs
 			a3 = 0
 			invoke _fill_entry
 			a0 := bnd
@@ -782,7 +782,7 @@ _main:
 			ent += bt.ProgramEntry.SIZE * 4
 			a0 := ent
 			a1 = bt.IsaId.AMD_RDNA2
-			addr.near @a2, k_rdna_game_pick_fs
+			addr @a2, k_rdna_game_pick_fs
 			movi @a3, k_rdna_game_pick_fs.SIZE
 			invoke _fill_entry
 			movi @t0, k_rdna_game_pick_fs.FULLREGS
@@ -792,19 +792,19 @@ _main:
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 1
 			a1 = bt.IsaId.CPU_AVX2
-			addr.near @a2, k_avx2_game_pick_fs
+			addr @a2, k_avx2_game_pick_fs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 2
 			a1 = bt.IsaId.CPU_SSE2
-			addr.near @a2, k_sse2_game_pick_fs
+			addr @a2, k_sse2_game_pick_fs
 			a3 = 0
 			invoke _fill_entry
 			a0 := ent
 			a0 += bt.ProgramEntry.SIZE * 3
 			a1 = bt.IsaId.CPU_NEON
-			addr.near @a2, k_neon_game_pick_fs
+			addr @a2, k_neon_game_pick_fs
 			a3 = 0
 			invoke _fill_entry
 			a0 := bnd
@@ -830,7 +830,7 @@ _main:
 				t0 = bt.DeviceFlags.REQUIRE_GFX | bt.DeviceFlags.REQUIRE_MRT
 				mem32[stack + frame.ddesc + bt.DeviceDesc.flags] = t0:32
 			end
-			addr.near @t0, g_dev_arena
+			addr @t0, g_dev_arena
 			mem64[stack + frame.ddesc + bt.DeviceDesc.mem] = t0
 			movi @t0, 262144
 			mem64[stack + frame.ddesc + bt.DeviceDesc.mem_bytes] = t0
@@ -868,7 +868,7 @@ _main:
 			// Execute the SINGLE backend-agnostic Hydro game scene!
 			addr_stack @a0, frame.dev
 			a1 := bnd
-			addr.near @a2, g_scene_scratch
+			addr @a2, g_scene_scratch
 			a3 := res
 			invoke gsc.run_game_scene
 			if r0 ~= 0 then
@@ -880,102 +880,102 @@ _main:
 			invoke bf.close
 
 			// Print all verified outputs in machine-readable KEY=HEX format
-			addr.near @a0, k_main_hash
+			addr @a0, k_main_hash
 			a1 = 10
 			a2 = mem64[res + gsc.GameResult.main_hash]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_pick_hash
+			addr @a0, k_pick_hash
 			a1 = 10
 			a2 = mem64[res + gsc.GameResult.pick_hash]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_port_hash
+			addr @a0, k_port_hash
 			a1 = 10
 			a2 = mem64[res + gsc.GameResult.portrait_hash]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_sky_top
+			addr @a0, k_sky_top
 			a1 = 8
 			a2:32 = mem32[res + gsc.GameResult.sky_top_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_sky_mid
+			addr @a0, k_sky_mid
 			a1 = 8
 			a2:32 = mem32[res + gsc.GameResult.sky_mid_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_tgt_sx
+			addr @a0, k_tgt_sx
 			a1 = 7
 			a2:32 = mem32[res + gsc.GameResult.target_sx]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_tgt_sy
+			addr @a0, k_tgt_sy
 			a1 = 7
 			a2:32 = mem32[res + gsc.GameResult.target_sy]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_tgt_bgra
+			addr @a0, k_tgt_bgra
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.target_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_tgt_pick
+			addr @a0, k_tgt_pick
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.target_pick]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_scn_pick
+			addr @a0, k_scn_pick
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.scenery_pick]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_trn_bgra
+			addr @a0, k_trn_bgra
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.terrain_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_dyn_bgra
+			addr @a0, k_dyn_bgra
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.dyn_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_dyn_pick
+			addr @a0, k_dyn_pick
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.dyn_pick]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_vfx_bgra
+			addr @a0, k_vfx_bgra
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.vfx_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_hid_bgra
+			addr @a0, k_hid_bgra
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.hidden_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_hid_pick
+			addr @a0, k_hid_pick
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.hidden_pick]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_fog_bgra
+			addr @a0, k_fog_bgra
 			a1 = 9
 			a2:32 = mem32[res + gsc.GameResult.fog_far_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_prt_crn
+			addr @a0, k_prt_crn
 			a1 = 8
 			a2:32 = mem32[res + gsc.GameResult.portrait_corner_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_prt_ctr
+			addr @a0, k_prt_ctr
 			a1 = 8
 			a2:32 = mem32[res + gsc.GameResult.portrait_center_bgra]
 			invoke _print_kv_hex
 
-			addr.near @a0, k_draws
+			addr @a0, k_draws
 			a1 = 6
 			a2:32 = mem32[res + gsc.GameResult.draws_main]
 			invoke _print_kv_hex

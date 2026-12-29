@@ -267,7 +267,7 @@ _start:
 			addr_stack @a1, frame.dd
 			t0:32 = bt.BackendKind.CPU
 			mem32[a1 + bt.DeviceDesc.kind] = t0:32
-			addr.near @t0, g_dev_mem
+			addr @t0, g_dev_mem
 			mem64[a1 + bt.DeviceDesc.mem] = t0
 			movi @t0, 65536
 			mem64[a1 + bt.DeviceDesc.mem_bytes] = t0
@@ -321,9 +321,9 @@ _start:
 			t0:32 = AOT_ISA_ID
 			mem32[a1 + bt.GfxDesc.vs + bt.Program.isa_id] = t0:32
 			mem32[a1 + bt.GfxDesc.fs + bt.Program.isa_id] = t0:32
-			addr.near @t0, sh_vs_aot
+			addr @t0, sh_vs_aot
 			mem64[a1 + bt.GfxDesc.vs + bt.Program.code_ptr] = t0
-			addr.near @t0, sh_fs_aot
+			addr @t0, sh_fs_aot
 			mem64[a1 + bt.GfxDesc.fs + bt.Program.code_ptr] = t0
 			t0:32 = 1
 			mem32[a1 + bt.GfxDesc.color_count] = t0:32
@@ -437,7 +437,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_grid_opaque
+			addr @t0, vb_grid_opaque
 			mem64[a1 + bt.Draw.vb_va] = t0
 			movi @t0:32, 3456
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -486,7 +486,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_al]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_grid_alpha
+			addr @t0, vb_grid_alpha
 			mem64[a1 + bt.Draw.vb_va] = t0
 			movi @t0:32, 3456
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -546,7 +546,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_al]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_grid_opposing
+			addr @t0, vb_grid_opposing
 			mem64[a1 + bt.Draw.vb_va] = t0
 			movi @t0:32, 3456
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -605,7 +605,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_al]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_near_seam
+			addr @t0, vb_near_seam
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 6
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -676,7 +676,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op_always]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_far_clip
+			addr @t0, vb_far_clip
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 6
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -725,7 +725,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op_always]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_5gon
+			addr @t0, vb_5gon
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 3
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -792,7 +792,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op_always]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_bad_w
+			addr @t0, vb_bad_w
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 12
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -843,7 +843,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_full_red
+			addr @t0, vb_full_red
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 6
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -907,7 +907,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_full_red
+			addr @t0, vb_full_red
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 6
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -972,7 +972,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_full_red
+			addr @t0, vb_full_red
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 6
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -1026,7 +1026,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_eq_base
+			addr @t0, vb_eq_base
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 6
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -1036,17 +1036,17 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_eq]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_eq_left
+			addr @t0, vb_eq_left
 			mem64[a1 + bt.Draw.vb_va] = t0
 			a0 := c_ptr
 			invoke bf.draw
 			addr_stack @a1, frame.dr
-			addr.near @t0, vb_eq_mid
+			addr @t0, vb_eq_mid
 			mem64[a1 + bt.Draw.vb_va] = t0
 			a0 := c_ptr
 			invoke bf.draw
 			addr_stack @a1, frame.dr
-			addr.near @t0, vb_eq_right
+			addr @t0, vb_eq_right
 			mem64[a1 + bt.Draw.vb_va] = t0
 			a0 := c_ptr
 			invoke bf.draw
@@ -1100,7 +1100,7 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op_always]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_void_thin
+			addr @t0, vb_void_thin
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 3
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -1143,14 +1143,14 @@ _start:
 			addr_stack @a1, frame.dr
 			t0 = mem64[stack + frame.pipe_op]
 			mem64[a1 + bt.Draw.pipeline] = t0
-			addr.near @t0, vb_void_bg
+			addr @t0, vb_void_bg
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 6
 			mem32[a1 + bt.Draw.count] = t0:32
 			a0 := c_ptr
 			invoke bf.draw
 			addr_stack @a1, frame.dr
-			addr.near @t0, vb_void_thin
+			addr @t0, vb_void_thin
 			mem64[a1 + bt.Draw.vb_va] = t0
 			t0:32 = 3
 			mem32[a1 + bt.Draw.count] = t0:32
@@ -1189,7 +1189,7 @@ _start:
 			mem64[stack + frame.hash] = r0
 
 			// Print combined hash
-			addr.near @a0, msg_hash
+			addr @a0, msg_hash
 			a1 = 9
 			a2 = mem64[stack + frame.hash]
 			invoke _print_kv_hex

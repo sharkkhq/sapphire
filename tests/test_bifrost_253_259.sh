@@ -185,10 +185,10 @@ emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 _start:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-		addr.near @a0, g_ops
+		addr @a0, g_ops
 		invoke dcpu.get_ops
-		addr.near @a0, g_st
-		addr.near @a1, g_ops
+		addr @a0, g_st
+		addr @a1, g_ops
 		invoke fac.run_s1_facade
 		a0 := r0
 		invoke osproc.exit
@@ -235,10 +235,10 @@ emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 _start:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-		addr.near @a0, g_ops
+		addr @a0, g_ops
 		invoke dcpu.get_ops
-		addr.near @a0, g_st
-		addr.near @a1, g_ops
+		addr @a0, g_st
+		addr @a1, g_ops
 		invoke fac.run_s1_facade
 		a0 := r0
 		invoke osproc.exit
@@ -1030,7 +1030,7 @@ _print_kv:
 			addr_stack @a1, frame.num
 			invoke osio.write_all
 			a0 = 1
-			addr.near @a1, str_nl
+			addr @a1, str_nl
 			a2 = 1
 			invoke osio.write_all
 		end
@@ -1055,80 +1055,80 @@ _start:
 		end
 
 		if is_amd ~= 0 then
-			addr.near @a0, g_progs + rt253.Progs253.game_tex_vs
-			addr.near @a1, s_gt_vs_amd
+			addr @a0, g_progs + rt253.Progs253.game_tex_vs
+			addr @a1, s_gt_vs_amd
 			movi @a2, s_gt_vs_amd.SIZE
 			movi @a3, s_gt_vs_amd.FULLREGS
 			movi @a4, s_gt_vs_amd.CONSTVEC4S
 			a5 = bt.ISA_AMD_RDNA2
 			invoke _fill_prog
 
-			addr.near @a0, g_progs + rt253.Progs253.game_tex_fs
-			addr.near @a1, s_gt_fs_amd
+			addr @a0, g_progs + rt253.Progs253.game_tex_fs
+			addr @a1, s_gt_fs_amd
 			movi @a2, s_gt_fs_amd.SIZE
 			movi @a3, s_gt_fs_amd.FULLREGS
 			movi @a4, s_gt_fs_amd.CONSTVEC4S
 			a5 = bt.ISA_AMD_RDNA2
 			invoke _fill_prog
 
-			addr.near @a0, g_progs + rt253.Progs253.game_tex_pick_fs
-			addr.near @a1, s_gtp_fs_amd
+			addr @a0, g_progs + rt253.Progs253.game_tex_pick_fs
+			addr @a1, s_gtp_fs_amd
 			movi @a2, s_gtp_fs_amd.SIZE
 			movi @a3, s_gtp_fs_amd.FULLREGS
 			movi @a4, s_gtp_fs_amd.CONSTVEC4S
 			a5 = bt.ISA_AMD_RDNA2
 			invoke _fill_prog
 
-			addr.near @a0, g_progs + rt253.Progs253.pick_only_fs
-			addr.near @a1, s_po_fs_amd
+			addr @a0, g_progs + rt253.Progs253.pick_only_fs
+			addr @a1, s_po_fs_amd
 			movi @a2, s_po_fs_amd.SIZE
 			movi @a3, s_po_fs_amd.FULLREGS
 			movi @a4, s_po_fs_amd.CONSTVEC4S
 			a5 = bt.ISA_AMD_RDNA2
 			invoke _fill_prog
 
-			addr.near @a0, g_progs + rt253.Progs253.pick_only_tex_fs
-			addr.near @a1, s_pot_fs_amd
+			addr @a0, g_progs + rt253.Progs253.pick_only_tex_fs
+			addr @a1, s_pot_fs_amd
 			movi @a2, s_pot_fs_amd.SIZE
 			movi @a3, s_pot_fs_amd.FULLREGS
 			movi @a4, s_pot_fs_amd.CONSTVEC4S
 			a5 = bt.ISA_AMD_RDNA2
 			invoke _fill_prog
 		else
-			addr.near @a0, g_progs + rt253.Progs253.game_tex_vs
-			addr.near @a1, s_gt_vs_cpu
+			addr @a0, g_progs + rt253.Progs253.game_tex_vs
+			addr @a1, s_gt_vs_cpu
 			movi @a2, s_gt_vs_cpu.SIZE
 			movi @a3, s_gt_vs_cpu.FULLREGS
 			movi @a4, s_gt_vs_cpu.CONSTVEC4S
 			a5 = TEST_CPU_ISA
 			invoke _fill_prog
 
-			addr.near @a0, g_progs + rt253.Progs253.game_tex_fs
-			addr.near @a1, s_gt_fs_cpu
+			addr @a0, g_progs + rt253.Progs253.game_tex_fs
+			addr @a1, s_gt_fs_cpu
 			movi @a2, s_gt_fs_cpu.SIZE
 			movi @a3, s_gt_fs_cpu.FULLREGS
 			movi @a4, s_gt_fs_cpu.CONSTVEC4S
 			a5 = TEST_CPU_ISA
 			invoke _fill_prog
 
-			addr.near @a0, g_progs + rt253.Progs253.game_tex_pick_fs
-			addr.near @a1, s_gtp_fs_cpu
+			addr @a0, g_progs + rt253.Progs253.game_tex_pick_fs
+			addr @a1, s_gtp_fs_cpu
 			movi @a2, s_gtp_fs_cpu.SIZE
 			movi @a3, s_gtp_fs_cpu.FULLREGS
 			movi @a4, s_gtp_fs_cpu.CONSTVEC4S
 			a5 = TEST_CPU_ISA
 			invoke _fill_prog
 
-			addr.near @a0, g_progs + rt253.Progs253.pick_only_fs
-			addr.near @a1, s_po_fs_cpu
+			addr @a0, g_progs + rt253.Progs253.pick_only_fs
+			addr @a1, s_po_fs_cpu
 			movi @a2, s_po_fs_cpu.SIZE
 			movi @a3, s_po_fs_cpu.FULLREGS
 			movi @a4, s_po_fs_cpu.CONSTVEC4S
 			a5 = TEST_CPU_ISA
 			invoke _fill_prog
 
-			addr.near @a0, g_progs + rt253.Progs253.pick_only_tex_fs
-			addr.near @a1, s_pot_fs_cpu
+			addr @a0, g_progs + rt253.Progs253.pick_only_tex_fs
+			addr @a1, s_pot_fs_cpu
 			movi @a2, s_pot_fs_cpu.SIZE
 			movi @a3, s_pot_fs_cpu.FULLREGS
 			movi @a4, s_pot_fs_cpu.CONSTVEC4S
@@ -1136,72 +1136,72 @@ _start:
 			invoke _fill_prog
 		end
 
-		addr.near @a0, g_ops
+		addr @a0, g_ops
 		if is_amd ~= 0 then
 			invoke damd.get_ops
 		else
 			invoke dcpu.get_ops
 		end
 
-		addr.near @a0, g_st
-		addr.near @a1, g_ops
-		addr.near @a2, g_progs
+		addr @a0, g_st
+		addr @a1, g_ops
+		addr @a2, g_progs
 		a3 := is_amd
-		addr.near @a4, g_rep
+		addr @a4, g_rep
 		invoke rt253.run_253_259
 		rc := r0
 
-		addr.near @a0, str_color_hash
+		addr @a0, str_color_hash
 		a1 = 13
-		addr.near @a2, g_rep
+		addr @a2, g_rep
 		a2 = mem64[a2 + rt253.Report253.color_hash]
 		invoke _print_kv
 
-		addr.near @a0, str_pick_hash
+		addr @a0, str_pick_hash
 		a1 = 12
-		addr.near @a2, g_rep
+		addr @a2, g_rep
 		a2 = mem64[a2 + rt253.Report253.pick_hash]
 		invoke _print_kv
 
-		addr.near @a0, str_front_bgra
+		addr @a0, str_front_bgra
 		a1 = 13
-		addr.near @a2, g_rep
+		addr @a2, g_rep
 		a2:32 = mem32[a2 + rt253.Report253.front_bgra]
 		invoke _print_kv
 
-		addr.near @a0, str_cutout_bgra
+		addr @a0, str_cutout_bgra
 		a1 = 14
-		addr.near @a2, g_rep
+		addr @a2, g_rep
 		a2:32 = mem32[a2 + rt253.Report253.cutout_bgra]
 		invoke _print_kv
 
-		addr.near @a0, str_front_pick
+		addr @a0, str_front_pick
 		a1 = 13
-		addr.near @a2, g_rep
+		addr @a2, g_rep
 		a2:32 = mem32[a2 + rt253.Report253.front_pick]
 		invoke _print_kv
 
-		addr.near @a0, str_cutout_pick
+		addr @a0, str_cutout_pick
 		a1 = 14
-		addr.near @a2, g_rep
+		addr @a2, g_rep
 		a2:32 = mem32[a2 + rt253.Report253.cutout_pick]
 		invoke _print_kv
 
-		addr.near @a0, str_od_cutout
+		addr @a0, str_od_cutout
 		a1 = 18
-		addr.near @a2, g_rep
+		addr @a2, g_rep
 		a2:32 = mem32[a2 + rt253.Report253.ondemand_cutout]
 		invoke _print_kv
 
-		addr.near @a0, str_max_aniso
+		addr @a0, str_max_aniso
 		a1 = 12
-		addr.near @a2, g_rep
+		addr @a2, g_rep
 		a2:32 = mem32[a2 + rt253.Report253.max_aniso]
 		invoke _print_kv
 
-		addr.near @a0, str_res_alive
+		addr @a0, str_res_alive
 		a1 = 12
-		addr.near @a2, g_rep
+		addr @a2, g_rep
 		a2:32 = mem32[a2 + rt253.Report253.res_alive]
 		invoke _print_kv
 

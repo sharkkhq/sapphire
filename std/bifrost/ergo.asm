@@ -41,7 +41,6 @@ import "std/scene/mex_mat.hydro" as mmat
 import "std/scene/mex_filter.hydro" as mflt
 import "../parse.hydro" as prs
 import "../json.hydro" as json
-import "types.asm" as bt
 import "scene.hydro" as sc
 import "sampler.hydro" as sampler
 import "ui2d.hydro" as ui
@@ -140,7 +139,6 @@ alias sqrt_f32                      = sc.sqrt_f32
 alias sincos_f32                    = sc.sincos_f32
 alias sin_f32                       = sc.sin_f32
 alias cos_f32                       = sc.cos_f32
-alias f32_abs                       = sc.f32_abs
 alias color_from_hex                = sc.color_from_hex
 alias mat4_identity                 = sc.mat4_identity
 alias mat4_mul                      = sc.mat4_mul
@@ -152,13 +150,11 @@ alias mat4_orthographic             = sc.mat4_orthographic
 alias mat4_orthographic_lh          = sc.mat4_orthographic_lh
 alias mat4_look_at                  = sc.mat4_look_at
 alias mat4_look_at_lh               = sc.mat4_look_at_lh
-alias normalize_plane               = sc.normalize_plane
 alias frustum_from_vp               = sc.frustum_from_vp
 alias frustum_test_sphere           = sc.frustum_test_sphere
 alias camera_set_handedness         = sc.camera_set_handedness
 alias camera_set_matrices           = sc.camera_set_matrices
 alias camera_set_layer_mask         = sc.camera_set_layer_mask
-alias camera_get_layer_mask         = sc.camera_get_layer_mask
 alias camera_project                = sc.camera_project
 alias camera_unproject              = sc.camera_unproject
 alias camera_screen_to_ray          = sc.camera_screen_to_ray
@@ -188,7 +184,6 @@ alias static_batch_finish           = sc.static_batch_finish
 alias dyn_stream_init               = sc.dyn_stream_init
 alias dyn_stream_begin_frame        = sc.dyn_stream_begin_frame
 alias dyn_stream_alloc              = sc.dyn_stream_alloc
-alias scene_get_node                = sc.scene_get_node
 alias Scene__init                   = sc.Scene__init
 alias Scene__set_background         = sc.Scene__set_background
 alias Scene__set_occluders          = sc.Scene__set_occluders
@@ -217,10 +212,8 @@ alias Scene__add_point_light        = sc.Scene__add_point_light
 alias Scene__add_spot_light         = sc.Scene__add_spot_light
 alias Scene__add_ambient_light      = sc.Scene__add_ambient_light
 alias Scene__set_light_range        = sc.Scene__set_light_range
-alias node_local_max_scale          = sc.node_local_max_scale
 alias Scene__update_world_matrices  = sc.Scene__update_world_matrices
 alias Scene__node_world_pos         = sc.Scene__node_world_pos
-alias pso_pack_key                  = sc.pso_pack_key
 alias pso_cache_init                = sc.pso_cache_init
 alias pso_cache_get_or_create       = sc.pso_cache_get_or_create
 alias pso_cache_destroy             = sc.pso_cache_destroy
@@ -370,7 +363,6 @@ alias tonemap_agx                   = post.tonemap_agx
 alias tonemap_agx_punchy            = post.tonemap_agx_punchy
 alias tonemap_khronos_pbr_neutral   = post.tonemap_khronos_pbr_neutral
 alias khronos_pbr_neutral_linear    = post.khronos_pbr_neutral_linear
-alias frustum_test_node_simd        = post.frustum_test_node_simd
 alias shadow_init                   = post.shadow_init
 alias shadow_update_dir             = post.shadow_update_directional
 alias shadow_update_spot            = post.shadow_update_spot
@@ -439,9 +431,6 @@ alias SPHERE_SEGMENTS               = dbg.SPHERE_SEGMENTS
 alias COLOR_AXIS_X                  = dbg.COLOR_AXIS_X
 alias COLOR_AXIS_Y                  = dbg.COLOR_AXIS_Y
 alias COLOR_AXIS_Z                  = dbg.COLOR_AXIS_Z
-alias NS_PER_SEC                    = dbg.NS_PER_SEC
-alias MAX_SAFE_MUL_NS               = dbg.MAX_SAFE_MUL_NS
-alias SPHERE_STEP_RAD               = dbg.SPHERE_STEP_RAD
 alias LineBatchConfig               = dbg.LineBatchConfig
 alias LineBatcher                   = dbg.LineBatcher
 alias PointBatchConfig              = dbg.PointBatchConfig

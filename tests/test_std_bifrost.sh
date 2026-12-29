@@ -27,7 +27,7 @@ for target in sysv_x64 aapcs64 win64_x64 darwin_a64; do
 	fi
 done
 
-portable=(std/bifrost/{types,core,resources,drivers/sim,drivers/amd_layout,drivers/textures,swapchain}.asm)
+portable=(std/bifrost/{types,core,drivers/sim,drivers/amd_layout,drivers/textures,swapchain}.asm std/bifrost/resources.hydro)
 for f in "${portable[@]}"; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f must have 0 syscall instructions (Layer 0/1 freestanding)"
