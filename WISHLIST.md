@@ -1,100 +1,62 @@
-# Sapphire: release 2.0, then verify the compiler
+# Sapphire after 2.0
 
-> Abstract notation, never machine behavior.
+**Fix downstream blockers, give graphics one home in Bifrost, and make the first successful build easy to reach.** Keep 2.0 usable while the next release takes shape. Ship compatible fixes independently; do not slip an import break into a patch release.
 
-| Milestone | Decision | Required evidence |
+Start the correctness work, graphics baseline and documentation inventory in parallel. Migrate consumers before deleting `std/draw2d/`. Publish the new paths and examples with the cutover, not before.
+
+## 1. Work the open issues from evidence
+
+This is a priority order for the [64 open issues](https://github.com/sharkkhq/sapphire/issues?q=is%3Aissue+is%3Aopen) on 2026-12-29, not a promise to ship every request together. GitHub owns live status. Reproduce against the current tree first. If a feature already works, contribute the missing regression or example rather than another API.
+
+- [ ] **Correctness first.** Isolate undefined return-register reads (#364) and ELF text relocations (#365). Check AMD `cmd_begin` (#366) and ARM64 atomic helper clobbers (#367) against emitted instructions. Make the IR3 verifier budget reproducible (#368) without weakening checks. Attach a minimal failing case and passing evidence to each issue.
+- [ ] **Qualify downstream early.** Run the Milotic and Defogger Studio pin checks (#382) independently of new features. Use [#383](https://github.com/sharkkhq/sapphire/issues/383) to track the full Hydro-only application, not to move downstream source changes into Sapphire.
+- [ ] **Build and link real libraries.** Verify include order (#346), host and asset linking (#347, #349), optimization and symbols (#348). Then qualify seven-argument callbacks (#369), direct external calls (#370), interface-only imports (#371), exported object roots (#372) and reachable regions (#373). Inspect layouts, symbols and relocations, then link and call from an independent consumer.
+- [ ] **Finish the desktop path.** Pair immutable assets (#374), CPU dispatch (#375), shader bundles (#376) and measured UI leaf contracts (#381) with the Bifrost work below. Exercise GUI startup (#377), image placement (#378), window deadlines (#379) and JIT slab lifetimes (#380) from ordinary Hydro roots.
+
+**Exit for #383:** independently linked libraries and a desktop reference build need no application assembly or generated companions. Preserve mixed-language use, C layouts, strict ELF shared links and explicit storage. Report build, object inspection and execution separately for all six 64-bit profiles, with size and timing deltas against 2.0.
+
+## 2. Make Bifrost the only rendering API
+
+Bifrost owns drawing, whether the destination is caller memory or a GPU target. Keep `std/bifrost/ui2d.hydro` as the GPU batcher. Put freestanding CPU primitives under `std/bifrost/` without pulling in a device, window, driver or allocator. Share semantics, not a mandatory runtime dispatcher. Keep format decoding, font shaping, math and low-level GPU support independently usable.
+
+- [ ] **Freeze behavior.** Inventory exports, layouts and call sites for all twelve modules. Record exact CPU outputs and representative timings for scalar and accelerated paths. Include empty and clipped rectangles, odd strides, alpha boundaries, overlapping blits where supported, glyphs, icons and VEX rasterization. Capture GPU reference frames and batch counts separately.
+- [ ] **Move leaves first.** Map `color`, `geom`, `pixel`, `pixel_dispatch` and `motion` to Bifrost modules, then `blit`, `surface`, `atlas`, `icon`, `sdf`, `blur` and `tonemap`. Publish an old import/symbol to new import/symbol table. Reuse existing Bifrost operations only where layout, ordering, rounding and error behavior match. Keep scalar fallback and feature checks ahead of specialized instructions (#375).
+- [ ] **Move drawing out of consumers.** Separate GLYF and VEX data handling from rendering. Put drawing adapters in Bifrost; avoid a dependency cycle back through font or vector parsers. Migrate `tools/defogger/ui/`, `tools/glyf/main.asm`, `tools/svg2sapphire.py`, examples, fixtures and downstream reference builds. Verify headless rendering with no GPU initialization and zero bytes on unused imports.
+- [ ] **Cut over once.** Land the import migration and deletion together in a breaking release. Remove `std/draw2d/` rather than shipping a permanent forwarding layer. Update `tools/std_l1_inventory.py`, `tools/run_suites.py`, test names and package contents. Regenerate the manifest and indexes with `./sapphire std-manifest --write`. Reject old imports in active sources and generated examples; retain historical evidence and migration notes.
+- [ ] **Prove parity before optimizing.** Run `make test-std test-gfx test-gpu` and the Defogger UI suites in `tools/run_suites.py`. Compare CPU pixels byte for byte and GPU frames against documented backend tolerances. Measure memory, frame time, draw calls and upload bytes on the same workloads. Investigate regressions before accepting the cutover.
+
+### Graphics follow-through
+
+- [ ] Resolve upload scratch sizing (#352) and independent U/V wrap (#353). Measure actual device and shader limits before changing texture binding (#351). Test boundary counts, unsupported configurations and layered materials.
+- [ ] Connect shaped runs and optional MTSDF assets (#327) to batched glyphs and incremental atlas uploads (#328). Compare text placement, clipping and upload work on cold and warm frames.
+- [ ] Qualify VEXTRA UVs (#354), checked scene snapshots (#355) and indexed shader fetches (#356) in a rendered example. Decide asset naming and compatibility (#357) before publishing new examples; distinguish file extensions from on-disk format changes.
+
+## 3. Rewrite the front door and refresh every guide
+
+- [ ] **Inventory every tracked documentation file.** Cover `docs/`, all READMEs, release and bootstrap guidance, specifications, examples, all `AGENTS.md` and `SKILL.md` files and linked references. Assign each a disposition: verify, rewrite, merge, regenerate or archive. Preserve dated benchmark, inventory and provenance data; label historical material instead of rewriting results. Resolve every entry before sign-off.
+- [ ] **Make `README.md` a landing page.** Lead with who Sapphire is for and why explicit machine behavior matters. Show one runnable example, the shortest clean-checkout build/run path and the expected result. Back the pitch with verifiable claims about self-hosting, portability and contracts. Link to Hydro, Bifrost, Defogger, installation and the reference. Move long examples, flag lists and the repository tour out of the first read.
+- [ ] **Rebuild `docs/README.md` around tasks.** Give newcomers paths to build, check, render and debug. Give maintainers one canonical reference per topic. Reconcile CLI examples with current help, library names with `sapphire api`, and target claims with qualification evidence. Remove obsolete implementation banners and generated-companion instructions. Add a tested graphics migration guide and link it from `std/README.md`, `docs/bifrost.md` and release notes.
+- [ ] **Align contributor guidance.** Keep shared rules in `AGENTS.md`; review the local guides in `src/`, `std/`, `std/bifrost/`, `std/bifrost/drivers/`, `tools/hydro/` and `tools/defogger/` for exceptions and focused checks. Refresh `skills/{sapphire,hydro,defogger}/SKILL.md` with short, executable workflows. Verify the published `sharkkhq/sapphire-skills` copies against the reviewed revision.
+- [ ] **Test the reader journey.** From a clean checkout, follow the README verbatim, run the skill recipes and compile runnable snippets. Check links, anchors, import paths and packaged docs. Mark platform prerequisites and distinguish illustrative fragments from runnable programs. Keep these checks with the existing suites so future changes cannot silently stale the guides.
+
+## 4. Queue the remaining requests by dependency
+
+| Queue | Next deliverable | Acceptance evidence |
 |---|---|---|
-| [9. Release engineering](#9-release-engineering) | Can we ship Sapphire 2.0? | Reproducible qualification, fresh performance results and identical release artifacts. |
-| [10. Self-verifying compiler](#10-self-verifying-compiler) | Did the compiler preserve the program? | Independent execution oracles, minimized regressions and source-to-machine proofs with explicit coverage. |
-| [11. Verification closure](#11-verification-closure) | Can we reproduce a verdict and safely act on it? | Rebuilt Unown, one diagnostic record and replayable, proof-gated repairs. |
+| Storage and decoding | Positional I/O (#335), checked byte cursor (#338), open/create, identity and directory sync (#339), Hydro directory and descriptor access (#359) | Short transfers, partial progress, truncation and exclusive creation tested on supported hosts. |
+| Hydro system APIs | Polling (#358), local IPC (#336), sockets (#360), threads and waits (#361), terminal lifecycle (#362), subprocesses (#363) | A caller-owned event loop handles timeout, cancellation, errors and cleanup without parsing native records. |
+| Resource reporting | Memory headroom (#337) and Windows allocation attribution (#326) | Compare constrained and unconstrained hosts; verify caller attribution and stable report order. |
+| Graphs | Weighted search (#340), grid distances (#341), then optional SIMD evaluation (#342) | Compare paths and costs with a scalar oracle. Adopt acceleration only after representative benchmarks. |
+| Platform qualification | i386 C interoperability (#286) and Snapdragon X Elite readback (#285) | Separate ABI inspection from execution; keep hardware-only results pending until measured on the named device. |
+| Architecture proposals | Mainframe (#178), CISC (#179), micro (#180), RISC (#181), embedded (#182), VLIW (#183), DSP (#184), modern open (#185), bytecode (#186) and GPU (#187) | Scope each independently. Require a real consumer, reference fixtures and a testable first target before scheduling implementation. |
+| Upstream kernel reports | Track #1, #2, #3 and #4 separately from Sapphire fixes | Record upstream status, affected versions and safe operating guidance. Do not run system-destabilizing reproducers in routine qualification. |
 
-Milestone 9 qualifies the existing default path. Do not hold 2.0 for new proof capabilities in 10 or 11. A wrong result or unsound proof found during qualification **does** block release. Keep completed work in the [migration guide](docs/sapphire-2.0-migration.md), [seed provenance](docs/milestone7-seed-provenance.md) and [downstream matrix](docs/milestone8-downstream.md).
+## 5. Release gates
 
-## Invariants
+- [ ] For each defect, record what Sapphire could reject statically, what VAPOR could expose by differential testing and what Defogger could observe in emitted code. Add a durable regression or link a focused tooling follow-up. Close issues with the tested revision, commands, targets and remaining limitations.
+- [ ] Keep compatible fixes releasable from the stable line. For the graphics break, require the migration table, updated downstream pins, a working headless path and a clean search for retired imports. Publish upgrade instructions before asking users to switch.
 
-- Preserve exact bytes, relocations, alignment and placement at the same layout. Never insert instructions into native blocks. For typed code, preserve observable behavior, ABI, declared machine budgets and proof boundaries.
-- Keep offline builds independent of installed Hydro, external solvers and generated assembly companions. Handwritten assembly remains a first-class input. Verification must not change emitted code.
-- Report what ran. Cross-building is not execution, a bounded check is not a proof, and a matching digest is not semantic equivalence. Record skips, assumptions, unsupported operations and exhausted budgets separately.
-- Close each item with a revision, replay command and evidence. For every defect, record whether Sapphire could reject it, VAPOR could generate it and Defogger could observe it. Add the smallest durable regression at the appropriate layer and track any remaining detection gap.
+<a id="91-reproduce-qualification"></a>
+### Reproduce qualification
 
-## 9. Release engineering
-
-**Goal:** another maintainer can qualify the same candidate from pinned inputs, reproduce the archives and explain every performance delta.
-
-**Engineering checkpoint closed; Sapphire 2.0 publication blocked.** The [reference run](docs/benchmarks/milestone9/README.md) reproduced all six archives but failed [qualification](docs/qualification.md). Before tagging, resolve the pinned Unown build and required suite failures, then repeat qualification and [package verification](docs/release-packaging.md) on the same clean revision. Timing goals guide further optimization; they are not release cutoffs.
-
-### 9.1 Reproduce qualification
-
-- [x] Map the exit criteria for milestones 1-8 to executable checks in `tools/run_suites.py`. Give qualification one entry point and a machine-readable report: source and seed digests, tools, host, target, commands, outcomes and artifact hashes. Fail on missing required results, not just nonzero exits.
-- [x] Start from a clean source distribution, empty caches and no network. Verify `bootstrap/SHA256SUMS` and Stage-1 == Stage-2 on `sysv_x64`, `aapcs64` and `darwin_a64`. Rebuild the full compiler with `make sapphire-noverify`'s output to exercise the independent bootstrap path.
-- [x] Run `make check-hydro-sources`, `bash tests/test_milestone8_offline.sh`, `make check` and `make check-full`. Pin and stage external fixtures separately before going offline. Distinguish required jobs from hardware-specific coverage and name every unavailable device or consumer.
-- [x] Build the corpus for all six ABIs. Run representative binaries on native x86-64 and native or emulated AArch64. Compare exact regions against a pinned reference and typed programs against expected outputs, ABI, cost and proof status. Repeat with warm caches and different worker counts.
-- [x] Refresh the downstream matrix at pinned revisions. Exercise real mixed projects, JITs, shader output, shared layouts and boot images. Publish the remaining [assembly inventory](docs/milestone8-inventory.md), migration steps and known [verification limits](docs/sapphire-2.0-verification.md).
-
-### 9.2 Measure before optimizing
-
-Run `python3 tools/bench_milestone5.py --runs 30`. The table below is historical (`30048567`, Ryzen 9 7950X, Linux `sysv_x64`). Use the [six-workload measurements](docs/benchmarks/milestone9/README.md) for current comparisons, including the multi-module baseline.
-
-| Workload | Historical median | Target median |
-|---|---:|---:|
-| Unchanged GLYF, fresh CLI, warm cache | 4.529 ms | <5 ms |
-| Private leaf edit through executable, small fixture | 1.087 ms | <10 ms |
-| Multi-module, non-inlined leaf size change, `--no-image-cache` | Not recorded | <10 ms |
-| Warm single-function diagnostics | 0.039 ms | <5 ms |
-| Clean GLYF through final image, `--no-cache` | 40.494 ms | <25 ms |
-| One clean compiler self-build, `--no-cache` | 143.576 ms | <100 ms |
-
-- [x] Validate the harness against current canonical inputs. Check executable behavior and diagnostics outside the timed interval. For edits, alternate distinct outputs and verify the changed program actually ran. Count startup, I/O, layout and image writing where applicable; do not time a two-stage bootstrap as one self-build.
-- [x] Measure the pre-optimization revision and candidate on the same reference host. Publish raw samples, revision, hardware, OS, ABI, profile, workers, cache state, run count, median, p95, peak RSS, output size and work counters. Explain workload changes before comparing numbers.
-- [x] Profile the two clean builds separately. Report user-cycle samples by compiler phase and distinguish them from end-to-end timings that include kernel I/O. Optimize measured bottlenecks one at a time. Rerun all six workloads and correctness checks after each change; do not buy a cold win with stale reuse, weaker checks or a warm regression.
-
-### 9.3 Ship Sapphire 2.0
-
-- [x] Reconcile `version.toml`, CLI identity, release notes, package metadata and archive names. Document compatibility, removed paths, supported hosts, trust boundaries and unresolved limitations.
-- [ ] After bootstrap qualification, run `make release VERSION=v2.0.0` in two independent clean build trees. Compare archive hashes and unpacked contents, then smoke-test the packaged binaries outside the checkout. Publish checksums, provenance, qualification report and benchmark data alongside the tagged artifacts.
-
-**Release decision:** a second maintainer must reproduce the required passes and archive hashes from the candidate revision. Publish all six validated medians, including misses. Tag and publish the qualified revision, not a later rebuild from a moving branch.
-
-## 10. Self-verifying compiler
-
-**Goal:** catch a miscompile even when the compiler builds itself and two backends agree. Use independent execution to find failures and translation validation to establish equivalence within a documented model.
-
-### 10.1 Generate, compare and minimize
-
-- [ ] Extend `tests/test_vapor_hydro_diff.sh` rather than starting a second generator. Generate well-typed, terminating programs with defined semantics and an independent reference evaluator. Bias cases toward signed boundaries, casts, aliasing, spills, register overlap, calls, loops, `defer`, inlining and module edits. Keep invalid-input diagnostic tests separate.
-- [ ] Compare reference results with `none`, `safe` and `max` optimization, clean and incremental builds, and native x86-64 versus AArch64 execution. Compare return values, visible memory, traps and preserved registers, not only a final hash. Build all six ABIs and identify which were executed.
-- [ ] Extend existing delta reduction across modules, functions, control flow, expressions, types and inputs. Preserve defined behavior and the original failure signature: a parse error cannot replace a wrong result. Save the original and reduced sources, seed, compiler identity, flags, expected and actual observations, emitted bytes and one replay command outside temporary storage.
-- [ ] Run a deterministic regression corpus in `check` and broader rotating seeds in `check-full`. Promote minimized failures to permanent cases. Measure feature combinations reached and injected faults detected, not just programs generated.
-
-### 10.2 Validate emitted code and expand proofs
-
-- [ ] Inventory `--trans-val`, `--opt-equiv`, `--equiv` and `--profile verified` by operation, target and routine. Track total eligible routines and outcomes, including unsupported and timed-out cases. Prevent coverage gains from silently shrinking the denominator.
-- [ ] Compare the pre-optimization specification with independently decoded final bytes. Cover branch joins, spills and reloads, partial-width writes, overlapping memory, call effects, stack restoration and trap behavior. Mutate emitted instructions to demonstrate that the validator detects each modeled error.
-- [ ] Expand loop invariants, call summaries and memory proofs on real compiler and standard-library routines. Grow `tests/test_vapor_proof.sh` with positive proofs and faulty bodies that must produce replayable witnesses. Reject new assumptions, vacuous preconditions and bounded substitutes for required proofs.
-- [ ] Add FP and SIMD support operation by operation, specifying rounding, NaNs, signed zero and lane behavior before accepting proofs. Keep unmodeled instructions `UNPROVEN`. Cross-check representative obligations with an independent solver without making it an offline build dependency.
-
-**Exit test:** inject a wrong-code mutation into a covered lowering. The differential suite finds it, reduces it and replays it from a clean checkout. Translation validation rejects the faulty bytes and proves the corrected case. Publish the six-ABI coverage matrix, surviving mutants and unsupported cases; require every designated positive and negative control to pass.
-
-## 11. Verification closure
-
-**Goal:** reproduce the solver from source, follow a finding from source to machine state and accept a repair only when the original obligation still holds.
-
-### 11.1 Rebuild embedded Unown
-
-- [ ] Extend `tools/sync_unown_snapshot.sh` and `make check-unown-snapshot` beyond L0 reconstruction and pinned L1 input/output checks. Pin the complete producer, source closure, build flags and transformation steps needed to regenerate embedded L1 from source offline.
-- [ ] Use the solver-disabled bootstrap path to avoid relying on the solver being rebuilt. Regenerate in two clean directories, compare embedded regions and solver identity byte-for-byte, and reject stale, missing or modified inputs. Keep regeneration separate from explicitly reviewing and updating pins.
-- [ ] Replay known satisfiable, unsatisfiable and budget-exhaustion cases. Validate concrete models, cross-check selected obligations independently and test snapshot drift. Document what remains trusted: reproducibility alone does not prove solver correctness.
-
-### 11.2 Unify diagnostics and replay
-
-- [ ] Define one versioned finding record for `check`, `advise`, `fix`, `serve`, VAPOR and Defogger. Separate stable rule and obligation identity from run-specific addresses. Carry source spans, target, build and solver identities, assumptions, proof status, bounds, witness and emitted byte ranges where available.
-- [ ] Render CLI, JSON and editor output from that record. Test that each surface preserves severity, location, proof strength and failure reason. Distinguish a concrete counterexample from an unsupported operation or timeout; never invent a witness.
-- [ ] Turn a minimized case or solver model into a replay fixture with explicit inputs and expected observations. Map it through source provenance to register and memory assertions in Defogger or a KTR trace. Reject stale binaries and report the first divergence between model and execution.
-
-### 11.3 Repair against the original obligation
-
-- [ ] Feed reproduced witnesses into `fix` as regression inputs. Show the proposed diff, affected targets and evidence before writing. If intent is ambiguous or the witness cannot be reproduced, report the finding without changing source.
-- [ ] Rebuild and replay the witness, rerun affected proofs and differential cases, and compare against the original contracts, assumptions, exact regions and machine budgets. Reject weakened postconditions, stronger preconditions, extra trust, proof downgrades and unrelated changes. Passing one witness is not a proof.
-- [ ] Extend `tests/test_vapor_fix.sh` with stale evidence, partial failures and multi-file edits. Apply accepted changes transactionally, restore originals on failure and require a second run to produce no diff. Save accepted witnesses as durable regressions.
-
-**Exit test:** from a clean offline checkout, regenerate Unown and reproduce a known failure with the same obligation identity in the CLI, server and binary trace. Apply a supported repair, replay the original witness and re-prove the unchanged obligation on affected targets. A second run is clean. A tampered snapshot, stale trace or contract-weakening repair must fail without modifying the checkout.
+- [ ] Run `make`, `make check-hydro-sources`, `make check` and `make check-full` on the candidate. Follow [offline qualification](docs/qualification.md) and [release packaging](docs/release-packaging.md). Compare two clean builds and smoke-test the unpacked tools and README outside the source tree. Publish the report, performance comparisons and explicit hardware gaps with the release.
