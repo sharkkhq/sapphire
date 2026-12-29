@@ -32,6 +32,7 @@ Documents under `docs/`, grouped by topic. For library APIs, see [`../std/README
 - [spk-spec.md](spk-spec.md) — Sharkk Pak (`SPK1`) and `SIDX` binary container specification
 - [tex-spec.md](tex-spec.md) — `TEX1` texture container specification
 - [mex-spec.md](mex-spec.md) — `MEX1` / `MATS` mesh and material format specification
+- [scene-snapshot-lsht.md](scene-snapshot-lsht.md) — Versioned camera and environment snapshot example and conformance fixtures
 - [corphish-spec.md](corphish-spec.md) — Corphish (`CRPH`) multi-tier compression specification
 - [vm-buffer.md](vm-buffer.md) — Checked capacity growth (`std/alloc/growth.asm`), L0 allocator memory layouts, and L2 page-backed VM buffer (`std/alloc/buffer_vm.asm`)
 

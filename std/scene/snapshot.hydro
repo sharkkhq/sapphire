@@ -1,0 +1,231 @@
+module_version 1, 0, 0
+
+export const MAGIC: u32 = 0x5448534c
+export const V1: u16 = 1
+export const V2: u16 = 2
+export const V1_SIZE: usize = 128
+export const V2_SIZE: usize = 288
+
+export const FOG: u32 = 1
+export const AMBIENT: u32 = 2
+export const HIGHLIGHTS: u32 = 1
+export const SHADOWS: u32 = 2
+export const SKY: u32 = 4
+export const FLAGS: u32 = 3
+export const MASK: u32 = 7
+
+export const OK: i32 = 0
+export const ERR_LENGTH: i32 = -1
+export const ERR_VERSION: i32 = -2
+export const ERR_FLAGS: i32 = -3
+export const ERR_RESERVED: i32 = -4
+export const ERR_FIELD: i32 = -5
+export const ERR_ARGUMENT: i32 = -6
+
+export struct Camera
+	eye: [3]f32
+	forward: [3]f32
+	fov_y: f32
+end
+
+export struct Fog
+	color: [3]f32
+	density: f32
+	start: f32
+	stop: f32
+end
+
+export struct Ambient
+	direction: [3]f32
+	color: [3]f32
+	intensity: f32
+end
+
+export struct Highlights
+	color: [3]f32
+	intensity: f32
+	exponent: f32
+end
+
+export struct Shadows
+	direction: [3]f32
+	strength: f32
+	bias: f32
+	normal_bias: f32
+end
+
+export struct Sky
+	top: [3]f32
+	horizon: [3]f32
+	bottom: [3]f32
+	intensity: f32
+end
+
+export struct Snapshot
+	camera: Camera
+	fog: Fog
+	ambient: Ambient
+	highlights: Highlights
+	shadows: Shadows
+	sky: Sky
+	flags: u32
+	mask: u32
+end
+
+const assert(sizeof(Camera) == 28)
+const assert(sizeof(Fog) == 24)
+const assert(sizeof(Ambient) == 28)
+const assert(sizeof(Highlights) == 20)
+const assert(sizeof(Shadows) == 24)
+const assert(sizeof(Sky) == 40)
+const assert(sizeof(Snapshot) == 172)
+
+region text
+	function _u16(p: *const u8, off: usize): u16
+		return (p[off] as u16) | ((p[off + 1] as u16) << 8)
+	end
+
+	function _u32(p: *const u8, off: usize): u32
+		return (p[off] as u32) | ((p[off + 1] as u32) << 8) | ((p[off + 2] as u32) << 16) | ((p[off + 3] as u32) << 24)
+	end
+
+	function _float(p: *const u8, off: usize): f32
+		local bits: u32 = _u32(p, off)
+		local value: *const f32 = (&bits) as *const f32
+		return value.*
+	end
+
+	function _finite(value: f32): bool
+		local bits: *const u32 = (&value) as *const u32
+		return (bits.* & 0x7f800000) ~= 0x7f800000
+	end
+
+	function _nonnegative(value: f32): bool
+		return _finite(value) and value >= 0.0
+	end
+
+	function _vector(p: *const u8, off: usize, out: *f32)
+		out[0] = _float(p, off)
+		out[1] = _float(p, off + 4)
+		out[2] = _float(p, off + 8)
+	end
+
+	function _finite3(v: *const f32): bool
+		return _finite(v[0]) and _finite(v[1]) and _finite(v[2])
+	end
+
+	function _color(v: *const f32): bool
+		return _nonnegative(v[0]) and _nonnegative(v[1]) and _nonnegative(v[2])
+	end
+
+	function _direction(v: *const f32): bool
+		if not _finite3(v) then return false end
+		local x: f32 = v[0]
+		local y: f32 = v[1]
+		local z: f32 = v[2]
+		if x < 0.0 then x = -x end
+		if y < 0.0 then y = -y end
+		if z < 0.0 then z = -z end
+		return x >= 0.000001 or y >= 0.000001 or z >= 0.000001
+	end
+
+	function _reserved(p: *const u8, first: usize, last: usize): bool
+		for i in first ..< last do
+			if p[i] ~= 0 then return false end
+		end
+		return true
+	end
+
+	function _camera(p: *const u8, out: *Camera): bool
+		_vector(p, 16, &out.eye[0])
+		_vector(p, 28, &out.forward[0])
+		out.fov_y = _float(p, 40)
+		if not _finite3(&out.eye[0]) or not _direction(&out.forward[0]) or not _finite(out.fov_y) then return false end
+		local fov: f64 = out.fov_y as f64
+		return fov > 0.0 and fov < 3.141592653589793
+	end
+
+	function _fog(p: *const u8, out: *Fog): bool
+		_vector(p, 48, &out.color[0])
+		out.density = _float(p, 60)
+		out.start = _float(p, 64)
+		out.stop = _float(p, 68)
+		return _color(&out.color[0]) and _nonnegative(out.density) and _nonnegative(out.start) and _nonnegative(out.stop) and out.stop >= out.start
+	end
+
+	function _ambient(p: *const u8, out: *Ambient): bool
+		_vector(p, 80, &out.direction[0])
+		_vector(p, 92, &out.color[0])
+		out.intensity = _float(p, 104)
+		return _direction(&out.direction[0]) and _color(&out.color[0]) and _nonnegative(out.intensity)
+	end
+
+	function _highlights(p: *const u8, out: *Highlights): bool
+		_vector(p, 128, &out.color[0])
+		out.intensity = _float(p, 140)
+		out.exponent = _float(p, 144)
+		return _color(&out.color[0]) and _nonnegative(out.intensity) and _nonnegative(out.exponent)
+	end
+
+	function _shadows(p: *const u8, out: *Shadows): bool
+		_vector(p, 176, &out.direction[0])
+		out.strength = _float(p, 188)
+		out.bias = _float(p, 192)
+		out.normal_bias = _float(p, 196)
+		return _direction(&out.direction[0]) and _nonnegative(out.strength) and _nonnegative(out.bias) and _nonnegative(out.normal_bias)
+	end
+
+	function _sky(p: *const u8, out: *Sky): bool
+		_vector(p, 224, &out.top[0])
+		_vector(p, 236, &out.horizon[0])
+		_vector(p, 248, &out.bottom[0])
+		out.intensity = _float(p, 260)
+		return _color(&out.top[0]) and _color(&out.horizon[0]) and _color(&out.bottom[0]) and _nonnegative(out.intensity)
+	end
+
+	export function decode(src: *const u8, len: usize, dst: *Snapshot): i32
+		if src == nil or dst == nil then return ERR_ARGUMENT end
+		if len < 16 then return ERR_LENGTH end
+		local version: u16 = _u16(src, 4)
+		if version ~= V1 and version ~= V2 then return ERR_VERSION end
+		if version == V1 and len ~= V1_SIZE then return ERR_LENGTH end
+		if version == V2 and len ~= V2_SIZE then return ERR_LENGTH end
+		if _u32(src, 0) ~= MAGIC then return ERR_VERSION end
+		if _u16(src, 6) ~= len as u16 then return ERR_LENGTH end
+		local flags: u32 = _u32(src, 8)
+		local mask: u32 = _u32(src, 12)
+		if (flags & ~FLAGS) ~= 0 or (mask & ~MASK) ~= 0 or (version == V1 and mask ~= 0) then return ERR_FLAGS end
+		if not _reserved(src, 44, 48) or not _reserved(src, 72, 80) or not _reserved(src, 108, 128) then return ERR_RESERVED end
+		if version == V2 then
+			if not _reserved(src, 148, 176) or not _reserved(src, 200, 224) or not _reserved(src, 264, 288) then return ERR_RESERVED end
+		end
+		local value: Snapshot
+		if not _camera(src, &value.camera) then return ERR_FIELD end
+		if (flags & FOG) ~= 0 then
+			if not _fog(src, &value.fog) then return ERR_FIELD end
+		end
+		if (flags & AMBIENT) ~= 0 then
+			if not _ambient(src, &value.ambient) then return ERR_FIELD end
+		end
+		if version == V2 then
+			if (mask & HIGHLIGHTS) ~= 0 then
+				if not _highlights(src, &value.highlights) then return ERR_FIELD end
+			end
+			if (mask & SHADOWS) ~= 0 then
+				if not _shadows(src, &value.shadows) then return ERR_FIELD end
+			end
+			if (mask & SKY) ~= 0 then
+				if not _sky(src, &value.sky) then return ERR_FIELD end
+			end
+		end
+		dst.camera = value.camera
+		if (flags & FOG) ~= 0 then dst.fog = value.fog end
+		if (flags & AMBIENT) ~= 0 then dst.ambient = value.ambient end
+		if (mask & HIGHLIGHTS) ~= 0 then dst.highlights = value.highlights end
+		if (mask & SHADOWS) ~= 0 then dst.shadows = value.shadows end
+		if (mask & SKY) ~= 0 then dst.sky = value.sky end
+		dst.flags = dst.flags | flags
+		dst.mask = dst.mask | mask
+		return OK
+	end
+end
