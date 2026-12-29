@@ -1,0 +1,30 @@
+module_version 1, 0, 0
+
+region text
+
+function event(value: u64): u64
+	return value * 3 + 1
+end
+
+function dispatch(callback: function(u64): u64, value: u64): u64
+	return callback(value)
+end
+
+export function desktop(argc: u64, argv: *const u8, envp: *const u8): i64
+	local state: u64 = 0
+	if argc ~= 0 then
+		if argv == nil then
+			return 2
+		end
+		if envp == nil then
+			return 3
+		end
+	end
+	state = dispatch(event, 7)
+	if state ~= 22 then
+		return 4
+	end
+	return 0
+end
+
+end

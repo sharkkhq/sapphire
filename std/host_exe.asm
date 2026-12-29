@@ -23,6 +23,11 @@
 
 module_version 1, 0, 0
 
+// Named-entry GUI spine: emit header_gui(entry=gui_entry, ...), the platform startup,
+// application text, gui_data, optional initialized data, and gui_end, in that order.
+// The root sets org host.ORG_BASE; no format headers or platform import tables are needed.
+// gui_data_end is the start of BSS; pass gui_data_end + bss_size as mem_end.
+
 // ---- Portable Executable Subsystem Constants (All 6 ABIs) ----
 SUBSYSTEM_GUI     = 2
 SUBSYSTEM_CUI     = 3
@@ -394,7 +399,7 @@ elseif_abi win64
 		emit pe_exe.headers(machine=pe.PE_HOST_MACHINE, entry=entry, text_start=0x1000, text_end=text_end, rdata_start=rdata_start, rdata_end=rdata_end, data_start=data_start, data_vsize=(((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000, import_rva=import_rva, import_size=import_size, iat_rva=iat_rva, iat_size=iat_size, image_base=IMAGE_BASE, subsystem=subsystem, data_raw_size=data_end - data_start)
 	end
 
-	region header_gui(entry, text_end, data_start, data_end, mem_end, rdata_start=_host_gui_rdata_start, rdata_end=_host_gui_rdata_end, import_rva=_host_gui_idt_start, import_size=_host_gui_idt_end - _host_gui_idt_start, iat_rva=_host_gui_iat_start, iat_size=_host_gui_iat_end - _host_gui_iat_start)
+	region header_gui(entry, text_end, data_start, data_end, mem_end, rdata_start=_host_gui_rdata_start, rdata_end=_host_gui_rdata_end, import_rva=_host_gui_idt_start, import_size=_host_gui_idt_end - _host_gui_idt_start, iat_rva=_host_gui_iat_start, iat_size=_host_gui_iat_end - _host_gui_iat_start, heap_reserve=0x100000, heap_commit=0x1000)
 	_host_gui_dos:
 		word pe.IMAGE_DOS_SIGNATURE
 		fill 58, 0
@@ -415,7 +420,7 @@ elseif_abi win64
 		word 6, 0, 0, 0, 6, 0
 		dword 0, data_start + ((((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000), 0x1000, 0
 		word pe.IMAGE_SUBSYSTEM_WINDOWS_GUI, pe.PE_DLLCHAR_DEFAULT
-		qword 0x200000, 0x40000, 0x100000, 0x1000
+		qword 0x200000, 0x40000, heap_reserve, heap_commit
 		dword 0, 16
 		dword 0, 0
 		dword import_rva, import_size
@@ -556,6 +561,27 @@ elseif_abi win64
 			ret
 		else
 			assert 0
+		end
+	end
+
+	region start_gui(entry_fn)
+	_gui_start:
+		if_arch aarch64
+			stp x29, x30, [sp, -16]!
+			mov x29, sp
+			mov x0, 0
+			mov x1, 0
+			mov x2, 0
+			bl entry_fn
+			call [_host_rg_k32_iat] using x8
+		elseif_arch x86_64
+			sub rsp, 40
+			xor ecx, ecx
+			xor edx, edx
+			xor r8d, r8d
+			call entry_fn
+			mov ecx, eax
+			call [_host_rg_k32_iat]
 		end
 	end
 
@@ -761,4 +787,24 @@ elseif_abi win64
 
 	region linkedit_gui_metal
 	end
+end
+
+if_abi win64
+	alias gui_entry = _gui_start
+else
+	alias gui_entry = _start
+end
+
+region gui_data
+align PAGE_SIZE
+gui_text_end:
+	emit rdata_gui
+gui_data_start:
+	emit got_gui
+end
+
+region gui_end
+align PAGE_SIZE
+gui_data_end:
+	emit linkedit_gui
 end

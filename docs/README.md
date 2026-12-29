@@ -13,6 +13,7 @@ Documents under `docs/`, grouped by topic. For library APIs, see [`../std/README
 - [scoped-assembly-extensions.md](scoped-assembly-extensions.md) — Scoped extensions for raw assembly
 - [hydro-language.md](hydro-language.md) — Hydro language specification (CPU + GPU unified stack)
 - [hydro-vs-assembly.md](hydro-vs-assembly.md) — Writing applications: Sapphire Assembly vs. Hydro
+- [gui-profile.md](gui-profile.md) — Freestanding named Hydro GUI entry, cross-builds and executable layout qualification
 - [hydro-complexity-audit.md](hydro-complexity-audit.md) — Hydro syntax and complexity audit
 
 ## Verification & Tooling

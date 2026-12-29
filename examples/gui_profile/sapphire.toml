@@ -1,0 +1,6 @@
+[project]
+name = "gui-profile"
+default = "gui"
+
+[bin.gui]
+entry = "main.asm"
