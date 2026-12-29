@@ -328,7 +328,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR expression lowering over `ST_*` compiler state.",
       "kind": "asm",
-      "lines": 7105,
+      "lines": 7151,
       "path": "src/compiler/ir/direct_expr.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -349,7 +349,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR function and module lowering driver.",
       "kind": "asm",
-      "lines": 4772,
+      "lines": 4758,
       "path": "src/compiler/ir/direct_lower.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -386,7 +386,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR statement and control-flow lowering.",
       "kind": "asm",
-      "lines": 6141,
+      "lines": 6146,
       "path": "src/compiler/ir/direct_stmt.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1384,7 +1384,7 @@
       "imported_in": [],
       "justification": "Stateful whole-program build cache reader/writer over host filesystem.",
       "kind": "asm",
-      "lines": 1681,
+      "lines": 1701,
       "path": "src/host/cache.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1429,7 +1429,7 @@
       "imported_in": [],
       "justification": "Stateful incremental fragment cache storage and lookup.",
       "kind": "asm",
-      "lines": 2743,
+      "lines": 2753,
       "path": "src/host/frag_cache.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2050,7 +2050,7 @@
       "imported_in": [],
       "justification": "Stateful constant-time / secret-flow SMT obligation builder.",
       "kind": "asm",
-      "lines": 5269,
+      "lines": 5270,
       "path": "src/verify_ct.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2176,7 +2176,7 @@
   "forbidden_cross_domain_edges": [],
   "summary": {
     "asm_remaining_count": 93,
-    "asm_remaining_lines": 468881,
+    "asm_remaining_lines": 468949,
     "category_counts": {
       "composition_root_boot": 3,
       "embedded_solver_snapshot": 1,
@@ -2195,7 +2195,7 @@
       "isa_exact_codec": 70122,
       "object_exe_emit": 28146,
       "shared_layout_abi": 4710,
-      "stateful_compiler_pass": 208400
+      "stateful_compiler_pass": 208468
     },
     "cycle_count": 0,
     "forbidden_cross_domain_edge_count": 0,
