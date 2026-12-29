@@ -1,43 +1,44 @@
 ---
 name: hydro
-description: Write, type-check, and compile Hydro systems language programs (`.hydro`) and GPU shaders to contract-proven portable Sapphire assembly using `./hydro`. Use when authoring or debugging `.hydro` files, Hydro-to-`.asm` FFI, or `tools/hydro/`.
+description: Write, type-check, and compile Hydro systems language programs (`.hydro`) and GPU shaders to contract-proven portable Sapphire assembly using `hydro`. Use when authoring or debugging `.hydro` files, Hydro-to-`.asm` FFI, or `tools/hydro/`.
 ---
 
-# Hydro Language (`./hydro`)
+# Hydro Language (`hydro`)
 
-Lua-inspired explicit systems language compiling to deterministic, byte-identical, contract-annotated portable Sapphire `.asm` across all 6 ABIs.
+Explicit systems language compiling to deterministic, contract-annotated portable Sapphire `.asm` across all 6 ABIs.
 
-## CLI Workflows
+## Core CLI Workflows (`hydro --help`)
 
 ```bash
-hydro api     <in.hydro|-> [--filter <q>] [--json] [-I <dir>] [-S <dir>]  # inspect typed structs/sizes/enums/functions/consts
+hydro api     <in.hydro|-> [--filter <q>] [--json] [-I <dir>] [-S <dir>]
 hydro check   <in.hydro|-> [--json] [-t portable|sysv_x64|aapcs64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I <dir>] [-S <dir>]
 hydro compile <in.hydro|-> -o <out.asm> [--reproducible] [-t <target>] [-I <dir>] [-S <dir>]
-hydro lex|parse <in.hydro|-> [-o <out>]
+hydro build   <in.hydro> [-t sysv_x64|aapcs64] [--opt none|safe|max] [-g <out.defogger>] -o <out>
 
-# Full prove + assemble pipeline (query .asm FFI signatures via `sapphire inspect api --search <sym>` / `sapphire inspect api <mod.asm>`)
-hydro compile app.hydro -o app.asm && sapphire check --profile strict --target sysv_x64,aapcs64 --json app.asm
-sapphire build --target sysv_x64 app.asm -o app
+# Verify contracts & inspect .asm FFI signatures (never generate adjacent .asm companions)
+sapphire inspect api --search <sym>                             # query std/ FFI signatures
+sapphire check --profile strict -t sysv_x64,aapcs64 --json app.hydro
+hydro compile app.hydro -o /tmp/app.asm && sapphire check --profile strict -t sysv_x64,aapcs64 /tmp/app.asm
 ```
 
 ## Implemented Language Surface
-- **Types:** `u8..u64`, `i8..i64`, `usize`, `isize`, `bool`, `f32`, `f64`, fixed SIMD vectors (`f32x2..4`, `i32x2..4`, `u32x2..4` with `.xyzw`/`.rgba`/`0`/`1` swizzles & `dot`/`min`/`max`/`clamp`), `*T`, `*const T`, `[N]T`, `struct` (`layout=c` default, or `struct Name, packed`), `union` (offset-0 overlapping, single-field zero-rest literal), `enum` + `match`/`when`, `type` aliases, typed function pointers (`function(T1, T2): R`).
-- **Control & memory:** `if`/`elseif`/`else`, `while`, `for i in a ..< b do`, `defer` (LIFO zero-heap on block exit/`return`/`break`/`continue`), `const if`/`const for`, `const assert(sizeof(T) == ...)`, `namespace`, `:method`, `pin rt: *T @ sysv_x64:r15, aapcs64:x28`.
-- **Systems & FFI:** `bswap*`, `clz*`, `ctz*`, `popcnt*`, `mmio_*`, `fence_*`, `atomic_*`, `asm portable (...)`, direct `.hydro` & `.asm` (`// hydro: function ...`) imports. Query `.asm` FFI signatures instantly via `sapphire api <mod.asm>`.
+- **Types:** `u8..u64`, `i8..i64`, `usize`, `isize`, `bool`, `f32`, `f64`, SIMD vectors (`f32x2..4`, `i32x2..4`, `u32x2..4`, `u8x16`/`u8x32` with `.xyzw`/`.rgba`/`0`/`1` swizzles & `dot`/`min`/`max`/`clamp`), `*T`, `*const T`, `[N]T`, `struct` (`layout=c` default, or `packed`), `union`, `enum` + `match`/`when`, `type`, typed fn ptrs (`function(T1, T2): R`).
+- **Control & systems:** `if`/`elseif`/`else`, `while`, `for i in a ..< b do`, `defer` (LIFO zero-heap), `const if`/`for`, `const assert`, `namespace`, `:method`, `pin rt: *T @ sysv_x64:r15, aapcs64:x28`, intrinsics (`bswap*`/`clz*`/`ctz*`/`popcnt*`/`mmio_*`/`fence_*`/`atomic_*`), `asm portable (...)`, direct `.hydro` & `.asm` (`// hydro:`) imports.
 - **GPU Shaders:** `shader compute|vertex|fragment`, `texture <name>: texture2d @ <slot>`, stage I/O (`in_pos`/`in_col`/`in_uv`/`instance_id`/`prim_id`/`varyings`/`clip_pos`/`mrt0..3`), `mrt`, `sample2d`, `bary`/`bary_last`, `ddx`/`ddy`.
 
-## Bifrost scenes
-
-For TEX assets, `tex_load_memory` decodes directly when the native linear mip layout matches. Supply codec scratch even then; budget staging for pitch differences, tiling or conversion. `pack_load_tex` also needs room for compressed entries after unpacking.
-
-For [custom Hydro materials](../../docs/bifrost.md), supply caller-owned `SetupDesc.pipelines` and `pipeline_count`, then assign `Material.programs` a stable immutable `ShaderPair`. Keep the pair and code alive through close. `Scene.set_detail_levels` and `Scene.set_occluders` borrow their arrays. Use `ui_atlas_batch` for ordered sprites, `ui_tilemap` for visible grid cells and `ui_polyline` or `ui_bezier` for joined strokes. Supply one scratch `UiPoint` per curve sample. Emit `ergo.anim` for seeded particles; step once per simulation tick, then build camera-facing billboards per view. Multi-light shaders need the actual packed width and `LIGHT_TEX_ROWS` nearest-sampled rows. Set `cast_shadow = 1` on one spotlight, call `shadow_record` before color, and bind its R32F map at slot 1 with `MAT_FLG_SHADOW_MAP` on `standard_multilight_fs`. Use `node_set_instance_map` with `standard_inst_vs` to share world transforms between color and depth.
-
-Use `std/bifrost/scene.asm` for scene types and `std/bifrost/ergo_setup.asm` for automatic setup. Supply a `SetupDesc` with shader library, dimensions, arena and swap slots. Keep a zeroed `RendererSetup` at a stable address, check `:open`, `renderer:render` and `:close`, and emit `runtime` in the host. See `examples/gpu/bifrost_three_demo.hydro`. Leave window and presenter unset for offscreen rendering. In Ergo texture creation descriptors, zero selects automatic filtering (nearest for point-only formats); use `ergo.NEAREST_FILTER` for nearest, not Core's zero-valued `bt.FILTER_NEAREST`.
+## Bifrost Scenes
+- Import `std/bifrost/scene.hydro` and `std/bifrost/ergo_setup.hydro` (see `examples/gpu/bifrost_three_demo.hydro`, `docs/bifrost.md`).
+- Keep zeroed `RendererSetup` at a stable address; check `:open`, `renderer:render`, `:close`; emit `runtime` in host; omit window/presenter for offscreen rendering.
+- In Ergo texture descriptors, `0` selects auto filtering; pass `ergo.NEAREST_FILTER` for explicit nearest (not Core's zero-valued `bt.FILTER_NEAREST`).
+- Custom materials: pass caller-owned `SetupDesc.pipelines`/`pipeline_count` and keep immutable `ShaderPair` + code alive through close. `tex_load_memory` / `pack_load_tex` require codec scratch (+ staging if pitch/tiling/conversion differs). `ui_atlas_batch`/`ui_tilemap`/`ui_polyline`/`ui_bezier` cover ordered 2D; `ergo.anim` covers particles; `shadow_record` + slot-1 R32F + `MAT_FLG_SHADOW_MAP` on `standard_multilight_fs` for spot shadows; `node_set_instance_map` + `standard_inst_vs` for instancing.
 
 ## Critical Footguns
-1. **Strict typing:** No implicit conversions or truthiness — `if`/`while` require `bool`, casts need explicit `as`, bitwise ops mixed with comparisons must be parenthesized (`(x & 1) ~= 0`).
-2. **No array decay, slices, or `(`-leading LHS:** Pass `&arr[0]` + explicit `(ptr, len)` pairs. Bind cast pointers before LHS indexing (`local arr = p as *u32; arr[i] = v`, not `(p as *u32)[i] = v`).
-3. **Calls & returns:** Max **6 GP args** (max 4 direct on `win64_x64`); pass structs/arrays by `*T`/`*const T`. Functions return 0–2 scalars/pointers/enums (`local v, _ = f(...)` — cannot silently drop a 2nd return, and 2-return forwarding requires `local a, b = f(...); return a, b`); `export "c"` / `extern "c"` allow 0–1 return.
-4. **Visibility & regions:** Unexported items are private; exported signatures cannot mention private types. Put code in `region text ... end` and keep `module_version M, m, p` top-level outside regions. When linking compiled `.hydro` `.asm` modules, compile dependencies first and `emit` both `mod.text` and (if string literals exist) `mod.rodata`.
-5. **Division semantics:** Integer `/` and `%` never trap (`x/0 == 0`, `INT_MIN/-1 == INT_MIN`); `const` `/` and `%` are unsigned 64-bit.
-6. **Outdated docs warning:** Ignore older "unimplemented" banners in `docs/hydro-*.md` — all features listed above are implemented in `./hydro`.
+1. **Strict typing:** `if`/`while` require `bool`; casts need explicit `as`; parenthesize bitwise ops mixed with comparisons (`(x & 1) ~= 0`).
+2. **No array decay, slices, or `(`-leading LHS:** Pass `&arr[0]` + `(ptr, len)`. Bind cast pointers before LHS indexing (`local arr = p as *u32; arr[i] = v`).
+3. **Calls & returns:** Internal fns support >6 params (`frame.xargs`); `export "c"`/`extern "c"` and typed callbacks accept up to 7 GP args; hand-written `.asm` FFI caps at 6 GP args (4 direct on `win64_x64`). Pass aggregates by `*T`/`*const T`. Returns: 0–2 scalars/ptrs/enums (`local v, _ = f(...)`; 2-return forwarding requires `local a, b = f(...); return a, b`); C ABI allows 0–1 return.
+4. **Visibility & layout:** Unexported items are private; exported signatures cannot reference private types. Put code in `region text ... end`, keep `module_version M, m, p` top-level, and `emit` `mod.text` (+ `mod.rodata` if strings exist) in root `.asm`.
+5. **Division:** Integer `/` and `%` never trap (`x/0 == 0`, `INT_MIN/-1 == INT_MIN`); `const` `/` and `%` are unsigned 64-bit.
+
+## Success Criteria
+- `hydro check` exits `0` with no errors.
+- Compiled `.asm` passes `sapphire check --profile strict -t sysv_x64,aapcs64` and `hydro build` (or `sapphire build`) succeeds.

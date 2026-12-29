@@ -1,33 +1,30 @@
-# `std/` — Standard Library Agent Guide
+# `std/` — Standard Library Guide
 
-Inherits root `AGENTS.md` (style, ergonomics, 0-byte import, pin-safety). Rules below govern all `std/` modules.
+Inherits root `AGENTS.md` (style, 0-byte import, pin-safety, Hydro rules). Local rules for `std/`.
 
-## Discovery & Manifest Gate
-- Discover existing modules & exact APIs with `./sapphire api --search <sym>` (~2 ms via Merkle-verified `std/api.kidx`, ~1 ms warm in `sapphire serve`), `./sapphire api [--filter <q>]`, and `./sapphire api std/<mod>.asm [--json]`; scaffold new modules/structs/routines via `./sapphire scaffold <module|struct|routine|contract> ...`.
-- Declare top-level `module_version M, m, p` outside any `region` in every `std/*.asm` file.
-- **Hydro sources:** Import `.hydro` directly. Do not generate assembly siblings. Run `make check-hydro-sources` and refresh the manifest after editing canonical sources.
-- After adding, removing, or editing any `std/` module, regenerate `std/manifest.toml`, `std/manifest.kidx`, and `std/api.kidx` via `./sapphire std-manifest --write` (CI enforces `./sapphire std-manifest --check`).
+## Manifest & Scaffolding
+- Declare top-level `module_version M, m, p` outside any `region` in every `std/*.asm`.
+- Scaffold with `./sapphire new <module|struct|routine|contract> ...`; query with `./sapphire inspect api --search <sym>`.
+- After any `std/` add/edit/remove, run `./sapphire std-manifest --write` (CI enforces `--check`) and `make check-hydro-sources`.
 
-## Layer Architecture (3 Layers)
-- **Layer 0** (`abi/`, `arch/{aarch64,x86_64}.asm`, `types.asm`, `toml/types.asm`, `json/types.asm`, `gpu/{spirv_spec,types}.asm`, `gpu/rhi/device.asm`, `gpu/*/*_regs.asm`, `hw/ahci.asm`, `audio/types.asm`, `image/types.asm`, `bifrost/types.asm`, `regex/types.asm`): 0-byte constants, structs, and wire layouts only.
-- **Layer 1 (Freestanding)** (root core/fmt/parse/json/toml/scan/mem_simd, `toml/{events,doc,simd}.asm`, `json/{parse,output,simd}.asm`, `unicode/{case,norm,props}.asm` + `props_data.inc`, `alloc/{arena,seg}.asm`, `arch/{cpu,dispatch}.asm`, `math/`, `ds/`, `enc/`, `exe/`, `hash/`, `compress/`, `audio/`, `crypto/` non-random, `net/` sans-IO, `image/`, `draw2d/`, `vex/`, `font/`, `scene/`, `video/`, `tui/{ansi,term,vt}`, `hw/`, `usb/`, `display/`, `gpu/{mem,shader_ir,spirv*,dxil,vk/rt,d3d12/rt,rhi/backend_headless}` & vendor L1 lowerers): zero OS imports, zero `sys_trap`/syscalls, zero hidden allocation. Opt-in SIMD regions declare explicit `requires=<feat>[+<feat>...]` attributes per `docs/simd-spec.md`; scalar regions stay GP-only (`--no-simd`).
-- **Layer 2** (`os/`, `io.asm`, `host_exe.asm`, `alloc/slab.asm` optional `vm`, `crypto/random*.asm`, `net/https.asm`, `storage/{wal,kkv}.asm`, `tui/term_linux.asm`, `gpu/{backend*,drm/*,dxg/*,swapchain,vk/linux,vk/win32,d3d12/win32,rhi/facade,rhi/backend_{d3d12,metal,ruby,vk13}}`, `bifrost/{auto,static,window_present,drivers/*}`): OS/GPU runtimes. Prefer the root `AGENTS.md` zero-byte `alias` cross-OS facades.
+## 3-Layer Architecture
+- **L0 (0-byte types/wire layouts):** `abi/`, `arch/{aarch64,x86_64}.asm`, `types.asm`, `*/types.asm`, `gpu/{spirv_spec,rhi/device}.asm`, `gpu/*/*_regs.asm`, `hw/ahci.asm`.
+- **L1 (Freestanding):** Zero OS imports, zero `sys_trap`, zero hidden allocation. Root core/fmt/parse/json/toml/scan/mem_simd, `alloc/{arena,seg}.hydro`, `arch/cpu.asm`, `arch/dispatch.hydro`, `math/`, `ds/`, `enc/`, `exe/`, `hash/`, `compress/`, `audio/`, `crypto/` (non-random), `net/` (sans-IO), `image/`, `vex/`, `font/`, `scene/`, `video/`, `tui/{ansi,term,vt}`, `hw/`, `usb/`, `display/`, `gpu/{mem,shader_ir,spirv*,dxil,vk/rt,d3d12/rt,rhi/backend_headless}` & vendor L1 lowerers. Opt-in SIMD regions declare `requires=<feat>[+<feat>...]` (`docs/simd-spec.md`); scalar regions stay GP-only (`--no-simd`). Note: `std/draw2d/` is deprecated and migrating to `std/bifrost/` (`docs/draw2d-to-bifrost-migration.md`).
+- **L2 (OS/GPU runtimes):** `os/`, `io.asm`, `host_exe.asm`, `alloc/slab.asm`, `crypto/random*.asm`, `net/https.asm`, `storage/{wal,kkv}.asm`, `tui/term_linux.asm`, `gpu/{backend*,drm/*,dxg/*,swapchain,vk/{linux,win32},d3d12/win32,rhi/{facade,backend_*}}`, `bifrost/{auto,static,window_present,drivers/*}`.
 
-## Module-Authoring Invariants
-- **Pin & platform reserves:** In addition to `abi.s5`/`r15`/`x28`, never clobber `x18` on `darwin_a64`/`win64_a64`; spill to `frame locals(...)`.
-- **6-ABI & suffix resolution:** Target suffixes (`_abi<target>`, `_gpu<target>`) resolve automatically. Prefer `<= 4`-arg descriptor structs for `win64_x64` and guard `rdx` across x64 `div`/`mul`.
+## Module Invariants
+- Target suffixes (`_abi<target>`, `_gpu<target>`) resolve automatically. Prefer `<=4`-arg descriptor structs for `win64_x64`; guard `rdx` across x64 `div`/`mul`.
 - **Uniform sibling APIs:**
   - Hashes: `init`, `update`, `finish`, `hash`, `hmac`, `hkdf_*`; AEADs: `seal`, `open`; curves: `pubkey`, `sign`, `verify`, `shared_secret`.
   - Codecs: `decode_header`, `decode`, `encode`; compression: `compress_bound`, `compress`, `decompress`.
   - Collections: `init`, `get`, `put`, `remove`, `len`, `capacity`, `reset`, `ensure_capacity`.
-- **Hydro FFI:** Keep `// hydro: function name(arg: type)[: ret]` immediately above every public `contract` (void omits `: ret`; 2-return uses `: (T1, T2)`; pointers use `*T` / `*const T`).
+- **Hydro FFI:** Place `// hydro: function name(arg: type)[: ret]` directly above every public `contract` (void omits `: ret`; 2-return `: (T1, T2)`; `*T`/`*const T`).
 
-## `std/gpu/` Backend Invariants
-- `import "std/gpu/backend.asm" as gpu` is a virtual path resolved by `--gpu` (+ `--target`) to `std/gpu/backend_gpu*.asm`.
-- Every selector must expose `core`, `compute`, `text`, and `gfx` regions (empty stubs where unused) and emit its own internal `std/` dependencies (e.g., `mem.text`).
-- Portable shaders lower via `std/gpu/shader_ir.hydro` into vendor lowerers and `std/gpu/spirv.hydro`.
+## `std/gpu/` Backends
+- `import "std/gpu/backend.asm" as gpu` resolves via `--gpu` (+ `--target`) to `std/gpu/backend_gpu*.asm`.
+- Every selector exposes `core`, `compute`, `text`, `gfx` regions (empty stubs where unused) and emits its own internal `std/` deps. Portable shaders lower via `std/gpu/shader_ir.hydro` → vendor lowerers / `std/gpu/spirv.hydro`.
 
 ## Verification
-- **Zero-harness standalone proof (preferred):** `./sapphire check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt [--only <sym>] [--json] <file.asm>` (`0 findings`; use `advise --fix-contracts --diff` to preview safe volatile/stack contract updates).
-- **Parameterized regions:** If a module uses parameterized regions, prove `contract` bodies on a harness declaring `pin rt @ sysv_x64:r15, aapcs64:x28` and `emit`ing the module's regions.
-- **Dual-arch tests:** Add `tests/test_std_<name>.sh` sourcing `tests/test_common.sh` (`run_x64` / `run_a64`) covering 0-byte import, pin-safe contract proofs, runtime vectors, and negative bounds; register it in `tools/run_suites.py` (note: `make test-std` runs only `tests/test_std.sh`). Also run `make test-gpu` / `make test-gfx` when relevant.
+- **Standalone proof:** `./sapphire check --profile stdlib -t sysv_x64,aapcs64 [--only <sym>] [--json] <file.asm>` (`0 findings`; preview fixes with `./sapphire fix --fix-contracts --diff`).
+- **Parameterized regions:** Prove `contract`s via a harness declaring `pin rt @ sysv_x64:r15, aapcs64:x28` and emitting the regions.
+- **Dual-arch tests:** Add `tests/test_std_<name>.sh` (`tests/test_common.sh` `run_x64`/`run_a64`: 0-byte import, pin-safe proofs, runtime vectors, negative bounds) and register in `tools/run_suites.py` (`make test-std` runs only `tests/test_std.sh`). Run `make test-gpu` / `make test-gfx` when relevant.
