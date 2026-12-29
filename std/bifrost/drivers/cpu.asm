@@ -17,6 +17,9 @@ import "cpu_interp.asm" as interp
 import "textures.asm" as textures
 import "std/os/vm.asm" as vm
 import "std/os/pool.asm" as pool
+import "cpu_pixel.hydro" as px
+import "cpu_pixel_dispatch.hydro" as pxd
+import "std/arch/cpu.asm" as cpu
 
 VA_BASE      = 0x200000000
 INITIAL_SLABS    = 64
@@ -10150,7 +10153,7 @@ contract cpu_aot_cb
 	copy:
 		do
 			let cdev @ abi.s0, desc @ abi.s1, src @ abi.s2, dst @ abi.s3, y @ abi.s4
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_rem: u64, src_rem: u64), align 16
 				if a0 == 0 then
@@ -10213,14 +10216,48 @@ contract cpu_aot_cb
 						goto .done
 					end
 					t1:32 = mem32[desc + bt.Copy.src_va] // fill value
-					a0 >>= 2
-					y = 0
-					while y <u a0 do
-						mem32[dst + y * 4] = t1:32
-						y += 1
+					t0 = a0
+					t0 >>= 2
+					src := t0
+					movi @t0, 0xffffffff
+					if src >u t0 then
+						goto .fill_large
 					end
+					a1:32 = src:32
+					a2 := a1
+					t0 = 1
+					t0 <<= 32
+					a2 |= t0
+					a3:32 = t1:32
+					a0 := dst
+					invoke pxd.fill_u32_rect
 					r0 = bt.Status.OK
 					goto .done
+				.fill_large:
+						movi @y, 0xffffffff
+						if src == 0 then
+							goto .fill_done
+						end
+						if src <u y then
+							y := src
+						end
+						a1 := y
+						a2 := a1
+						t0 = 1
+						t0 <<= 32
+						a2 |= t0
+						t1:32 = mem32[desc + bt.Copy.src_va]
+						a3:32 = t1:32
+						a0 := dst
+						invoke pxd.fill_u32_rect
+						t0 := y
+						t0 <<= 2
+						dst += t0
+						src -= y
+						goto .fill_large
+					.fill_done:
+						r0 = bt.Status.OK
+						goto .done
 				end
 				a0 := cdev
 				a1 = mem64[desc + bt.Copy.src_va]
@@ -10501,8 +10538,27 @@ contract cpu_aot_cb
 
 	end
 
+	if_arch x86_64
+		region pixel_avx2, exec, align=16
+			emit px.text_avx2
+		end
+	else
+		region pixel_avx2, exec, align=16
+		end
+	end
+
+	region pixel, exec, align=16
+		emit_once cpu.text
+		emit px.rodata
+		emit px.text
+		emit px.blur
+		emit pixel_avx2
+		emit pxd.text
+	end
+
 	// Composable region emitting CPU driver dependencies (umbrella/consumer emits shared vm.text once)
 	region core, exec, align=16
+		emit pixel
 		emit_once vm.text
 		emit pool.all_text
 		emit cabi.helpers

@@ -39,12 +39,13 @@ export const MODE_SDF_GLYPH: f32 = 5.0
 export const MODE_SHADOW:     f32 = 6.0
 export const MODE_BORDER:     f32 = 7.0
 export const MODE_MSDF_GLYPH: f32 = 8.0
+export const MODE_DISC_RING: f32 = 9.0
 
 // ============================================================================
 // GPU & Batcher POD Types
 // ============================================================================
 
-// 48-byte hardware 3-vec4 VFD vertex matching `std/bifrost/ui2d_shaders.asm`
+// 48-byte hardware 3-vec4 VFD vertex matching `std/bifrost/ui2d_shaders.hydro`
 export struct UiVertex
 	sx:    f32 // in_pos.x: screen X (px)
 	sy:    f32 // in_pos.y: screen Y (px)
@@ -57,7 +58,7 @@ export struct UiVertex
 	u:     f32 // in_uv.x:  tex U (or half_w for MODE_ROUNDED)
 	v:     f32 // in_uv.y:  tex V (or half_h for MODE_ROUNDED)
 	param: f32 // in_uv.z:  disc textured (>0.5), rounded radius_px, shadow blur_px, or border bw*1024+rad
-	mode:  f32 // in_uv.w:  0=solid, 1=sprite, 2=r8 glyph, 3=disc, 4=rounded, 5=sdf glyph, 6=shadow, 7=border
+	mode:  f32 // in_uv.w: 0=solid, 1=sprite, 2=r8 glyph, 3=disc, 4=rounded, 5=sdf glyph, 6=shadow, 7=border, 8=msdf glyph, 9=disc ring
 end
 const assert(sizeof(UiVertex) == 48)
 
@@ -146,6 +147,18 @@ export struct UiRectRounded
 	rgba:      u32 // 0xRRGGBBAA
 end
 const assert(sizeof(UiRectRounded) == 24)
+
+export struct UiRectRoundedGrad
+	x: f32
+	y: f32
+	w: f32
+	h: f32
+	radius_px: f32
+	top_rgba: u32
+	bottom_rgba: u32
+	_pad0: u32
+end
+const assert(sizeof(UiRectRoundedGrad) == 32)
 
 export struct UiShadow
 	x:       f32
@@ -367,6 +380,28 @@ end
 
 export function pack_handle(id: u32, gen: u32): u64
 	return (id as u64) | ((gen as u64) << 32)
+end
+
+export function rgba_from_argb(argb: u32): u32
+	return ((argb & 0xFFFFFF) << 8) | (argb >> 24)
+end
+
+export function argb_from_rgba(rgba: u32): u32
+	return ((rgba & 255) << 24) | (rgba >> 8)
+end
+
+export function mul255(a: u32, b: u32): u32
+	local v = (a & 255) * (b & 255) + 128
+	return (v + (v >> 8)) >> 8
+end
+
+export function premul_rgba(rgba: u32): u32
+	local a = rgba & 255
+	return ((mul255(rgba >> 24, a)) << 24) | ((mul255(rgba >> 16, a)) << 16) | ((mul255(rgba >> 8, a)) << 8) | a
+end
+
+export function scale_rgba(rgba: u32, coverage: u32): u32
+	return ((mul255(rgba >> 24, coverage)) << 24) | ((mul255(rgba >> 16, coverage)) << 16) | ((mul255(rgba >> 8, coverage)) << 8) | mul255(rgba, coverage)
 end
 
 // Range-reduced sincos(rad) accurate to < 1e-6 across all angles
@@ -837,6 +872,19 @@ export function rect_rounded(b: *Ui2dBatcher, desc: *const UiRectRounded): i32
 	return bt.OK
 end
 
+export function rect_rounded_grad(b: *Ui2dBatcher, desc: *const UiRectRoundedGrad): i32
+	if b == nil or desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+	local rounded: UiRectRounded = { x = desc.x, y = desc.y, w = desc.w, h = desc.h, radius_px = desc.radius_px, rgba = desc.top_rgba }
+	local rc = rect_rounded(b, &rounded)
+	if rc ~= bt.OK or b.cur_scissor.w == 0 or b.cur_scissor.h == 0 then return rc end
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local base = b.vert_count - 4
+	unpack_rgba(desc.bottom_rgba, &vs[(base + 2) as usize])
+	unpack_rgba(desc.bottom_rgba, &vs[(base + 3) as usize])
+	return bt.OK
+end
+
 export function shadow(b: *Ui2dBatcher, desc: *const UiShadow): i32
 	if desc == nil then return bt.ERR_INVALID end
 	if desc.w <= 0.0 or desc.h <= 0.0 or (desc.rgba & 0xFF) == 0 then return bt.OK end
@@ -1052,7 +1100,40 @@ export function polyline(b: *Ui2dBatcher, desc: *const UiPolyline): i32
 	return bt.OK
 end
 
+export function disc_ring(b: *Ui2dBatcher, desc: *const UiDisc, rim_px: f32, rim_rgba: u32): i32
+	if b == nil or desc == nil then return bt.ERR_INVALID end
+	if desc.radius <= 0.0 or rim_px < 0.0 then return bt.OK end
+	if rim_px == 0.0 then return disc(b, desc) end
+	local outer = desc.*
+	outer.rgba = rim_rgba
+	outer.textured = 0
+	local inner = desc.*
+	inner.radius = desc.radius - rim_px
+	local count: u32 = 0
+	if (rim_rgba & 255) ~= 0 then count = 1 end
+	if inner.radius > 0.0 and (desc.rgba & 255) ~= 0 then count += 1 end
+	if count == 0 then return bt.OK end
+	local rc = run_fits(b, count)
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+	local ratio = rim_px / desc.radius
+	if ratio > 1.0 then ratio = 1.0 end
+	if (rim_rgba & 255) ~= 0 then
+		rc = disc_mode(b, &outer, MODE_DISC_RING, ratio)
+		if rc ~= bt.OK then return rc end
+	end
+	if inner.radius > 0.0 and (desc.rgba & 255) ~= 0 then return disc(b, &inner) end
+	return bt.OK
+end
+
 export function disc(b: *Ui2dBatcher, desc: *const UiDisc): i32
+	if desc == nil then return bt.ERR_INVALID end
+	local p: f32 = 0.0
+	if desc.textured ~= 0 then p = 1.0 end
+	return disc_mode(b, desc, MODE_DISC, p)
+end
+
+function disc_mode(b: *Ui2dBatcher, desc: *const UiDisc, mode: f32, param: f32): i32
 	if desc == nil then return bt.ERR_INVALID end
 	if desc.radius <= 0.0 then return bt.OK end
 	local base, rc = reserve_quad(b)
@@ -1098,14 +1179,10 @@ export function disc(b: *Ui2dBatcher, desc: *const UiDisc): i32
 	v3.b = v0.b
 	v3.a = v0.a
 
-	local p: f32 = 0.0
-	if desc.textured ~= 0 then
-		p = 1.0
-	end
-	write_v_uv(v0, desc.u0, desc.v0, p, MODE_DISC)
-	write_v_uv(v1, desc.u1, desc.v0, p, MODE_DISC)
-	write_v_uv(v2, desc.u1, desc.v1, p, MODE_DISC)
-	write_v_uv(v3, desc.u0, desc.v1, p, MODE_DISC)
+	write_v_uv(v0, desc.u0, desc.v0, param, mode)
+	write_v_uv(v1, desc.u1, desc.v0, param, mode)
+	write_v_uv(v2, desc.u1, desc.v1, param, mode)
+	write_v_uv(v3, desc.u0, desc.v1, param, mode)
 	return bt.OK
 end
 
@@ -1164,6 +1241,31 @@ function write_sprite_quad(b: *Ui2dBatcher, x: f32, y: f32, w: f32, h: f32,
 	write_v_uv(v2, u1, v1_uv, 0.0, MODE_SPRITE)
 	write_v_uv(v3, u0, v1_uv, 0.0, MODE_SPRITE)
 	return bt.OK
+end
+
+export function sprite_crossfade(b: *Ui2dBatcher, prev: *const UiSprite, next: *const UiSprite, alpha: u32): i32
+	if b == nil or prev == nil or next == nil then return bt.ERR_INVALID end
+	if alpha > 255 then alpha = 255 end
+	local prev_visible = prev.w > 0.0 and prev.h > 0.0 and (prev.rgba & 255) ~= 0
+	local next_visible = next.w > 0.0 and next.h > 0.0 and (next.rgba & 255) ~= 0
+	local count: u32 = 0
+	if prev_visible and alpha < 255 then count += 1 end
+	if next_visible and alpha > 0 then count += 1 end
+	if count == 0 then return bt.OK end
+	local fit = run_fits(b, count)
+	if fit == 1 then return bt.OK end
+	if fit ~= bt.OK then return fit end
+	local rc: i32 = bt.OK
+	if prev_visible and alpha < 255 then
+		local d: UiSprite = prev.*
+		if not next_visible then d.rgba = (d.rgba & 0xffffff00) | mul255(d.rgba, 255 - alpha) end
+		rc = sprite(b, &d)
+		if rc ~= bt.OK then return rc end
+	end
+	if next_visible and alpha > 0 then
+		local d: UiSprite = next.*; d.rgba = (d.rgba & 0xffffff00) | mul255(d.rgba, alpha); rc = sprite(b, &d)
+	end
+	return rc
 end
 
 export function sprite(b: *Ui2dBatcher, desc: *const UiSprite): i32

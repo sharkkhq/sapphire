@@ -510,6 +510,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-scene-lsht", "bash tests/test_std_scene_lsht.sh", 3.0),
         Suite("test-draw2d-pixel-dispatch", "bash tests/test_draw2d_pixel_dispatch.sh", 4.0),
         Suite("test-draw2d-freeze-baseline", "bash tests/gfx/test_draw2d_freeze_baseline.sh", 6.0),
+        Suite("test-bifrost-draw2d-mapping", "bash tests/gfx/test_bifrost_draw2d_mapping.sh", 8.0),
         Suite("test-bifrost-ui-bundle", "bash tests/test_bifrost_ui_bundle.sh", 5.0),
         Suite("test-gui-profile", "bash tests/test_gui_profile.sh", 4.0),
         Suite("test-custom-image-placement", "bash tests/hydro/test_custom_image_placement.sh", 5.0),

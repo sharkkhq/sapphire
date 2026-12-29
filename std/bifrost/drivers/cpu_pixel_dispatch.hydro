@@ -1,0 +1,322 @@
+// std/bifrost/drivers/cpu_pixel_dispatch.hydro — Layer 1: Baseline-Safe Typed SIMD Dispatch for Bifrost CPU Pixel Kernels
+// Dependencies: std/arch/cpu.asm, std/bifrost/drivers/cpu_pixel.hydro (freestanding; 0 bytes emitted on import).
+// Regions:
+//   text — pure baseline integer dispatch (zero AVX2 instructions; safe on SSE2 x86-64 and ARM64).
+//          On x86-64, checks CPUID/XGETBV via std/arch/cpu.asm (or caller feature mask) before
+//          selecting px.*_avx2 (requires=avx2) or baseline px.* (SSE2).
+//          On AArch64, selects px.* (NEON) directly with zero runtime CPU probe.
+
+module_version 1, 0, 0
+
+import "std/arch/cpu.asm" as cpu
+import "std/bifrost/drivers/cpu_pixel.hydro" as px
+
+export type SwizzleRowFn = function(pixels: *u32, count: u64)
+export type SwizzleRectFn = function(pixels: *u32, stride_px: u64, width: u64, height: u64)
+export type FillRectFn = function(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
+
+region text
+	// Pure feature-mask selectors: zero runtime probe, zero AVX2 instructions.
+	// On ARM64, unconditionally returns the baseline NEON kernel directly.
+	export function select_swizzle_argb_rgba_row(feat_mask: u64): SwizzleRowFn
+		local fn_ptr: u64 = 0
+		asm aarch64 (in(m = feat_mask @ abi.arg0), out(r = fn_ptr @ abi.ret0)) [=[
+			addr x0, px.swizzle_rb_row
+		]=]
+		asm x86_64 (in(m = feat_mask @ abi.arg0), out(r = fn_ptr @ abi.ret0), clobber(flags)) [=[
+		_sel_row_x64:
+			if_abi win64_x64
+				test cl, cpu.FEAT_AVX2
+			else
+				test dil, cpu.FEAT_AVX2
+			end
+			jnz .avx2
+			lea rax, [rip + px.swizzle_rb_row]
+			jmp .done
+		.avx2:
+			lea rax, [rip + px.swizzle_rb_row_avx2]
+		.done:
+		]=]
+		return fn_ptr as SwizzleRowFn
+	end
+
+	export function select_swizzle_argb_rgba_rect(feat_mask: u64): SwizzleRectFn
+		local fn_ptr: u64 = 0
+		asm aarch64 (in(m = feat_mask @ abi.arg0), out(r = fn_ptr @ abi.ret0)) [=[
+			addr x0, px.swizzle_rb_rect
+		]=]
+		asm x86_64 (in(m = feat_mask @ abi.arg0), out(r = fn_ptr @ abi.ret0), clobber(flags)) [=[
+		_sel_rect_x64:
+			if_abi win64_x64
+				test cl, cpu.FEAT_AVX2
+			else
+				test dil, cpu.FEAT_AVX2
+			end
+			jnz .avx2
+			lea rax, [rip + px.swizzle_rb_rect]
+			jmp .done
+		.avx2:
+			lea rax, [rip + px.swizzle_rb_rect_avx2]
+		.done:
+		]=]
+		return fn_ptr as SwizzleRectFn
+	end
+
+	export function select_fill_u32_rect(feat_mask: u64): FillRectFn
+		local fn_ptr: u64 = 0
+		asm aarch64 (in(m = feat_mask @ abi.arg0), out(r = fn_ptr @ abi.ret0)) [=[
+			addr x0, px.fill_u32_rect
+		]=]
+		asm x86_64 (in(m = feat_mask @ abi.arg0), out(r = fn_ptr @ abi.ret0), clobber(flags)) [=[
+		_sel_fill_x64:
+			if_abi win64_x64
+				test cl, cpu.FEAT_AVX2
+			else
+				test dil, cpu.FEAT_AVX2
+			end
+			jnz .avx2
+			lea rax, [rip + px.fill_u32_rect]
+			jmp .done
+		.avx2:
+			lea rax, [rip + px.fill_u32_rect_avx2]
+		.done:
+		]=]
+		return fn_ptr as FillRectFn
+	end
+
+	// Host-probed selectors: direct NEON address on ARM64 (zero probe); CPUID/XGETBV on x86-64.
+	export function select_host_swizzle_argb_rgba_row(): SwizzleRowFn
+		local fn_ptr: u64 = 0
+		asm aarch64 (out(r = fn_ptr @ abi.ret0)) [=[
+			addr x0, px.swizzle_rb_row
+		]=]
+		asm x86_64 (out(r = fn_ptr @ abi.ret0), clobber(abi.volatile_gp, flags)) [=[
+		_sel_hrow_x64:
+			if_abi win64_x64
+				sub rsp, 32
+				call cpu.has_avx2
+				add rsp, 32
+			else
+				call cpu.has_avx2
+			end
+			test eax, eax
+			jnz .avx2
+			lea rax, [rip + px.swizzle_rb_row]
+			jmp .done
+		.avx2:
+			lea rax, [rip + px.swizzle_rb_row_avx2]
+		.done:
+		]=]
+		return fn_ptr as SwizzleRowFn
+	end
+
+	export function select_host_swizzle_argb_rgba_rect(): SwizzleRectFn
+		local fn_ptr: u64 = 0
+		asm aarch64 (out(r = fn_ptr @ abi.ret0)) [=[
+			addr x0, px.swizzle_rb_rect
+		]=]
+		asm x86_64 (out(r = fn_ptr @ abi.ret0), clobber(abi.volatile_gp, flags)) [=[
+		_sel_hrect_x64:
+			if_abi win64_x64
+				sub rsp, 32
+				call cpu.has_avx2
+				add rsp, 32
+			else
+				call cpu.has_avx2
+			end
+			test eax, eax
+			jnz .avx2
+			lea rax, [rip + px.swizzle_rb_rect]
+			jmp .done
+		.avx2:
+			lea rax, [rip + px.swizzle_rb_rect_avx2]
+		.done:
+		]=]
+		return fn_ptr as SwizzleRectFn
+	end
+
+	export function select_host_fill_u32_rect(): FillRectFn
+		local fn_ptr: u64 = 0
+		asm aarch64 (out(r = fn_ptr @ abi.ret0)) [=[
+			addr x0, px.fill_u32_rect
+		]=]
+		asm x86_64 (out(r = fn_ptr @ abi.ret0), clobber(abi.volatile_gp, flags)) [=[
+		_sel_hfill_x64:
+			if_abi win64_x64
+				sub rsp, 32
+				call cpu.has_avx2
+				add rsp, 32
+			else
+				call cpu.has_avx2
+			end
+			test eax, eax
+			jnz .avx2
+			lea rax, [rip + px.fill_u32_rect]
+			jmp .done
+		.avx2:
+			lea rax, [rip + px.fill_u32_rect_avx2]
+		.done:
+		]=]
+		return fn_ptr as FillRectFn
+	end
+
+	// Baseline-safe host-probed dispatchers: direct NEON call on ARM64 (zero probe);
+	// CPUID/XGETBV feature check before AVX2 vs SSE2 dispatch on x86-64.
+	export function swizzle_argb_rgba_row(pixels: *u32, count: u64)
+		asm aarch64 (in(p = pixels @ abi.arg0, n = count @ abi.arg1), clobber(abi.volatile, flags)) [=[
+			str x30, [sp, -16]!
+			bl px.swizzle_rb_row
+			ldr x30, [sp], 16
+		]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, n = count @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		_disp_row_x64:
+			if_abi win64_x64
+				sub rsp, 48
+				mov qword [rsp + 32], rcx
+				mov qword [rsp + 40], rdx
+				call cpu.has_avx2
+				mov rcx, qword [rsp + 32]
+				mov rdx, qword [rsp + 40]
+				test eax, eax
+				jnz .avx2
+				call px.swizzle_rb_row
+				jmp .done
+			.avx2:
+				call px.swizzle_rb_row_avx2
+			.done:
+				add rsp, 48
+			else
+				sub rsp, 16
+				mov qword [rsp + 0], rdi
+				mov qword [rsp + 8], rsi
+				call cpu.has_avx2
+				mov rdi, qword [rsp + 0]
+				mov rsi, qword [rsp + 8]
+				add rsp, 16
+				test eax, eax
+				jnz .avx2
+				call px.swizzle_rb_row
+				jmp .done
+			.avx2:
+				call px.swizzle_rb_row_avx2
+			.done:
+			end
+		]=]
+	end
+
+	export function swizzle_argb_rgba_rect(pixels: *u32, stride_px: u64, width: u64, height: u64)
+		asm aarch64 (in(p = pixels @ abi.arg0, s = stride_px @ abi.arg1, w = width @ abi.arg2, h = height @ abi.arg3), clobber(abi.volatile, flags)) [=[
+			str x30, [sp, -16]!
+			bl px.swizzle_rb_rect
+			ldr x30, [sp], 16
+		]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, s = stride_px @ abi.arg1, w = width @ abi.arg2, h = height @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		_disp_rect_x64:
+			if_abi win64_x64
+				sub rsp, 64
+				mov qword [rsp + 32], rcx
+				mov qword [rsp + 40], rdx
+				mov qword [rsp + 48], r8
+				mov qword [rsp + 56], r9
+				call cpu.has_avx2
+				mov rcx, qword [rsp + 32]
+				mov rdx, qword [rsp + 40]
+				mov r8, qword [rsp + 48]
+				mov r9, qword [rsp + 56]
+				test eax, eax
+				jnz .avx2
+				call px.swizzle_rb_rect
+				jmp .done
+			.avx2:
+				call px.swizzle_rb_rect_avx2
+			.done:
+				add rsp, 64
+			else
+				sub rsp, 32
+				mov qword [rsp + 0], rdi
+				mov qword [rsp + 8], rsi
+				mov qword [rsp + 16], rdx
+				mov qword [rsp + 24], rcx
+				call cpu.has_avx2
+				mov rdi, qword [rsp + 0]
+				mov rsi, qword [rsp + 8]
+				mov rdx, qword [rsp + 16]
+				mov rcx, qword [rsp + 24]
+				add rsp, 32
+				test eax, eax
+				jnz .avx2
+				call px.swizzle_rb_rect
+				jmp .done
+			.avx2:
+				call px.swizzle_rb_rect_avx2
+			.done:
+			end
+		]=]
+	end
+
+	export function fill_u32_rect(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
+		asm aarch64 (in(p = pixels @ abi.arg0, s = stride_px @ abi.arg1, d = dims_wh @ abi.arg2, c = color @ abi.arg3), clobber(abi.volatile, flags)) [=[
+			str x30, [sp, -16]!
+			bl px.fill_u32_rect
+			ldr x30, [sp], 16
+		]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, s = stride_px @ abi.arg1, d = dims_wh @ abi.arg2, c = color @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		_disp_fill_x64:
+			if_abi win64_x64
+				sub rsp, 64
+				mov qword [rsp + 32], rcx
+				mov qword [rsp + 40], rdx
+				mov qword [rsp + 48], r8
+				mov qword [rsp + 56], r9
+				call cpu.has_avx2
+				mov rcx, qword [rsp + 32]
+				mov rdx, qword [rsp + 40]
+				mov r8, qword [rsp + 48]
+				mov r9, qword [rsp + 56]
+				test eax, eax
+				jnz .avx2
+				call px.fill_u32_rect
+				jmp .done
+			.avx2:
+				call px.fill_u32_rect_avx2
+			.done:
+				add rsp, 64
+			else
+				sub rsp, 32
+				mov qword [rsp + 0], rdi
+				mov qword [rsp + 8], rsi
+				mov qword [rsp + 16], rdx
+				mov qword [rsp + 24], rcx
+				call cpu.has_avx2
+				mov rdi, qword [rsp + 0]
+				mov rsi, qword [rsp + 8]
+				mov rdx, qword [rsp + 16]
+				mov rcx, qword [rsp + 24]
+				add rsp, 32
+				test eax, eax
+				jnz .avx2
+				call px.fill_u32_rect
+				jmp .done
+			.avx2:
+				call px.fill_u32_rect_avx2
+			.done:
+			end
+		]=]
+	end
+
+	// Caller-supplied feature-mask dispatchers (for cached probes and forced baseline/AVX2 testing).
+	export function swizzle_argb_rgba_row_with_features(pixels: *u32, count: u64, feat_mask: u64)
+		local f: SwizzleRowFn = select_swizzle_argb_rgba_row(feat_mask)
+		f(pixels, count)
+	end
+
+	export function swizzle_argb_rgba_rect_with_features(pixels: *u32, stride_px: u64, width: u64, height: u64, feat_mask: u64)
+		local f: SwizzleRectFn = select_swizzle_argb_rgba_rect(feat_mask)
+		f(pixels, stride_px, width, height)
+	end
+
+	export function fill_u32_rect_with_features(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32, feat_mask: u64)
+		local f: FillRectFn = select_fill_u32_rect(feat_mask)
+		f(pixels, stride_px, dims_wh, color)
+	end
+end

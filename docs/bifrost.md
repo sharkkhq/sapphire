@@ -1,6 +1,6 @@
 # Bifrost rendering capabilities
 
-Use [Ergo](../std/bifrost/ergo.asm) for rendering, [Core](../std/bifrost/bifrost.asm) for explicit work, and [static](../std/bifrost/static.asm) for a fixed target. Drivers own native encoding. A shader target, a hardware feature and an operation usable through a driver are three different things.
+Use [Ergo](../std/bifrost/ergo.asm) for rendering, [Core](../std/bifrost/bifrost.asm) for explicit work, and [static](../std/bifrost/static.asm) for a fixed target. Drivers own native encoding. A shader target, a hardware feature and an operation usable through a driver are three different things. The [draw2d operation migration](draw2d-to-bifrost-migration.md) maps legacy symbols, layouts and parity boundaries to this API.
 
 ## Engine coverage
 

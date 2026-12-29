@@ -58,6 +58,7 @@ end
 //   mode 6.0: analytical soft rounded-box elevation drop shadow (uv = half_w, half_h; param = blur_px)
 //   mode 7.0: analytical SDF hollow rounded border (param = border_w * 1024.0 + radius_px)
 //   mode 8.0: RGB MSDF glyph from RGBA8 tex0 (median(r,g,b) + fwidth AA; param = smoothing_px, default 0.5)
+//   mode 9.0: solid disc ring; param = rim width / outer radius
 // ============================================================================
 
 export shader fragment ui2d_fs
@@ -141,7 +142,7 @@ export shader fragment ui2d_fs
 			local c_out: f32 = clamp(0.5 - d, 0.0, 1.0)
 			local c_in: f32 = clamp(0.5 - (d + bw), 0.0, 1.0)
 			out_col.w = out_col.w * clamp(c_out - c_in, 0.0, 1.0)
-		else
+		elseif v.meta.y < 8.5 then
 			// Mode 8: RGB MSDF glyph (median(r,g,b) + screen-space fwidth AA)
 			local m: f32x4 = sample2d(tex0, v.uv)
 			local sd: f32 = max(min(m.x, m.y), min(max(m.x, m.y), m.z))
@@ -152,6 +153,16 @@ export shader fragment ui2d_fs
 			m.x = clamp((sd - m.z) * rcp(m.y + m.y), 0.0, 1.0)
 			m.y = fma(-2.0, m.x, 3.0)
 			out_col.w = out_col.w * (m.x * m.x * m.y)
+		else
+			local r2: f32 = fma(v.loc.x, v.loc.x, v.loc.y * v.loc.y)
+			local inner: f32 = max(1.0 - v.meta.x, 0.0)
+			local outer_mask: f32 = clamp((1.0 - r2) * 32.0, 0.0, 1.0)
+			local inner_mask: f32 = 0.0
+			if inner > 0.0 then
+				local inner2: f32 = inner * inner
+				inner_mask = clamp((inner2 - r2) * 32.0 * rcp(inner2), 0.0, 1.0)
+			end
+			out_col.w = out_col.w * outer_mask * (1.0 - inner_mask)
 		end
 	end
 end

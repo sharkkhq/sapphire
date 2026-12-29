@@ -1,0 +1,795 @@
+module_version 1, 0, 0
+
+asm [=[
+if_abi win64_x64
+contract _rgba8_to_f32x4_linear_sysv
+	inputs rdi, rsi, rdx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _f32x4_to_rgba8_linear_sysv
+	inputs rdi, rsi, rdx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _rgba8_srgb_to_f32x4_sysv
+	inputs rdi, rsi, rdx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _f32x4_to_rgba8_srgb_sysv
+	inputs rdi, rsi, rdx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _color_mat3x3_f32x4_sysv
+	inputs rdi, rsi, rdx, rcx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _blur1d_h_f32x4_sysv
+	inputs rdi
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _blur1d_v_f32x4_sysv
+	inputs rdi
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _atrous_5x5_f32x4_sysv
+	inputs rdi
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _rgba8_to_f32x4_linear_avx2_sysv
+	inputs rdi, rsi, rdx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _f32x4_to_rgba8_linear_avx2_sysv
+	inputs rdi, rsi, rdx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _color_mat3x3_f32x4_avx2_sysv
+	inputs rdi, rsi, rdx, rcx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _swizzle_rb_row_sse2_sysv
+	inputs rdi, rsi
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _swizzle_rb_rect_sse2_sysv
+	inputs rdi, rsi, rdx, rcx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _fill_u32_rect_sse2_sysv
+	inputs rdi, rsi, rdx, rcx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _premul_rgba8_to_bgra8_sysv
+	inputs rdi, rsi, rdx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _unpremul_bgra8_to_rgba8_sysv
+	inputs rdi, rsi, rdx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _swizzle_rb_row_avx2_sysv
+	inputs rdi, rsi
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _swizzle_rb_rect_avx2_sysv
+	inputs rdi, rsi, rdx, rcx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _fill_u32_rect_avx2_sysv
+	inputs rdi, rsi, rdx, rcx
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+end
+]=]
+
+
+
+export struct BlurDesc
+	dst: u64
+	src: u64
+	weights: u64
+	width: u64
+	height: u64
+	radius: u64
+end
+const assert(sizeof(BlurDesc) == 48)
+
+export struct AtrousDesc
+	dst: u64
+	src: u64
+	normal: u64
+	depth: u64
+	width: u64
+	height: u64
+	step_size: u64
+	sigma_c: f32
+	sigma_n: f32
+	sigma_z: f32
+	_pad: u32
+end
+const assert(sizeof(AtrousDesc) == 72)
+
+region rodata
+asm [=[
+align 16
+// Exact IEC 61966-2-1 sRGB u8 -> linear f32 LUT (256 entries, 1024 bytes)
+_srgb_to_lin_lut:
+	dword 0x00000000, 0x399f22b4, 0x3a1f22b4, 0x3a6eb40e, 0x3a9f22b4, 0x3ac6eb61, 0x3aeeb40e, 0x3b0b3e5d
+	dword 0x3b1f22b4, 0x3b33070a, 0x3b46eb61, 0x3b5b518e, 0x3b70f18f, 0x3b83e1c6, 0x3b8fe616, 0x3b9c87fd
+	dword 0x3ba9c9b6, 0x3bb7ad6f, 0x3bc6354a, 0x3bd56360, 0x3be539c1, 0x3bf5ba71, 0x3c0373b6, 0x3c0c6153
+	dword 0x3c15a705, 0x3c1f45be, 0x3c293e6b, 0x3c3391f7, 0x3c3e4149, 0x3c494d44, 0x3c54b6c9, 0x3c607eb4
+	dword 0x3c6ca5df, 0x3c792d22, 0x3c830aa9, 0x3c89af9f, 0x3c9085dc, 0x3c978dc6, 0x3c9ec7c2, 0x3ca63433
+	dword 0x3cadd37d, 0x3cb5a602, 0x3cbdac21, 0x3cc5e63a, 0x3cce54ac, 0x3cd6f7d5, 0x3cdfd010, 0x3ce8ddba
+	dword 0x3cf2212d, 0x3cfb9ac3, 0x3d02a56a, 0x3d0798dd, 0x3d0ca7e6, 0x3d11d2af, 0x3d171964, 0x3d1c7c30
+	dword 0x3d21fb3c, 0x3d2796b2, 0x3d2d4ebb, 0x3d332381, 0x3d39152b, 0x3d3f23e4, 0x3d454fd2, 0x3d4b991d
+	dword 0x3d51ffec, 0x3d588468, 0x3d5f26b6, 0x3d65e6fd, 0x3d6cc563, 0x3d73c20e, 0x3d7add24, 0x3d810b65
+	dword 0x3d84b793, 0x3d88732e, 0x3d8c3e48, 0x3d9018f4, 0x3d940344, 0x3d97fd49, 0x3d9c0715, 0x3da020ba
+	dword 0x3da44a4a, 0x3da883d6, 0x3daccd6f, 0x3db12727, 0x3db5910f, 0x3dba0b38, 0x3dbe95b3, 0x3dc33090
+	dword 0x3dc7dbe0, 0x3dcc97b4, 0x3dd1641d, 0x3dd6412b, 0x3ddb2eee, 0x3de02d76, 0x3de53cd4, 0x3dea5d18
+	dword 0x3def8e51, 0x3df4d090, 0x3dfa23e5, 0x3dff885e, 0x3e027f06, 0x3e05427f, 0x3e080ea2, 0x3e0ae377
+	dword 0x3e0dc104, 0x3e10a753, 0x3e13966a, 0x3e168e51, 0x3e198f0f, 0x3e1c98ac, 0x3e1fab30, 0x3e22c6a1
+	dword 0x3e25eb07, 0x3e29186a, 0x3e2c4ed0, 0x3e2f8e42, 0x3e32d6c5, 0x3e362862, 0x3e39831f, 0x3e3ce703
+	dword 0x3e405417, 0x3e43ca60, 0x3e4749e6, 0x3e4ad2af, 0x3e4e64c3, 0x3e520029, 0x3e55a4e7, 0x3e595305
+	dword 0x3e5d0a89, 0x3e60cb7a, 0x3e6495df, 0x3e6869be, 0x3e6c471f, 0x3e702e07, 0x3e741e7e, 0x3e78188b
+	dword 0x3e7c1c33, 0x3e8014bf, 0x3e822039, 0x3e84308b, 0x3e8645b8, 0x3e885fc3, 0x3e8a7eb0, 0x3e8ca281
+	dword 0x3e8ecb3b, 0x3e90f8df, 0x3e932b72, 0x3e9562f6, 0x3e979f6f, 0x3e99e0e0, 0x3e9c274c, 0x3e9e72b6
+	dword 0x3ea0c321, 0x3ea31890, 0x3ea57307, 0x3ea7d288, 0x3eaa3716, 0x3eaca0b6, 0x3eaf0f68, 0x3eb18332
+	dword 0x3eb3fc15, 0x3eb67a14, 0x3eb8fd34, 0x3ebb8576, 0x3ebe12de, 0x3ec0a56e, 0x3ec33d2a, 0x3ec5da14
+	dword 0x3ec87c30, 0x3ecb2380, 0x3ecdd008, 0x3ed081ca, 0x3ed338c9, 0x3ed5f508, 0x3ed8b68a, 0x3edb7d52
+	dword 0x3ede4963, 0x3ee11abf, 0x3ee3f169, 0x3ee6cd65, 0x3ee9aeb5, 0x3eec955b, 0x3eef815c, 0x3ef272b8
+	dword 0x3ef56974, 0x3ef86593, 0x3efb6716, 0x3efe6e00, 0x3f00bd2b, 0x3f02460c, 0x3f03d1a5, 0x3f055ff7
+	dword 0x3f06f104, 0x3f0884cd, 0x3f0a1b54, 0x3f0bb499, 0x3f0d509f, 0x3f0eef65, 0x3f1090ef, 0x3f12353d
+	dword 0x3f13dc50, 0x3f15862a, 0x3f1732cc, 0x3f18e237, 0x3f1a946e, 0x3f1c4970, 0x3f1e0140, 0x3f1fbbde
+	dword 0x3f21794d, 0x3f23398c, 0x3f24fc9f, 0x3f26c285, 0x3f288b41, 0x3f2a56d2, 0x3f2c253c, 0x3f2df67f
+	dword 0x3f2fca9c, 0x3f31a194, 0x3f337b6a, 0x3f35581d, 0x3f3737b0, 0x3f391a24, 0x3f3aff7a, 0x3f3ce7b2
+	dword 0x3f3ed2cf, 0x3f40c0d2, 0x3f42b1bc, 0x3f44a58e, 0x3f469c49, 0x3f4895ef, 0x3f4a9280, 0x3f4c91ff
+	dword 0x3f4e946c, 0x3f5099c9, 0x3f52a216, 0x3f54ad56, 0x3f56bb88, 0x3f58ccaf, 0x3f5ae0cc, 0x3f5cf7df
+	dword 0x3f5f11ea, 0x3f612eef, 0x3f634eee, 0x3f6571e9, 0x3f6797e0, 0x3f69c0d5, 0x3f6becca, 0x3f6e1bbf
+	dword 0x3f704db5, 0x3f7282ae, 0x3f74baab, 0x3f76f5ae, 0x3f7933b6, 0x3f7b74c6, 0x3f7db8de, 0x3f800000
+
+	align 16
+	// Canonical 1D B3-spline A-Trous kernel: [1/16, 1/4, 3/8, 1/4, 1/16]
+_b3_kernel:
+	dword 0x3d800000, 0x3e800000, 0x3ec00000, 0x3e800000, 0x3d800000
+
+	align 16
+	// R<->B swizzle masks: swap bytes 0 and 2 of each LE u32 (0xAARRGGBB <-> 0xAABBGGRR)
+_rb_mask_neon:
+	byte 2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15
+	align 16
+_rb_mask_sse2:
+	dword 0x00FF00FF, 0x00FF00FF, 0x00FF00FF, 0x00FF00FF
+	align 16
+_rb_mask_avx2:
+	byte 2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15
+	byte 2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15
+]=]
+end
+
+region text
+	asm [=[
+if_abi win64_x64
+_rgba8_to_f32x4_linear_sysv:
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp rgba8_to_f32x4_linear
+_f32x4_to_rgba8_linear_sysv:
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp f32x4_to_rgba8_linear
+_rgba8_srgb_to_f32x4_sysv:
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp rgba8_srgb_to_f32x4
+_f32x4_to_rgba8_srgb_sysv:
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp f32x4_to_rgba8_srgb
+_color_mat3x3_f32x4_sysv:
+	mov r9, rcx
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp color_mat3x3_f32x4
+_blur1d_h_f32x4_sysv:
+	mov rcx, rdi
+	jmp blur1d_h_f32x4
+_blur1d_v_f32x4_sysv:
+	mov rcx, rdi
+	jmp blur1d_v_f32x4
+_atrous_5x5_f32x4_sysv:
+	mov rcx, rdi
+	jmp atrous_5x5_f32x4
+_swizzle_rb_row_sse2_sysv:
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp swizzle_rb_row
+_swizzle_rb_rect_sse2_sysv:
+	mov r9, rcx
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp swizzle_rb_rect
+_fill_u32_rect_sse2_sysv:
+	mov r9, rcx
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp fill_u32_rect
+_premul_rgba8_to_bgra8_sysv:
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp premul_rgba8_to_bgra8
+_unpremul_bgra8_to_rgba8_sysv:
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp unpremul_bgra8_to_rgba8
+end
+]=]
+	function _lut(): *const f32
+		local p: *const f32 = nil
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[addr @t, _srgb_to_lin_lut]=]
+		return p
+	end
+	function _bits(v: f32): u32
+		local bits = &v as *u32
+		return bits[0]
+	end
+	function _byte(v: f32): u8
+		local bits = _bits(v)
+		if (bits & 0x7f800000) == 0x7f800000 and (bits & 0x7fffff) ~= 0 then return 0 end
+		if v <= 0.0 then return 0 end
+		if v >= 1.0 then return 255 end
+		return (v * 255.0 + 0.5) as u8
+	end
+	function _srgb(v: f32): u8
+		local bits = _bits(v)
+		if (bits & 0x7f800000) == 0x7f800000 and (bits & 0x7fffff) ~= 0 then return 0 end
+		if v <= 0.0 then return 0 end
+		if v >= 1.0 then return 255 end
+		if v <= 0.0031308 then return (v * 12.92 * 255.0 + 0.5) as u8 end
+		local p = _lut(); local best: u32 = 255
+		for i in 1 as u32 ..< 256 as u32 do if p[i] >= v then best = i; break end end
+		if best > 0 and v - p[best - 1] < p[best] - v then best -= 1 end
+		return best as u8
+	end
+	export function rgba8_to_f32x4_linear(dst_f32x4: *f32, src_rgba8: *const u8, pixel_count: u64)
+		if dst_f32x4 == nil or src_rgba8 == nil then return end
+		for i in 0 as usize ..< pixel_count as usize do
+			for c in 0 as usize ..< 4 do dst_f32x4[i * 4 + c] = src_rgba8[i * 4 + c] as f32 / 255.0 end
+		end
+	end
+	export function f32x4_to_rgba8_linear(dst_rgba8: *u8, src_f32x4: *const f32, pixel_count: u64)
+		if dst_rgba8 == nil or src_f32x4 == nil then return end
+		for i in 0 as usize ..< pixel_count as usize do
+			for c in 0 as usize ..< 4 do dst_rgba8[i * 4 + c] = _byte(src_f32x4[i * 4 + c]) end
+		end
+	end
+	export function rgba8_srgb_to_f32x4(dst_f32x4: *f32, src_rgba8: *const u8, pixel_count: u64)
+		if dst_f32x4 == nil or src_rgba8 == nil then return end
+		local p = _lut()
+		for i in 0 as usize ..< pixel_count as usize do
+			for c in 0 as usize ..< 3 do dst_f32x4[i * 4 + c] = p[src_rgba8[i * 4 + c]] end
+			dst_f32x4[i * 4 + 3] = src_rgba8[i * 4 + 3] as f32 / 255.0
+		end
+	end
+	export function f32x4_to_rgba8_srgb(dst_rgba8: *u8, src_f32x4: *const f32, pixel_count: u64)
+		if dst_rgba8 == nil or src_f32x4 == nil then return end
+		for i in 0 as usize ..< pixel_count as usize do
+			for c in 0 as usize ..< 3 do dst_rgba8[i * 4 + c] = _srgb(src_f32x4[i * 4 + c]) end
+			dst_rgba8[i * 4 + 3] = _byte(src_f32x4[i * 4 + 3])
+		end
+	end
+	export function color_mat3x3_f32x4(dst: *f32, src: *const f32, mat3x3: *const f32, pixel_count: u64)
+		if dst == nil or src == nil or mat3x3 == nil then return end
+		for i in 0 as usize ..< pixel_count as usize do
+			local r = src[i * 4]; local g = src[i * 4 + 1]; local b = src[i * 4 + 2]
+			dst[i * 4] = mat3x3[0] * r + mat3x3[1] * g + mat3x3[2] * b
+			dst[i * 4 + 1] = mat3x3[3] * r + mat3x3[4] * g + mat3x3[5] * b
+			dst[i * 4 + 2] = mat3x3[6] * r + mat3x3[7] * g + mat3x3[8] * b
+			local a = &dst[i * 4 + 3] as *u32; local s = &src[i * 4 + 3] as *const u32; a.* = s.*
+		end
+	end
+	function _blur(desc: *const BlurDesc, vertical: bool)
+		if desc == nil or desc.dst == 0 or desc.src == 0 or desc.weights == 0 then return end
+		local dst = desc.dst as *f32; local src = desc.src as *const f32; local weights = desc.weights as *const f32
+		for y in 0 as usize ..< desc.height as usize do
+			for x in 0 as usize ..< desc.width as usize do
+				local o = (y * desc.width as usize + x) * 4
+				for c in 0 as usize ..< 4 do
+					local v: f32 = 0.0
+					for k in 0 as usize ..< desc.radius as usize * 2 + 1 do
+						local ix = x as i64; local iy = y as i64
+						if vertical then iy += k as i64 - desc.radius as i64 else ix += k as i64 - desc.radius as i64 end
+						if ix < 0 then ix = 0 elseif ix >= desc.width as i64 then ix = desc.width as i64 - 1 end
+						if iy < 0 then iy = 0 elseif iy >= desc.height as i64 then iy = desc.height as i64 - 1 end
+						v += src[(iy as usize * desc.width as usize + ix as usize) * 4 + c] * weights[k]
+					end
+					dst[o + c] = v
+				end
+			end
+		end
+	end
+	export function blur1d_h_f32x4(desc: *const BlurDesc)
+		_blur(desc, false)
+	end
+	export function blur1d_v_f32x4(desc: *const BlurDesc)
+		_blur(desc, true)
+	end
+	function _exp_neg(t: f32): f32
+		if t >= 88.0 then return 0.0 end
+		if t <= 0.0 then return 1.0 end
+		local k = (t * 1.44269504 + 0.5) as u32
+		local r = t - k as f32 * 0.69314718
+		local e: f32 = 1.0; local term: f32 = 1.0
+		for i in 1 ..< 9 do term = term * (0.0 - r) / i as f32; e += term end
+		for i in 0 ..< k do e *= 0.5 end
+		return e
+	end
+	function _clamp_i(v: i64, max: i64): i64
+		if v < 0 then return 0 end
+		if v >= max then return max - 1 end
+		return v
+	end
+	export function atrous_5x5_f32x4(desc: *const AtrousDesc)
+		if desc == nil or desc.dst == 0 or desc.src == 0 or desc.width == 0 or desc.height == 0 then return end
+		local dst = desc.dst as *f32; local src = desc.src as *const f32
+		local norm = desc.normal as *const f32; local depth = desc.depth as *const f32
+		local kernel: [5]f32
+		kernel[0] = 0.0625; kernel[1] = 0.25; kernel[2] = 0.375; kernel[3] = 0.25; kernel[4] = 0.0625
+		for y in 0 as usize ..< desc.height as usize do
+			for x in 0 as usize ..< desc.width as usize do
+				local o = (y * desc.width as usize + x) * 4
+				local sum: [4]f32; sum[0] = 0.0; sum[1] = 0.0; sum[2] = 0.0; sum[3] = 0.0; local sw: f32 = 0.0
+				for ky in 0 as usize ..< 5 do for kx in 0 as usize ..< 5 do
+					local yy = _clamp_i(y as i64 + (ky as i64 - 2) * desc.step_size as i64, desc.height as i64)
+					local xx = _clamp_i(x as i64 + (kx as i64 - 2) * desc.step_size as i64, desc.width as i64)
+					local q = (yy as usize * desc.width as usize + xx as usize) * 4
+					local t: f32 = 0.0
+					if desc.sigma_c > 0.0 then for c in 0 as usize ..< 3 do local d = src[q + c] - src[o + c]; t += d * d / (desc.sigma_c * desc.sigma_c) end end
+					if norm ~= nil and desc.sigma_n > 0.0 then for c in 0 as usize ..< 3 do local d = norm[q + c] - norm[o + c]; t += d * d / (desc.sigma_n * desc.sigma_n) end end
+					if depth ~= nil and desc.sigma_z > 0.0 then local d = depth[q / 4] - depth[o / 4]; t += d * d / (desc.sigma_z * desc.sigma_z) end
+					local w = kernel[ky] * kernel[kx] * _exp_neg(t)
+					for c in 0 as usize ..< 4 do sum[c] += src[q + c] * w end
+					sw += w
+				end end
+				for c in 0 as usize ..< 4 do dst[o + c] = sum[c] / sw end
+			end
+		end
+	end
+	export function swizzle_rb_row(pixels: *u32, count: u64)
+		if pixels == nil or count == 0 then return end
+		asm aarch64 (in(p = pixels @ abi.arg0, n = count @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		_sr_a64_entry:
+			mov x9, x0
+			mov x10, x1
+			addr x11, _rb_mask_neon
+			ldr q2, [x11]
+		.sr_loop8:
+			cmp x10, 8
+			b.lo .sr_check4
+			ldp q0, q1, [x9]
+			tbl v0.16b, {v0.16b}, v2.16b
+			tbl v1.16b, {v1.16b}, v2.16b
+			stp q0, q1, [x9], 32
+			sub x10, x10, 8
+			b .sr_loop8
+		.sr_check4:
+			cmp x10, 4
+			b.lo .sr_tail
+			ldr q0, [x9]
+			tbl v0.16b, {v0.16b}, v2.16b
+			str q0, [x9], 16
+			sub x10, x10, 4
+		.sr_tail:
+			cbz x10, .sr_done
+		.sr_tail_loop:
+			ldrb w11, [x9, 0]
+			ldrb w12, [x9, 2]
+			strb w12, [x9, 0]
+			strb w11, [x9, 2]
+			add x9, x9, 4
+			subs x10, x10, 1
+			b.ne .sr_tail_loop
+		.sr_done:
+		]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, n = count @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		_sr_x64_entry:
+			if_abi win64_x64
+				mov r8, rcx
+				mov r9, rdx
+			else
+				mov r8, rdi
+				mov r9, rsi
+			end
+			lea rax, [rip + _rb_mask_sse2]
+			movdqa xmm3, oword [rax]
+		.sr_loop4:
+			cmp r9, 4
+			jb .sr_tail
+			movdqu xmm0, oword [r8]
+			movdqa xmm1, xmm0
+			pand xmm1, xmm3
+			pxor xmm0, xmm1
+			movdqa xmm2, xmm1
+			psrld xmm1, 16
+			pslld xmm2, 16
+			por xmm1, xmm2
+			por xmm0, xmm1
+			movdqu oword [r8], xmm0
+			add r8, 16
+			sub r9, 4
+			jmp .sr_loop4
+		.sr_tail:
+			test r9, r9
+			jz .sr_done
+		.sr_tail_loop:
+			mov al, byte [r8]
+			mov r10b, byte [r8 + 2]
+			mov byte [r8], r10b
+			mov byte [r8 + 2], al
+			add r8, 4
+			dec r9
+			jnz .sr_tail_loop
+		.sr_done:
+		]=]
+	end
+	export function swizzle_rb_rect(pixels: *u32, stride_px: u64, width: u64, height: u64)
+		if pixels == nil or width == 0 or height == 0 then return end
+		for y in 0 as usize ..< height as usize do swizzle_rb_row(&pixels[y * stride_px as usize], width) end
+	end
+	export function fill_u32_rect(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
+		if pixels == nil then return end
+		local w = dims_wh & 0xffffffff
+		local h = dims_wh >> 32
+		if w == 0 or h == 0 then return end
+		asm aarch64 (in(p = pixels @ abi.arg0, stride = stride_px @ abi.arg1, dims = dims_wh @ abi.arg2, col = color @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		_fr_a64_entry:
+			mov x9, x0
+			lsl x10, x1, 2
+			mov w11, w2
+			lsr x12, x2, 32
+			mov w14, w3
+			dup v0.4s, w14
+		.fr_row:
+			mov x13, x9
+			mov x15, x11
+		.fr_loop8:
+			cmp x15, 8
+			b.lo .fr_check4
+			stp q0, q0, [x13], 32
+			sub x15, x15, 8
+			b .fr_loop8
+		.fr_check4:
+			cmp x15, 4
+			b.lo .fr_tail
+			str q0, [x13], 16
+			sub x15, x15, 4
+		.fr_tail:
+			cbz x15, .fr_next
+		.fr_tail_loop:
+			str w14, [x13], 4
+			subs x15, x15, 1
+			b.ne .fr_tail_loop
+		.fr_next:
+			add x9, x9, x10
+			subs x12, x12, 1
+			b.ne .fr_row
+		]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, stride = stride_px @ abi.arg1, dims = dims_wh @ abi.arg2, col = color @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		_fr_x64_entry:
+			if_abi win64_x64
+				movd xmm0, r9d
+				mov r10, r8
+				mov r11, rdx
+				mov r8, rcx
+			else
+				movd xmm0, ecx
+				mov r10, rdx
+				mov r11, rsi
+				mov r8, rdi
+			end
+			pshufd xmm0, xmm0, 0
+			mov rax, r10
+			mov r10d, r10d
+			shr rax, 32
+			shl r11, 2
+		.fr_row:
+			mov r9, r8
+			mov rdx, r10
+		.fr_loop4:
+			cmp rdx, 4
+			jb .fr_tail
+			movdqu oword [r9], xmm0
+			add r9, 16
+			sub rdx, 4
+			jmp .fr_loop4
+		.fr_tail:
+			test rdx, rdx
+			jz .fr_next
+		.fr_tail_loop:
+			movd dword [r9], xmm0
+			add r9, 4
+			dec rdx
+			jnz .fr_tail_loop
+		.fr_next:
+			add r8, r11
+			dec rax
+			jnz .fr_row
+		]=]
+	end
+	function _mul(a: u32, b: u32): u32
+		local v = a * b + 128
+		return (v + (v >> 8)) >> 8
+	end
+	export function premul_rgba8_to_bgra8(dst: *u8, src: *const u8, count: u64)
+		if dst == nil or src == nil then return end
+		for i in 0 as usize ..< count as usize do
+			local a = src[i * 4 + 3] as u32
+			local r = src[i * 4] as u32; local g = src[i * 4 + 1] as u32; local b = src[i * 4 + 2] as u32
+			dst[i * 4] = _mul(b, a) as u8; dst[i * 4 + 1] = _mul(g, a) as u8; dst[i * 4 + 2] = _mul(r, a) as u8; dst[i * 4 + 3] = a as u8
+		end
+	end
+	export function unpremul_bgra8_to_rgba8(dst: *u8, src: *const u8, count: u64)
+		if dst == nil or src == nil then return end
+		for i in 0 as usize ..< count as usize do
+			local a = src[i * 4 + 3] as u32
+			local b = src[i * 4] as u32; local g = src[i * 4 + 1] as u32; local r = src[i * 4 + 2] as u32
+			if a == 0 then dst[i * 4] = 0; dst[i * 4 + 1] = 0; dst[i * 4 + 2] = 0; dst[i * 4 + 3] = 0; continue end
+			for c in 0 as usize ..< 3 do
+				local v = r
+				if c == 1 then v = g elseif c == 2 then v = b end
+				v = (v * 255 + a / 2) / a; if v > 255 then v = 255 end; dst[i * 4 + c] = v as u8
+			end
+			dst[i * 4 + 3] = a as u8
+		end
+	end
+end
+asm [=[if_arch x86_64]=]
+region text_avx2, exec, requires=avx2
+	asm [=[
+if_abi win64_x64
+_rgba8_to_f32x4_linear_avx2_sysv:
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp rgba8_to_f32x4_linear_avx2
+_f32x4_to_rgba8_linear_avx2_sysv:
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp f32x4_to_rgba8_linear_avx2
+_color_mat3x3_f32x4_avx2_sysv:
+	mov r9, rcx
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp color_mat3x3_f32x4_avx2
+_swizzle_rb_row_avx2_sysv:
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp swizzle_rb_row_avx2
+_swizzle_rb_rect_avx2_sysv:
+	mov r9, rcx
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp swizzle_rb_rect_avx2
+_fill_u32_rect_avx2_sysv:
+	mov r9, rcx
+	mov r8, rdx
+	mov rdx, rsi
+	mov rcx, rdi
+	jmp fill_u32_rect_avx2
+end
+]=]
+	export function rgba8_to_f32x4_linear_avx2(dst_f32x4: *f32, src_rgba8: *const u8, pixel_count: u64)
+		rgba8_to_f32x4_linear(dst_f32x4, src_rgba8, pixel_count)
+	end
+	export function f32x4_to_rgba8_linear_avx2(dst_rgba8: *u8, src_f32x4: *const f32, pixel_count: u64)
+		f32x4_to_rgba8_linear(dst_rgba8, src_f32x4, pixel_count)
+	end
+	export function color_mat3x3_f32x4_avx2(dst: *f32, src: *const f32, mat3x3: *const f32, pixel_count: u64)
+		color_mat3x3_f32x4(dst, src, mat3x3, pixel_count)
+	end
+	export function swizzle_rb_row_avx2(pixels: *u32, count: u64)
+		if pixels == nil or count == 0 then return end
+		asm aarch64 () [=[ ]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, n = count @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		_sr2_x64_entry:
+			if_abi win64_x64
+				mov r8, rcx
+				mov r9, rdx
+			else
+				mov r8, rdi
+				mov r9, rsi
+			end
+			lea rax, [rip + _rb_mask_avx2]
+			vmovdqu ymm2, yword [rax]
+		.sr2_loop8:
+			cmp r9, 8
+			jb .sr2_check4
+			vmovdqu ymm0, yword [r8]
+			vpshufb ymm0, ymm0, ymm2
+			vmovdqu yword [r8], ymm0
+			add r8, 32
+			sub r9, 8
+			jmp .sr2_loop8
+		.sr2_check4:
+			cmp r9, 4
+			jb .sr2_zero
+			vmovdqu xmm0, oword [r8]
+			vpshufb xmm0, xmm0, xmm2
+			vmovdqu oword [r8], xmm0
+			add r8, 16
+			sub r9, 4
+		.sr2_zero:
+			vzeroupper
+			test r9, r9
+			jz .sr2_done
+		.sr2_tail_loop:
+			mov al, byte [r8]
+			mov r10b, byte [r8 + 2]
+			mov byte [r8], r10b
+			mov byte [r8 + 2], al
+			add r8, 4
+			dec r9
+			jnz .sr2_tail_loop
+		.sr2_done:
+		]=]
+	end
+	export function swizzle_rb_rect_avx2(pixels: *u32, stride_px: u64, width: u64, height: u64)
+		if pixels == nil or width == 0 or height == 0 then return end
+		for y in 0 as usize ..< height as usize do swizzle_rb_row_avx2(&pixels[y * stride_px as usize], width) end
+	end
+	export function fill_u32_rect_avx2(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
+		if pixels == nil then return end
+		local w = dims_wh & 0xffffffff
+		local h = dims_wh >> 32
+		if w == 0 or h == 0 then return end
+		asm aarch64 () [=[ ]=]
+		asm x86_64 (in(p = pixels @ abi.arg0, stride = stride_px @ abi.arg1, dims = dims_wh @ abi.arg2, col = color @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		_fr2_x64_entry:
+			if_abi win64_x64
+				vmovd xmm0, r9d
+				mov r10, r8
+				mov r11, rdx
+				mov r8, rcx
+			else
+				vmovd xmm0, ecx
+				mov r10, rdx
+				mov r11, rsi
+				mov r8, rdi
+			end
+			vpbroadcastd ymm0, xmm0
+			mov rax, r10
+			mov r10d, r10d
+			shr rax, 32
+			shl r11, 2
+		.fr2_row:
+			mov r9, r8
+			mov rdx, r10
+		.fr2_loop8:
+			cmp rdx, 8
+			jb .fr2_check4
+			vmovdqu yword [r9], ymm0
+			add r9, 32
+			sub rdx, 8
+			jmp .fr2_loop8
+		.fr2_check4:
+			cmp rdx, 4
+			jb .fr2_tail
+			vmovdqu oword [r9], xmm0
+			add r9, 16
+			sub rdx, 4
+		.fr2_tail:
+			test rdx, rdx
+			jz .fr2_next
+		.fr2_tail_loop:
+			vmovd dword [r9], xmm0
+			add r9, 4
+			dec rdx
+			jnz .fr2_tail_loop
+		.fr2_next:
+			add r8, r11
+			dec rax
+			jnz .fr2_row
+			vzeroupper
+		]=]
+	end
+end
+asm [=[end]=]
+
+
+
+export struct BlurBand
+	pixels: u64
+	width: u32
+	height: u32
+	stride_px: u32
+	radius: u32
+end
+const assert(sizeof(BlurBand) == 24)
+
+region blur, align=16
+	function _blur_min(a: i64, b: i64): i64
+		if a < b then return a end
+		return b
+	end
+	function _blur_row(p: u64, stride: u32, y: i64): *u32
+		return (p + y as u64 * stride as u64 * 4) as *u32
+	end
+	function _blur_sample(spec: *const BlurBand, axis: i64, line: i64, vertical: bool): u32
+		if vertical then
+			if axis < 0 then axis = 0 elseif axis >= spec.height as i64 then axis = spec.height as i64 - 1 end
+			return _blur_row(spec.pixels, spec.stride_px, axis)[line]
+		end
+		if axis < 0 then axis = 0 elseif axis >= spec.width as i64 then axis = spec.width as i64 - 1 end
+		return _blur_row(spec.pixels, spec.stride_px, line)[axis]
+	end
+	function _blur_pack(a: u64, r: u64, g: u64, b: u64, n: u64): u32
+		return (((a + n / 2) / n) as u32 << 24) | (((r + n / 2) / n) as u32 << 16) | (((g + n / 2) / n) as u32 << 8) | ((b + n / 2) / n) as u32
+	end
+	function _blur_band(spec: *const BlurBand, start: u32, stop: u32, scratch: *u32, vertical: bool)
+		if spec == nil or spec.pixels == 0 or scratch == nil or spec.width == 0 or spec.height == 0 or spec.radius == 0 then return end
+		local r = spec.radius as i64; local w = spec.width as i64; local h = spec.height as i64
+		if r > 128 then r = 128 end
+		local length = w; local lines = h
+		if vertical then length = h; lines = w end
+		local n = r * 2 + 1
+		for line in start as i64 ..< _blur_min(stop as i64, lines) do
+			local a: u64 = 0; local rr: u64 = 0; local g: u64 = 0; local b: u64 = 0
+			for k in 0 - r ..< r + 1 do local v = _blur_sample(spec, k, line, vertical); a += (v >> 24) as u64; rr += ((v >> 16) & 255) as u64; g += ((v >> 8) & 255) as u64; b += (v & 255) as u64 end
+			for pos in 0 ..< length do
+				scratch[pos] = _blur_pack(a, rr, g, b, n as u64)
+				local old = _blur_sample(spec, pos - r, line, vertical); local next = _blur_sample(spec, pos + r + 1, line, vertical)
+				a = a - (old >> 24) as u64 + (next >> 24) as u64; rr = rr - ((old >> 16) & 255) as u64 + ((next >> 16) & 255) as u64; g = g - ((old >> 8) & 255) as u64 + ((next >> 8) & 255) as u64; b = b - (old & 255) as u64 + (next & 255) as u64
+			end
+			for pos in 0 ..< length do
+				if vertical then _blur_row(spec.pixels, spec.stride_px, pos)[line] = scratch[pos] else _blur_row(spec.pixels, spec.stride_px, line)[pos] = scratch[pos] end
+			end
+		end
+	end
+	export function backdrop_linear_horiz_band(spec: *const BlurBand, y0: u32, y1: u32, scratch_row: *u32)
+		_blur_band(spec, y0, y1, scratch_row, false)
+	end
+	export function backdrop_linear_vert_band(spec: *const BlurBand, x0: u32, x1: u32, scratch_row: *u32)
+		_blur_band(spec, x0, x1, scratch_row, true)
+	end
+	export function box_separable(pixels: *u32, width: u32, height: u32, stride_px: u32, radius: u32, scratch_row: *u32)
+		local s: BlurBand = { pixels = pixels as u64, width = width, height = height, stride_px = stride_px, radius = radius }
+		_blur_band(&s, 0, height, scratch_row, false); _blur_band(&s, 0, width, scratch_row, true)
+	end
+	export function backdrop_linear(pixels: *u32, width: u32, height: u32, stride_px: u32, radius: u32, scratch_row: *u32)
+		box_separable(pixels, width, height, stride_px, radius, scratch_row)
+	end
+	export function gaussian_css(pixels: *u32, width: u32, height: u32, stride_px: u32, sigma_px: u32, scratch_row: *u32)
+		if sigma_px == 0 then return end
+		local r = (sigma_px * 3 - 1) / 2
+		box_separable(pixels, width, height, stride_px, r, scratch_row)
+	end
+end

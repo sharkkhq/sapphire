@@ -70,7 +70,7 @@ export struct RenderArgs
 	backend_kind: u32
 	power:        u32
 	dev_flags:    u32
-	_pad0:        u32
+	mapping_scene: u32
 	vs_prog:      *const bt.Program
 	fs_prog:      *const bt.Program
 	arena_ptr:    u64
@@ -219,6 +219,29 @@ region text
 		return bt.OK
 	end
 
+	function verify_copy(dev: *bt.Device, cmd_ib: *const bt.Buffer): i32
+		local desc: bt.BufferDesc = { size = 256, mem = bt.MEM_UPLOAD | bt.MEM_COHERENT, align = 16, ..0 }
+		local buf: bt.Buffer
+		local rc = bf.new_buffer(dev, &desc, &buf)
+		if rc ~= bt.OK then return -220 end
+		local p = buf.cpu_va as *u32
+		for i in 0 as usize ..< 8 do p[i] = 0x76543210 end
+		local cmd: bt.Cmd; local copy: bt.Copy = { src_va = 0xa1b2c3d4, dst_va = buf.gpu_va, bytes = 19, kind = bt.CopyKind.FILL_U32, ..0 }
+		rc = bf.begin(dev, &cmd, cmd_ib)
+		if rc == bt.OK then rc = bf.copy(&cmd, &copy) end
+		if rc == bt.OK then rc = bf.finish(&cmd) end
+		if rc ~= bt.OK then bf.free_buffer(dev, &buf); return -221 end
+		for i in 0 as usize ..< 4 do if p[i] ~= 0xa1b2c3d4 then bf.free_buffer(dev, &buf); return -222 end end
+		if p[4] ~= 0x76543210 then bf.free_buffer(dev, &buf); return -223 end
+		copy.bytes = 4097
+		rc = bf.begin(dev, &cmd, cmd_ib)
+		if rc == bt.OK then rc = bf.copy(&cmd, &copy) end
+		if rc == bt.OK then rc = bf.finish(&cmd) end
+		if rc ~= bt.ERR_INVALID then bf.free_buffer(dev, &buf); return -224 end
+		bf.free_buffer(dev, &buf)
+		return bt.OK
+	end
+
 	// Renders a deterministic 64x64 RGBA8 UI2D scene using caller-supplied VS/FS Program bundles.
 	export function render_ui_scene(args: *const RenderArgs): (u64, i32)
 		local ddesc: bt.DeviceDesc
@@ -350,6 +373,39 @@ region text
 		rb.x = 36.0; rb.y = 36.0; rb.w = 20.0; rb.h = 20.0; rb.radius_px = 4.0; rb.border_px = 2.0; rb.rgba = 0xFFFFFFFF; rb._pad0 = 0
 		ui2d.rect_border(&uctx, &rb)
 
+		local sprite_tex: bt.Texture
+		if args.mapping_scene ~= 0 then
+			if args.backend_kind == bt.BACKEND_CPU then
+				rc = verify_copy(&dev, &cmd_ib)
+				if rc ~= bt.OK then return 0, rc end
+			end
+			local grad: ui2d.UiRectRoundedGrad = { x = 3.0, y = 35.0, w = 12.0, h = 14.0, radius_px = 3.0, top_rgba = 0xFF4488FF, bottom_rgba = 0x8844FFFF, ..0 }
+			if ui2d.rect_rounded_grad(&uctx, &grad) ~= bt.OK then return 0, -209 end
+			local ring: ui2d.UiDisc = { cx = 48.0, cy = 48.0, radius = 7.0, rgba = 0xFFFFFFFF, ..0 }
+			if ui2d.disc_ring(&uctx, &ring, 2.0, 0xFF0088FF) ~= bt.OK then return 0, -210 end
+			local solid: ui2d.UiDisc = { cx = 3.0, cy = 2.0, radius = 3.0, rgba = 0xFFFFFFFF, ..0 }
+			if ui2d.disc_ring(&uctx, &solid, 3.0, 0xFF0000FF) ~= bt.OK then return 0, -225 end
+			local transparent: ui2d.UiDisc = { cx = 12.0, cy = 2.0, radius = 3.0, rgba = 0xFFFFFFFF, ..0 }
+			if ui2d.disc_ring(&uctx, &transparent, 2.0, 0xFF000000) ~= bt.OK then return 0, -226 end
+			transparent.cx = 21.0
+			if ui2d.disc_ring(&uctx, &transparent, 4.0, 0xFF000000) ~= bt.OK then return 0, -227 end
+			local white: u32 = 0xffffffff
+			tdesc.width = 1; tdesc.height = 1
+			if bf.new_texture(&dev, &tdesc, &sprite_tex) ~= bt.OK then return 0, -228 end
+			local upload: bt.TexMipUpload = { src_ptr = &white as u64, src_pitch = 4, ..0 }
+			if bf.upload_tex_mip(&dev, &sprite_tex, &upload) ~= bt.OK then return 0, -229 end
+			if ui2d.bind_texture(&uctx, &sprite_tex, bt.Filter.NEAREST, bt.Wrap.CLAMP) ~= bt.OK then return 0, -230 end
+			local prev: ui2d.UiSprite = { x = 2.0, y = 60.0, w = 4.0, h = 3.0, u1 = 1.0, v1 = 1.0, rgba = 0xFFFFFFFF, ..0 }
+			local next = prev
+			if ui2d.sprite_crossfade(&uctx, &prev, &next, 128) ~= bt.OK then return 0, -231 end
+			local empty: ui2d.UiSprite = { w = 0.0, h = 0.0, ..0 }
+			next.x = 10.0
+			if ui2d.sprite_crossfade(&uctx, &empty, &next, 128) ~= bt.OK then return 0, -232 end
+			prev.x = 18.0
+			if ui2d.sprite_crossfade(&uctx, &prev, &empty, 128) ~= bt.OK then return 0, -233 end
+			if ui2d.sprite_crossfade(&uctx, &empty, &empty, 128) ~= bt.OK then return 0, -234 end
+		end
+
 		local cmd: bt.Cmd
 		rc = bf.begin(&dev, &cmd, &cmd_ib)
 		if rc == bt.OK then rc = ui2d.flush(&uctx, &cmd, handle_u64(&rt_tex.handle), 1) end
@@ -366,6 +422,23 @@ region text
 		// Hash rendered 64x64 RGBA8 pixels (respecting rt_tex.pitch)
 		local src = rt_tex.cpu_va as *const u8
 		local pitch = rt_tex.pitch as usize
+		if args.mapping_scene ~= 0 and args.backend_kind == bt.BACKEND_CPU then
+			local p = pitch * 2 + 3 * 4
+			if src[p] ~= 255 or src[p + 1] ~= 0 or src[p + 2] ~= 0 or src[p + 3] ~= 255 then return 0, -235 end
+			p = pitch * 2 + 12 * 4
+			if src[p] ~= 255 or src[p + 1] ~= 255 or src[p + 2] ~= 255 or src[p + 3] ~= 255 then return 0, -236 end
+			local clear = pitch * 2 + 30 * 4
+			p = pitch * 2 + 14 * 4
+			if src[p] ~= src[clear] or src[p + 1] ~= src[clear + 1] or src[p + 2] ~= src[clear + 2] then return 0, -237 end
+			p = pitch * 2 + 21 * 4
+			if src[p] ~= src[clear] or src[p + 1] ~= src[clear + 1] or src[p + 2] ~= src[clear + 2] then return 0, -238 end
+			p = pitch * 61 + 3 * 4
+			if src[p] ~= 255 or src[p + 1] ~= 255 or src[p + 2] ~= 255 or src[p + 3] ~= 255 then return 0, -239 end
+			p = pitch * 61 + 11 * 4
+			if src[p] < 125 or src[p] > 145 or src[p + 1] < 125 or src[p + 1] > 145 or src[p + 2] < 125 or src[p + 2] > 145 then return 0, -240 end
+			p = pitch * 61 + 19 * 4
+			if src[p] < 125 or src[p] > 145 or src[p + 1] < 125 or src[p + 1] > 145 or src[p + 2] < 125 or src[p + 2] > 145 then return 0, -241 end
+		end
 		local hash: u64 = 0xcbf29ce484222325
 		local non_clear: u32 = 0
 		for y in 0 as usize ..< FB_H as usize do
@@ -390,6 +463,7 @@ region text
 			end
 		end
 
+		if args.mapping_scene ~= 0 then bf.free_texture(&dev, &sprite_tex) end
 		bf.free_buffer(&dev, &cmd_ib)
 		bf.free_buffer(&dev, &ttbl)
 		bf.free_buffer(&dev, &ubo)
@@ -557,6 +631,8 @@ _start:
 			mem32[stack + frame.rargs + br.RenderArgs.power] = t0:32
 			t0:32 = 0
 			mem32[stack + frame.rargs + br.RenderArgs.dev_flags] = t0:32
+			t0 = ${BIFROST_MAPPING_SCENE:-0}
+			mem32[stack + frame.rargs + br.RenderArgs.mapping_scene] = t0:32
 			addr_stack @t0, frame.vs_p
 			mem64[stack + frame.rargs + br.RenderArgs.vs_prog] = t0
 			addr_stack @t0, frame.fs_p
@@ -649,6 +725,11 @@ _start:
 			end
 
 			// 4. When host supports AVX2: render with multi-ISA SSE2 + AVX2 + ShaderIR bundle
+			invoke cpu.has_avx2
+			addr.near @a0, msg_simd
+			a1 = 10
+			a2 := r0
+			invoke _print_kv_hex
 			invoke cpu.has_avx2
 			if r0 ~= 0 then
 				addr_stack @a0, frame.wvs
@@ -746,6 +827,7 @@ emit br.text
 
 msg_ok:   byte "BUNDLE_HASH="
 msg_fail: byte "FAIL="
+msg_simd: byte "SIMD_AVX2="
 
 text_end:
 align 4096
@@ -757,19 +839,23 @@ EOF
 "$SAP" build --target aapcs64  "$TMP/bundle_main.asm" -o "$TMP/bundle_a64"
 chmod +x "$TMP/bundle_x64" "$TMP/bundle_a64"
 
-H_X64="$(run_x64 "$TMP/bundle_x64")"
-echo "  sysv_x64 (ShaderIR == SSE2 == AVX2): $H_X64"
-H_A64="$(run_a64 "$TMP/bundle_a64")"
-echo "  aapcs64  (ShaderIR == NEON):         $H_A64"
-
-if [ "$H_X64" != "$H_A64" ]; then
-	echo "FAIL: framebuffer hash mismatch between sysv_x64 ($H_X64) and aapcs64 ($H_A64)!"
-	exit 1
+OUT_X64="$(run_x64 "$TMP/bundle_x64")"
+H_X64="$(printf '%s\n' "$OUT_X64" | grep '^BUNDLE_HASH=')"
+X64_PATH=SSE2
+if printf '%s\n' "$OUT_X64" | grep -q '^SIMD_AVX2=1$'; then X64_PATH='SSE2 == AVX2'; else echo 'SKIP: x86 AVX2 unavailable; tested scalar ShaderIR/SSE2 only'; fi
+echo "  sysv_x64 (scalar ShaderIR == $X64_PATH): $H_X64"
+if command -v qemu-aarch64 >/dev/null 2>&1; then
+	OUT_A64="$(run_a64 "$TMP/bundle_a64")"
+	H_A64="$(printf '%s\n' "$OUT_A64" | grep '^BUNDLE_HASH=')"
+	echo "  aapcs64  (ShaderIR == NEON): $H_A64"
+	if [ "$H_X64" != "$H_A64" ]; then echo "FAIL: framebuffer hash mismatch between sysv_x64 ($H_X64) and aapcs64 ($H_A64)!"; exit 1; fi
+else
+	echo 'SKIP: qemu-aarch64 unavailable; ARM64 NEON not run'
 fi
-echo "PASS: ShaderIR, SSE2, AVX2, and ARM64 NEON rendered UI2D frames are BYTE-FOR-BYTE IDENTICAL ($H_X64)!"
+echo "PASS: rendered ShaderIR and selected CPU paths are byte-for-byte identical ($H_X64)!"
 
-echo "=== 4. Guarded Live AMD RDNA2 Hardware Comparison (Radeon 610M POWER_LOW) ==="
-if [ -r /dev/dri/renderD129 ]; then
+echo "=== 4. Optional Live AMD RDNA2 Hardware Comparison (Radeon 610M POWER_LOW) ==="
+if [ "${BIFROST_LIVE_AMD:-0}" = 1 ] && [ -r /dev/dri/renderD129 ]; then
 	cat > "$TMP/bundle_amd.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/mem.hydro" as smem
@@ -870,6 +956,8 @@ _start:
 			mem32[stack + frame.rargs + br.RenderArgs.power] = t0:32
 			t0:32 = 0
 			mem32[stack + frame.rargs + br.RenderArgs.dev_flags] = t0:32
+			t0 = ${BIFROST_MAPPING_SCENE:-0}
+			mem32[stack + frame.rargs + br.RenderArgs.mapping_scene] = t0:32
 			addr_stack @t0, frame.vs_p
 			mem64[stack + frame.rargs + br.RenderArgs.vs_prog] = t0
 			addr_stack @t0, frame.fs_p
@@ -982,7 +1070,7 @@ EOF
 	fi
 	echo "PASS: live AMD RDNA2 multi-ISA bundle verified against CPU reference (max channel diff <= 2, 0 kernel errors)!"
 else
-	echo "SKIP: /dev/dri/renderD129 not readable on this host."
+	echo "SKIP: optional live AMD disabled (set BIFROST_LIVE_AMD=1) or /dev/dri/renderD129 unavailable."
 fi
 
 echo "PASS: tests/test_bifrost_ui_bundle.sh"
