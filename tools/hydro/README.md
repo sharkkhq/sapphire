@@ -62,6 +62,10 @@ Writers lock the build directory and publish each file by sibling rename, with t
 ./hydro build app/main.hydro --entry tool_main -t sysv_x64 -o tool
 ```
 
+Repeat `-I <dir>` or `--include <dir>` to pass search roots to both Hydro and Sapphire in order. Ordinary relative imports search beside the importing module (including generated assembly) before those roots. `std/` uses the standard library selected by `-S` or auto-discovery.
+
+`--opt none|safe|max` selects Sapphire's final optimization mode. `-g <path>` writes a Defogger sidecar for the resulting image. Use distinct paths for the binary, sidecar, plan and link report. Failed assembly leaves existing outputs intact.
+
 By default `build` selects `main` in the root source. Use `--entry NAME` to select another exported function with the same signature:
 
 ```hydro
@@ -76,7 +80,7 @@ The name must be public in the root module, either declared there or explicitly 
 
 `sysv_x64` and `aapcs64` use `std/host_exe.asm`. The argument and environment arrays are NUL-terminated vectors of pointers into process startup storage, valid for the program's lifetime. `argc` includes the executable name. Linux reports the low eight bits of the returned status to the parent. No C runtime or system linker is needed.
 
-On Linux, `build` defaults to the compiler's native ABI. Use `-t sysv_x64` or `-t aapcs64` to cross-compile. The driver keeps `host.asm`, `main.asm` and library artifacts in the graph cache (use `--out-dir app-cli.hydro-build` for the previous layout). The root uses the selected export for both `host.start_main` and `link app.NAME as image` (including `--prune` and `--link-report FILE`), emits code and constants before page-aligned writable data, then places zero-filled BSS. Hydro invokes `sapphire` next to the compiler or `./sapphire`, forwarding the selected target, standard library and optional `--prune`. Graph cache options work as for `compile --graph`; Sapphire always assembles the final image. Custom startup and layouts still use `compile` and a handwritten root.
+On Linux, `build` defaults to the compiler's native ABI. Use `-t sysv_x64` or `-t aapcs64` to cross-compile. The driver keeps `host.asm`, `main.asm` and library artifacts in the graph cache (use `--out-dir app-cli.hydro-build` for the previous layout). The root uses the selected export for both `host.start_main` and `link app.NAME as image` (including `--prune` and `--link-report FILE`), emits code and constants before page-aligned writable data, then places zero-filled BSS. Hydro invokes `sapphire` next to the compiler or `./sapphire`, forwarding the selected target, standard library, include roots, optimization mode and optional `--prune`, `--link-report` and `-g`. Graph cache options work as for `compile --graph`; Sapphire always assembles the final image. Custom startup and layouts still use `compile` and a handwritten root.
 
 ## Layout
 

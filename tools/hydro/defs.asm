@@ -144,6 +144,8 @@ struct Graph, layout=c
 	host_path: ptr
 	entry_name: ptr
 	report: ptr
+	optimization: ptr
+	symbols: ptr
 	cwd: ptr
 	base: ptr
 	output: ptr

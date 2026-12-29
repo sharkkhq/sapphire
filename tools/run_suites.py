@@ -496,6 +496,8 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-bifrost-tex-wrap", "bash tests/test_bifrost_tex_wrap.sh", 6.0),
         Suite("test-bifrost-tex-scratch", "bash tests/test_bifrost_tex_scratch.sh", 5.0),
         Suite("test-wave1-regressions", "bash tests/hydro/test_wave1_regressions.sh", 3.0),
+        Suite("test-hydro-build-includes-opt-debug", "bash tests/hydro/test_build_includes_opt_debug.sh", 4.0),
+        Suite("test-std-autolink-ergo-scan-parse", "bash tests/hydro/test_std_autolink_ergo_scan_parse.sh", 8.0),
         Suite("test-std-mex-vextra", "bash tests/test_std_mex_vextra.sh", 3.0),
         Suite("test-std-os-poll-hydro", "bash tests/test_std_os_poll_hydro.sh", 3.0),
         Suite("test-std-os-fs-io-hydro", "bash tests/test_std_os_fs_io_hydro.sh", 3.0),

@@ -2579,6 +2579,17 @@ host_main:
                     end
                 end
                 if r0 ~= 0 then
+					t0 = mem64[state + defs.State.graph]
+					if t0 ~= 0 then
+						t0 = mem64[t0 + defs.Graph.executable]
+						if t0 ~= 0 then
+							a0 := cur_arg
+							invoke sys.is_dir
+							if r0 == 0 then
+								goto .bad_include
+							end
+						end
+					end
                     a0 = mem64[state + defs.State.inc_len]
                     a1 = mem64[state + defs.State.inc_cap]
                     if a0 >=u a1 then
@@ -2719,6 +2730,65 @@ host_main:
 						goto .bad_graph
 					end
 					mem64[r0 + defs.Graph.entry_name] = t0
+					idx += 1
+					continue
+				end
+				a0 := cur_arg
+				addr.near @a1, .s_opt
+				invoke cstr_eq
+				if r0 ~= 0 then
+					idx += 1
+					if idx >=s s_argc then
+						goto .bad_opt
+					end
+					cur_arg = mem64[s_argv + idx * 8]
+					a0 := cur_arg
+					addr.near @a1, .s_none
+					invoke cstr_eq
+					if r0 == 0 then
+						a0 := cur_arg
+						addr.near @a1, .s_safe
+						invoke cstr_eq
+					end
+					if r0 == 0 then
+						a0 := cur_arg
+						addr.near @a1, .s_max
+						invoke cstr_eq
+					end
+					if r0 == 0 then
+						goto .bad_opt
+					end
+					invoke _enable_graph
+					t0 = mem64[r0 + defs.Graph.executable]
+					if t0 == 0 then
+						goto .bad_opt
+					end
+					mem64[r0 + defs.Graph.optimization] = cur_arg
+					idx += 1
+					continue
+				end
+				a0 := cur_arg
+				addr.near @a1, .s_symbols
+				invoke cstr_eq
+				if r0 ~= 0 then
+					idx += 1
+					if idx >=s s_argc then
+						goto .bad_symbols
+					end
+					invoke _enable_graph
+					t0 = mem64[r0 + defs.Graph.executable]
+					if t0 == 0 then
+						goto .bad_symbols
+					end
+					cur_arg = mem64[s_argv + idx * 8]
+					t0 = mem8[cur_arg]
+					if t0 == 0 then
+						goto .bad_symbols
+					end
+					if t0 == '-' then
+						goto .bad_symbols
+					end
+					mem64[r0 + defs.Graph.symbols] = cur_arg
 					idx += 1
 					continue
 				end
@@ -3212,9 +3282,25 @@ host_main:
             end
             goto .done
 
+.bad_include:
+			a0 = 2
+			addr.near @a1, .s_err_include
+			invoke sys.write_cstr
+			a0 = 2
+			a1 := cur_arg
+			invoke sys.write_cstr
+			addr.near @a1, .s_include_end
+			goto .bad_option
+.bad_opt:
+			addr.near @a1, .s_err_mode
+			goto .bad_option
+.bad_symbols:
+			addr.near @a1, .s_err_symbols
+			goto .bad_option
 .bad_graph:
-            a0 = 2
             addr.near @a1, .s_err_graph
+.bad_option:
+			a0 = 2
             invoke sys.write_cstr
             r0 = 1
             goto .done
@@ -3296,7 +3382,15 @@ host_main:
 .s_err_target_cmd: byte "hydro: -t/--target is only valid for compile and check\n", 0
 .s_err_target_val: byte "hydro: unknown -t/--target value (expected portable, aapcs64, sysv_x64, darwin_a64, darwin_x64, win64_x64, or win64_a64)\n", 0
 .s_err_I_arg:      byte "hydro: missing argument for -I/--include\n", 0
-.s_err_I_max:      byte "hydro: too many -I/--include directories\n", 0
+.s_err_include: byte "hydro: missing or inaccessible -I/--include directory: ", 0
+.s_include_end: byte 10, 0
+.s_opt: byte "--opt", 0
+.s_none: byte "none", 0
+.s_safe: byte "safe", 0
+.s_max: byte "max", 0
+.s_symbols: byte "-g", 0
+.s_err_mode: byte "hydro build: --opt requires none, safe or max\n", 0
+.s_err_symbols: byte "hydro build: -g requires a Defogger output path\n", 0
 .s_err_S_arg:      byte "hydro: missing argument for -S/--std\n", 0
 .s_err_extra:      byte "hydro: unexpected extra argument\n", 0
 .s_err_mf_stdin:   byte "hydro: -MF with stdin requires -o <output> or -MT <target>\n", 0
@@ -3309,7 +3403,10 @@ host_main:
     byte "Usage:\n"
     byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>] [-MF <depfile>] [-MT <target>] [--plan <file>] [--reproducible]\n"
     byte "  hydro compile <in.hydro> --graph [--out-dir DIR] [-t TARGET] [--plan FILE] [--no-cache] [--explain]\n"
-    byte "  hydro build   <in.hydro> [--entry NAME] [-t sysv_x64|aapcs64] -o FILE [--out-dir DIR] [--plan FILE] [--link-report FILE] [--prune] [--no-cache] [--explain]\n"
+    byte "  hydro build   <in.hydro> [--entry NAME] [-t sysv_x64|aapcs64] -o FILE [-I DIR]... [--opt MODE] [-g FILE] [--out-dir DIR] [--plan FILE] [--link-report FILE] [--prune] [--no-cache] [--explain]\n"
+	byte "    -I, --include <dir>  Repeatable in both stages: importing directory (including generated modules) first, then roots in order. std/ uses the standard library (-S).\n"
+	byte "    --opt none|safe|max  Sapphire optimization mode (default: none)\n"
+	byte "    -g <path>            Write a Defogger symbol sidecar for the executable\n"
     byte "  hydro lex     <in.hydro> [-o, --output <out>]\n"
     byte "  hydro parse   <in.hydro> [-o, --output <out>]\n"
     byte "  hydro check   <in.hydro|-> [--json] [-t, --target ...] [-I, --include <dir>] [-S, --std <dir>]\n"

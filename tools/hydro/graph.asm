@@ -710,6 +710,18 @@ _prepare:
 			end
 			a0 = 0
 			invoke sys.out_ch
+			a0 = mem64[build + defs.Graph.optimization]
+			if a0 ~= 0 then
+				invoke sys.out_json_cstr
+			end
+			a0 = 0
+			invoke sys.out_ch
+			a0 = mem64[build + defs.Graph.symbols]
+			if a0 ~= 0 then
+				invoke sys.out_json_cstr
+			end
+			a0 = 0
+			invoke sys.out_ch
 			// Include transitive assembly contracts even when reached only by aliases.
 			left = mem64[state + defs.State.mod_cache_cnt]
 			entry = mem64[state + defs.State.mod_cache]
