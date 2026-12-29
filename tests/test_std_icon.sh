@@ -98,7 +98,7 @@ python3 "$ROOT/tools/svg2sapphire.py" \
 
 echo "=== 3. Import-Only 0-Byte Guarantee & PIC org-Invariance Check ==="
 cat > "$TMP/import_only.asm" <<EOF
-import "std/draw2d/icon.hydro" as ico
+import "std/bifrost/ui2d_ops.hydro" as ico
 import "$TMP/ui_icons.asm" as atlas
 EOF
 
@@ -131,12 +131,12 @@ echo "PASS: 0-byte import & 100% PIC org-invariance verified on aapcs64 & sysv_x
 
 echo "=== 4. Multi-Target Contract Verification ==="
 cat > "$TMP/check_icon.asm" <<EOF
-import "std/draw2d/icon.hydro" as ico
+import "std/bifrost/ui2d_ops.hydro" as ico
 import "$TMP/ui_icons.asm" as atlas
 
 org 0x400000
 
-emit ico.text
+emit ico.icon
 emit atlas.text
 EOF
 
@@ -158,7 +158,7 @@ echo "=== 5. Build & Run Dual-Arch Freestanding W^X ELF64 Runtime Test ==="
 cat > "$TMP/test_icon.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/draw2d/icon.hydro" as ico
+import "std/bifrost/ui2d_ops.hydro" as ico
 import "$TMP/ui_icons.asm" as atlas
 
 org 0x400000
@@ -166,7 +166,7 @@ org 0x400000
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
 
-emit ico.text
+emit ico.icon
 emit atlas.text
 
 contract sys_exit_group
@@ -228,7 +228,7 @@ _start:
         a0 = sv0
         movi @a1, 0xdeadbeef00000003
         movi @a2, 0xcafebabe00000000
-        invoke ico.get
+        invoke ico.icon_get
         if r0 == 0 then
             a0 = 2
             invoke fail_code
@@ -249,7 +249,7 @@ _start:
         a0 = sv0
         a1 = sv1
         a2 = atlas.UI_ICONS_ID_RING
-        invoke ico.get
+        invoke ico.icon_get
         if r0 == 0 then
             a0 = 5
             invoke fail_code
@@ -274,7 +274,7 @@ _start:
         a0 = sv0
         a1 = sv1
         a2 = atlas.UI_ICONS_ID_ARC_BADGE
-        invoke ico.get
+        invoke ico.icon_get
         if r0 == 0 then
             a0 = 9
             invoke fail_code
@@ -299,7 +299,7 @@ _start:
         a0 = sv0
         a1 = sv1
         a2 = 3
-        invoke ico.get
+        invoke ico.icon_get
         if r0 ~= 0 then
             a0 = 13
             invoke fail_code
@@ -311,7 +311,7 @@ _start:
         a0 = 0
         a1 = 3
         a2 = 0
-        invoke ico.get
+        invoke ico.icon_get
         if r0 ~= 0 then
             a0 = 15
             invoke fail_code
@@ -326,7 +326,7 @@ _start:
         a3 = 4
         a4 = 0
         a5 = 0
-        invoke ico.dilate_bold
+        invoke ico.icon_dilate_bold
         if r0 ~= 0 then
             a0 = 20
             invoke fail_code
@@ -339,7 +339,7 @@ _start:
         a3 = 2
         a4 = 4
         a5 = 8
-        invoke ico.dilate_bold
+        invoke ico.icon_dilate_bold
         movi @t0, -1
         if r0 ~= t0 then
             a0 = 21
@@ -386,7 +386,7 @@ _start:
         a3 = 2
         a4 = 8
         a5 = 8
-        invoke ico.dilate_bold
+        invoke ico.icon_dilate_bold
         if r0 ~= 0 then
             a0 = 22
             invoke fail_code
@@ -437,7 +437,7 @@ _start:
         a3 = 2
         a4 = 8
         a5 = 8
-        invoke ico.dilate_bold
+        invoke ico.icon_dilate_bold
         if r0 ~= 0 then
             a0 = 30
             invoke fail_code

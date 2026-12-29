@@ -49,6 +49,13 @@ The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
   suffixes in lexical order), then names in glyph order. `Name.ordinal` is zero
   for a literal name, otherwise one plus the decimal suffix. UTF-8 names are
   quoted and escaped; ASCII control characters are rejected.
+- `std/font/glyf3_convert.hydro`: `sfnt` converts static TrueType outlines in
+  two passes (nil output measures; the caller supplies the final buffer). It
+  prefers Unicode cmaps over Windows Symbol, validates ordered, unique codepoint
+  ranges and complete coordinate streams, and supports scaled or unscaled
+  component offsets. Composite expansion is limited to 32 levels and 1024
+  component expansions per glyph; malformed data and arithmetic overflow return
+  `INVALID`.
 - `std/font/glyf3_icon.hydro`: `write` compiles one layered icon to a v3
   pack, including metadata, outline deltas, layer costs and CRC32C. The CLI
   selects this path for `.glyf` output. For VEX input, call `glyf3_vex.read_icon`

@@ -43,6 +43,8 @@ import "std/draw2d/surface.hydro" as surfmod
 import "std/draw2d/tonemap.hydro" as tonemap
 import "std/font/glyf3.hydro" as glyf3
 import "std/font/glyf3_draw.hydro" as glyf3_draw
+import "std/bifrost/surface.hydro" as bfsurf
+import "std/bifrost/color.hydro" as bfcolor
 import "std/vex/vex.hydro" as vex
 import "std/os/time.asm" as ostime
 
@@ -429,7 +431,7 @@ region text
 		blit.set_clip(&sf, 2, 2, 78, 30)
 
 		local target: glyf3_draw.Target = {
-			surface = &sf,
+			surface = &sf as *bfsurf.BlitSurface,
 			bytes = total * 4,
 			x = 4,
 			baseline = 24,
@@ -525,7 +527,7 @@ region text
 			flags = 0,
 			out_diag = &diag as u64
 		}
-		if vex.render(&sf, &spec) ~= vex.ERR_OK then return 0, 72 end
+		if vex.render(&sf as *bfsurf.BlitSurface, &spec) ~= vex.ERR_OK then return 0, 72 end
 		return fnv_u32_arr(FNV_OFFSET, buf, total), 0
 	end
 
@@ -984,7 +986,7 @@ region text
 		}
 		t0 = ostime.clock_monotonic_ns()
 		for i in 0 as u64 ..< 20 do
-			vex.render(&sf64, &vspec)
+			vex.render(&sf64 as *bfsurf.BlitSurface, &vspec)
 		end
 		t1 = ostime.clock_monotonic_ns()
 		emit_bench(acc, "vex_render_64x64_scalar", 23, t1 - t0, 20)
@@ -1114,6 +1116,8 @@ import "std/draw2d/surface.hydro" as surfmod
 import "std/draw2d/tonemap.hydro" as tonemap
 import "std/font/glyf3.hydro" as glyf3
 import "std/font/glyf3_draw.hydro" as glyf3_draw
+import "std/bifrost/surface.hydro" as bfsurf
+import "std/bifrost/color.hydro" as bfcolor
 import "std/vex/vex.hydro" as vex
 import "$TMP/baseline.asm" as base
 
@@ -1221,6 +1225,9 @@ emit surfmod.text
 emit tonemap.text
 emit glyf3.text
 emit glyf3_draw.text
+emit bfsurf.text
+emit bfcolor.text
+emit bfcolor.rodata
 emit vex.text
 emit base.text
 

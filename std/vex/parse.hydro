@@ -9,7 +9,7 @@ import "std/enc/codec.hydro" as codec
 import "std/image/types.asm" as imgt
 import "std/image/png.hydro" as png
 import "std/math/fixed.hydro" as math
-import "std/draw2d/color.hydro" as color
+import "std/bifrost/color.hydro" as color
 import "std/vex/rast.hydro" as rast
 
 export const STREAM_TOP: u32 = 0

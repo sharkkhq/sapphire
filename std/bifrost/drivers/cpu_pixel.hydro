@@ -1,5 +1,7 @@
 module_version 1, 0, 0
 
+import "std/bifrost/pixel.hydro" as pixel
+
 asm [=[
 if_abi win64_x64
 contract _rgba8_to_f32x4_linear_sysv
@@ -726,70 +728,23 @@ asm [=[end]=]
 
 
 
-export struct BlurBand
-	pixels: u64
-	width: u32
-	height: u32
-	stride_px: u32
-	radius: u32
-end
-const assert(sizeof(BlurBand) == 24)
+export type BlurBand = pixel.BlurBand
 
 region blur, align=16
-	function _blur_min(a: i64, b: i64): i64
-		if a < b then return a end
-		return b
-	end
-	function _blur_row(p: u64, stride: u32, y: i64): *u32
-		return (p + y as u64 * stride as u64 * 4) as *u32
-	end
-	function _blur_sample(spec: *const BlurBand, axis: i64, line: i64, vertical: bool): u32
-		if vertical then
-			if axis < 0 then axis = 0 elseif axis >= spec.height as i64 then axis = spec.height as i64 - 1 end
-			return _blur_row(spec.pixels, spec.stride_px, axis)[line]
-		end
-		if axis < 0 then axis = 0 elseif axis >= spec.width as i64 then axis = spec.width as i64 - 1 end
-		return _blur_row(spec.pixels, spec.stride_px, line)[axis]
-	end
-	function _blur_pack(a: u64, r: u64, g: u64, b: u64, n: u64): u32
-		return (((a + n / 2) / n) as u32 << 24) | (((r + n / 2) / n) as u32 << 16) | (((g + n / 2) / n) as u32 << 8) | ((b + n / 2) / n) as u32
-	end
-	function _blur_band(spec: *const BlurBand, start: u32, stop: u32, scratch: *u32, vertical: bool)
-		if spec == nil or spec.pixels == 0 or scratch == nil or spec.width == 0 or spec.height == 0 or spec.radius == 0 then return end
-		local r = spec.radius as i64; local w = spec.width as i64; local h = spec.height as i64
-		if r > 128 then r = 128 end
-		local length = w; local lines = h
-		if vertical then length = h; lines = w end
-		local n = r * 2 + 1
-		for line in start as i64 ..< _blur_min(stop as i64, lines) do
-			local a: u64 = 0; local rr: u64 = 0; local g: u64 = 0; local b: u64 = 0
-			for k in 0 - r ..< r + 1 do local v = _blur_sample(spec, k, line, vertical); a += (v >> 24) as u64; rr += ((v >> 16) & 255) as u64; g += ((v >> 8) & 255) as u64; b += (v & 255) as u64 end
-			for pos in 0 ..< length do
-				scratch[pos] = _blur_pack(a, rr, g, b, n as u64)
-				local old = _blur_sample(spec, pos - r, line, vertical); local next = _blur_sample(spec, pos + r + 1, line, vertical)
-				a = a - (old >> 24) as u64 + (next >> 24) as u64; rr = rr - ((old >> 16) & 255) as u64 + ((next >> 16) & 255) as u64; g = g - ((old >> 8) & 255) as u64 + ((next >> 8) & 255) as u64; b = b - (old & 255) as u64 + (next & 255) as u64
-			end
-			for pos in 0 ..< length do
-				if vertical then _blur_row(spec.pixels, spec.stride_px, pos)[line] = scratch[pos] else _blur_row(spec.pixels, spec.stride_px, line)[pos] = scratch[pos] end
-			end
-		end
-	end
+	emit pixel.blur
 	export function backdrop_linear_horiz_band(spec: *const BlurBand, y0: u32, y1: u32, scratch_row: *u32)
-		_blur_band(spec, y0, y1, scratch_row, false)
+		pixel.backdrop_linear_horiz_band(spec, y0, y1, scratch_row)
 	end
 	export function backdrop_linear_vert_band(spec: *const BlurBand, x0: u32, x1: u32, scratch_row: *u32)
-		_blur_band(spec, x0, x1, scratch_row, true)
+		pixel.backdrop_linear_vert_band(spec, x0, x1, scratch_row)
 	end
 	export function box_separable(pixels: *u32, width: u32, height: u32, stride_px: u32, radius: u32, scratch_row: *u32)
-		local s: BlurBand = { pixels = pixels as u64, width = width, height = height, stride_px = stride_px, radius = radius }
-		_blur_band(&s, 0, height, scratch_row, false); _blur_band(&s, 0, width, scratch_row, true)
+		pixel.box_separable(pixels, width, height, stride_px, radius, scratch_row)
 	end
 	export function backdrop_linear(pixels: *u32, width: u32, height: u32, stride_px: u32, radius: u32, scratch_row: *u32)
-		box_separable(pixels, width, height, stride_px, radius, scratch_row)
+		pixel.backdrop_linear(pixels, width, height, stride_px, radius, scratch_row)
 	end
 	export function gaussian_css(pixels: *u32, width: u32, height: u32, stride_px: u32, sigma_px: u32, scratch_row: *u32)
-		if sigma_px == 0 then return end
-		local r = (sigma_px * 3 - 1) / 2
-		box_separable(pixels, width, height, stride_px, r, scratch_row)
+		pixel.gaussian_css(pixels, width, height, stride_px, sigma_px, scratch_row)
 	end
 end

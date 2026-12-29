@@ -14,7 +14,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 cat > "$TMP/test.hydro" <<'EOF'
 import "std/font/glyf.hydro" as font
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/surface.hydro" as blit
 
 region text
 	export function run(pack: *u8, length: u64, cache: *u8, pixels: *u32): i64
@@ -74,7 +74,7 @@ import "std/os/io.asm" as osio
 import "std/compress/deflate.hydro" as deflate
 import "std/hash/crc32c.hydro" as crc32c
 import "std/math/fixed.hydro" as fixed
-import "std/draw2d/color.hydro" as color
+import "std/bifrost/color.hydro" as color
 import "./test.asm" as test
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE

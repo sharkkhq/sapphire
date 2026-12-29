@@ -49,7 +49,7 @@ import "defogger/ui/gpu_views.asm" as gvw
 import "defogger/ui/model_offline.asm" as off
 import "defogger/ui/font8x16.asm" as font
 import "std/fmt.hydro" as stdfmt
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/surface.hydro" as blit
 import "std/font/ttf.hydro" as ttf
 import "defogger/ui/raster.asm" as rast
 import "std/os/xkb.hydro" as xkb

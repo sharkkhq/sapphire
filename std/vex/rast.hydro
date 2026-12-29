@@ -4,10 +4,9 @@
 
 module_version 1, 0, 0
 
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/color.hydro" as color
 import "std/math/fixed.hydro" as math
-import "std/draw2d/color.hydro" as color
-import "std/draw2d/blur.hydro" as effects
+import "std/bifrost/pixel.hydro" as effects
 
 // ============================================================================
 // Public Constants & Error Codes
@@ -358,6 +357,7 @@ _rast_rodata_anchor:
 end
 
 region text, align=16
+	emit effects.blur
 	inline function _abs64(v: i64): u64
 		if v < 0 then
 			return (-v) as u64
@@ -2514,7 +2514,7 @@ region text, align=16
 				_composite_mask_paint(ctx, s_mask, &bb_s, &tgt)
 			end
 
-			blit.premul_buffer(tmp_buf, tmp_w * tmp_h)
+			color.premul_buffer(tmp_buf, tmp_w * tmp_h)
 			local max_d = tmp_w
 			if tmp_h > max_d then max_d = tmp_h end
 			local scr_raw = arena_alloc(ctx, max_d << 2)
@@ -2539,7 +2539,7 @@ region text, align=16
 						if pval ~= 0 then
 							local dx_p = tmp_ox + (px as i64)
 							if dx_p >= 0 and dx_p < cur_w then
-								local straight = blit.unpremul_px(pval)
+								local straight = color.unpremul_px(pval)
 								local cov: u32 = 255
 								if cur_clip ~= nil then
 									cov = cur_clip[(dy * cur_w + dx_p) as u64] as u32

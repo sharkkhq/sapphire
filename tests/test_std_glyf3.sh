@@ -24,7 +24,7 @@ cmp "$TMP/signal.glyf" "$TMP/roundtrip.glyf"
 cat > "$TMP/test.hydro" <<'EOF'
 import "std/font/glyf3.hydro" as font
 import "std/font/glyf3_draw.hydro" as draw
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/surface.hydro" as blit
 
 import "std/font/glyf3_meta.hydro" as meta
 import "std/font/glyf3_pack.hydro" as packs
@@ -153,8 +153,8 @@ import "std/str.hydro" as strings
 import "std/fmt.hydro" as fmt
 import "std/font/glyf3.hydro" as font
 import "std/font/glyf3_draw.hydro" as draw
-import "std/draw2d/blit.hydro" as blit
-import "std/draw2d/color.hydro" as color
+import "std/bifrost/surface.hydro" as blit
+import "std/bifrost/color.hydro" as color
 import "std/hash/crc32c.hydro" as crc
 import "std/enc/codec.hydro" as codec
 import "./test.asm" as test

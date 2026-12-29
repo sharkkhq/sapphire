@@ -1,0 +1,554 @@
+// Freestanding artwork and TrueType outline to GLYF 3 conversion. No allocation.
+module_version 1, 0, 0
+
+import "std/font/glyf3.hydro" as font
+import "std/font/glyf3_icon.hydro" as icons
+import "std/font/glyf3_source.hydro" as source
+import "std/font/glyf3_pack.hydro" as packs
+import "std/font/sfnt.hydro" as sfntmod
+import "std/svg/document.hydro" as svgdoc
+import "std/vex/filled.hydro" as filled
+import "std/ds/writer.hydro" as writer
+
+export const OK: u32 = font.OK
+export const INVALID: u32 = font.INVALID
+export const NO_SPACE: u32 = font.NO_SPACE
+export const UNSUPPORTED: u32 = 2
+
+region text
+	// Returns path bytes and stores the required part count in icon.count. Call
+	// with parts/paths nil; then provide that many parts and path bytes to svg.
+	export function svg_measure(data: *const u8, length: usize, vector: bool, icon: *icons.Icon): (usize, u32)
+		if icon == nil then return 0, INVALID end
+		if icon.parts ~= nil or icon.paths ~= nil then return 0, INVALID end
+		icon.count = 0
+		icon.length = 0
+		local b: source.Builder
+		source.init(&b, icon, nil, 0, 0)
+		local status: u32 = 0
+		if vector then status = filled.read_validated(data, length, &b.sink)
+		else status = svgdoc.read_filled(data, length, &b.sink) end
+		if status ~= 0 then return 0, status end
+		local size, result = source.finish(&b, 0)
+		if result == font.NO_SPACE then result = OK end
+		return size, result
+	end
+
+	// Caller supplies icon parts and path storage (as measured above). A nil
+	// output measures the final binary; a short output still reports its size.
+	export function svg(data: *const u8, length: usize, vector: bool, code: u32, icon: *icons.Icon, output: *u8, capacity: usize): (usize, u32)
+		if icon == nil or icon.parts == nil or icon.paths == nil then return 0, INVALID end
+		local b: source.Builder
+		source.init(&b, icon, nil, 0, 0)
+		local status: u32 = 0
+		if vector then status = filled.read_validated(data, length, &b.sink)
+		else status = svgdoc.read_filled(data, length, &b.sink) end
+		if status ~= 0 then return 0, status end
+		local size, result = source.finish(&b, code)
+		if result ~= font.OK then return 0, result end
+		if size ~= icon.length as usize then return 0, INVALID end
+		local written, result_code = icons.write(icon, code, output, capacity)
+		return written, result_code
+	end
+
+	function u16(p: *const u8, at: usize): u32
+		return ((p[at] as u32) << 8) | p[at + 1] as u32
+	end
+	function i16(p: *const u8, at: usize): i64
+		return u16(p, at) as i16 as i64
+	end
+	function u32be(p: *const u8, at: usize): u32
+		return (u16(p, at) << 16) | u16(p, at + 2)
+	end
+	function coord(value: i64): bool
+		return value >= -32768 and value <= 32767
+	end
+	function put(w: *writer.Writer, value: u8)
+		writer.put_byte(w, value)
+	end
+	function delta(w: *writer.Writer, value: i64)
+		local n = (value * 2) as u32
+		if value < 0 then n = ~n end
+		while n >= 128 do
+			put(w, (128 | (n & 127)) as u8)
+			n >>= 7
+		end
+		put(w, n as u8)
+	end
+	struct Face
+		loca: sfntmod.Table
+		glyf: sfntmod.Table
+		hmtx: sfntmod.Table
+		cmap: sfntmod.Table
+		map: *const u8
+		map_size: usize
+		format: u32
+		count: u32
+		metrics: u32
+		loca_format: u32
+		units: u32
+		ascent: u32
+		descent: u32
+		weight: u32
+	end
+
+	function open(f: *Face, data: *const u8, length: usize, index: u32): u32
+		local container: sfntmod.Container
+		local face: sfntmod.Face
+		local head: sfntmod.Table
+		local hhea: sfntmod.Table
+		local maxp: sfntmod.Table
+		local os2: sfntmod.Table
+		if sfntmod.open(&container, data, length) ~= sfntmod.OK or sfntmod.select_face(&face, &container, index) ~= sfntmod.OK then return INVALID end
+		if face.version ~= sfntmod.TRUETYPE and face.version ~= sfntmod.TRUE then return UNSUPPORTED end
+		if sfntmod.find_table(&face, sfntmod.TAG_HEAD, &head) ~= sfntmod.OK or head.length < 54 then return INVALID end
+		if sfntmod.find_table(&face, sfntmod.TAG_HHEA, &hhea) ~= sfntmod.OK or hhea.length < 36 then return INVALID end
+		if sfntmod.find_table(&face, sfntmod.TAG_MAXP, &maxp) ~= sfntmod.OK or maxp.length < 6 then return INVALID end
+		if sfntmod.find_table(&face, sfntmod.TAG_LOCA, &f.loca) ~= sfntmod.OK or sfntmod.find_table(&face, sfntmod.TAG_GLYF, &f.glyf) ~= sfntmod.OK then return INVALID end
+		if sfntmod.find_table(&face, sfntmod.TAG_HMTX, &f.hmtx) ~= sfntmod.OK or sfntmod.find_table(&face, sfntmod.TAG_CMAP, &f.cmap) ~= sfntmod.OK then return INVALID end
+		f.units = u16(head.data, 18)
+		f.loca_format = u16(head.data, 50)
+		f.count = u16(maxp.data, 4)
+		f.metrics = u16(hhea.data, 34)
+		local a = i16(hhea.data, 4)
+		local d = i16(hhea.data, 6)
+		if f.units == 0 or f.count == 0 or f.loca_format > 1 or f.metrics == 0 or f.metrics > f.count or a <= 0 or d > 0 then return INVALID end
+		f.ascent = a as u32
+		f.descent = (0 - d) as u32
+		f.weight = 400
+		if sfntmod.find_table(&face, sfntmod.TAG_OS2, &os2) == sfntmod.OK and os2.length >= 6 then f.weight = u16(os2.data, 4) end
+		if f.weight == 0 or f.weight > 1000 then return INVALID end
+		if (f.count as usize + 1) * ((2 as usize) << (f.loca_format as usize)) > f.loca.length as usize or (f.metrics as usize * 4 + (f.count - f.metrics) as usize * 2) > f.hmtx.length as usize then return INVALID end
+		if f.cmap.length < 4 then return INVALID end
+		local records = u16(f.cmap.data, 2)
+		if 4 + records as usize * 8 > f.cmap.length as usize then return INVALID end
+		local best: u32 = 0
+		local malformed = false
+		for i in 0 ..< records do
+			local at = 4 + i as usize * 8
+			local platform = u16(f.cmap.data, at)
+			local encoding = u16(f.cmap.data, at + 2)
+			local offset = u32be(f.cmap.data, at + 4) as usize
+			if offset > f.cmap.length as usize - 4 or (platform ~= 0 and platform ~= 3) then continue end
+			local map = &f.cmap.data[offset]
+			local format = u16(map, 0)
+			local size: usize = 0
+			if format == 12 then
+				if offset + 16 > f.cmap.length as usize then malformed = true; continue end
+				size = u32be(map, 4) as usize
+			elseif format == 4 then
+				if offset + 14 > f.cmap.length as usize then malformed = true; continue end
+				size = u16(map, 2) as usize
+			else continue end
+			if (format == 12 and size < 16) or (format == 4 and size < 14) or size > f.cmap.length as usize - offset then malformed = true; continue end
+			local rank: u32 = 0
+			if platform == 0 then rank = 100
+			elseif encoding == 10 then rank = 80
+			elseif encoding == 1 then rank = 60
+			elseif encoding == 0 then rank = 20
+			else continue end
+			if format == 12 then rank += 10 end
+			if rank > best then best = rank; f.map = map; f.map_size = size; f.format = format end
+		end
+		if best == 0 then
+			if malformed then return INVALID end
+			return UNSUPPORTED
+		end
+		return OK
+	end
+
+	function glyph(f: *const Face, id: u32): (*const u8, usize)
+		if id >= f.count then return nil, 0 end
+		local a: u32 = 0
+		local b: u32 = 0
+		if f.loca_format == 0 then
+			a = u16(f.loca.data, id as usize * 2) * 2
+			b = u16(f.loca.data, id as usize * 2 + 2) * 2
+		else
+			a = u32be(f.loca.data, id as usize * 4)
+			b = u32be(f.loca.data, id as usize * 4 + 4)
+		end
+		if b < a or b as usize > f.glyf.length as usize then return nil, 0 end
+		if a == b then return f.loca.data, 0 end
+		return &f.glyf.data[a], (b - a) as usize
+	end
+
+	struct Path
+		w: writer.Writer
+		x: i64
+		y: i64
+		commands: u64
+		status: u32
+	end
+	function command(p: *Path, kind: u8, x: i64, y: i64)
+		if p.status ~= OK then return end
+		if not coord(x) or not coord(y) then p.status = INVALID; return end
+		put(&p.w, kind)
+		if kind ~= font.CLOSE and kind ~= font.OPEN then
+			delta(&p.w, x - p.x)
+			delta(&p.w, y - p.y)
+			p.x = x
+			p.y = y
+		end
+		p.commands += 1
+	end
+
+	function quad(path: *Path, cx: i64, cy: i64, x: i64, y: i64)
+		if path.status ~= OK then return end
+		if not coord(cx) or not coord(cy) or not coord(x) or not coord(y) then path.status = INVALID; return end
+		put(&path.w, font.QUAD)
+		delta(&path.w, cx - path.x); delta(&path.w, cy - path.y)
+		delta(&path.w, x - cx); delta(&path.w, y - cy)
+		path.x = x; path.y = y; path.commands += 1
+	end
+
+	struct Point
+		x: i64
+		y: i64
+		flag: u8
+	end
+	struct Cursor
+		flags: usize
+		x_start: usize
+		x: usize
+		y: usize
+		size: usize
+		remaining: u32
+		flag: u8
+		vx: i64
+		vy: i64
+	end
+	function next(p: *const u8, c: *Cursor, result: *Point): u32
+		if c.remaining == 0 then
+			if c.flags >= c.x_start then return INVALID end
+			c.flag = p[c.flags]; c.flags += 1
+			c.remaining = 1
+			if (c.flag & 8) ~= 0 then
+				if c.flags >= c.x_start then return INVALID end
+				c.remaining += p[c.flags] as u32; c.flags += 1
+			end
+		end
+		c.remaining -= 1
+		if (c.flag & 2) ~= 0 then
+			if c.x >= c.y then return INVALID end
+			local d = p[c.x] as i64; c.x += 1
+			if (c.flag & 16) == 0 then d = -d end
+			c.vx += d
+		elseif (c.flag & 16) == 0 then
+			if c.x + 2 > c.y then return INVALID end
+			c.vx += i16(p, c.x); c.x += 2
+		end
+		if (c.flag & 4) ~= 0 then
+			if c.y >= c.size then return INVALID end
+			local d = p[c.y] as i64; c.y += 1
+			if (c.flag & 32) == 0 then d = -d end
+			c.vy += d
+		elseif (c.flag & 32) == 0 then
+			if c.y + 2 > c.size then return INVALID end
+			c.vy += i16(p, c.y); c.y += 2
+		end
+		result.x = c.vx; result.y = c.vy; result.flag = c.flag
+		return OK
+	end
+	function point_at(p: *const u8, flags: usize, x: usize, y: usize, size: usize, index: u32, result: *Point): u32
+		local cursor: Cursor = { flags = flags, x_start = x, x = x, y = y, size = size, ..0 }
+		for i in 0 ..< index + 1 do
+			if next(p, &cursor, result) ~= OK then return INVALID end
+		end
+		return OK
+	end
+	function midpoint(a: i64, b: i64): i64
+		return (a + b) / 2
+	end
+
+	function magnitude(value: i64): u64
+		if value < 0 then return 0 - value as u64 end
+		return value as u64
+	end
+	function scale(value: i64, factor: i64, path: *Path): i64
+		if path.status ~= OK or value == 0 or factor == 0 then return 0 end
+		local a = magnitude(value); local b = magnitude(factor)
+		local negative = (value < 0) ~= (factor < 0)
+		local maximum: u64 = 0x7fffffffffffffff
+		if negative then maximum += 1 end
+		if a > maximum / b then path.status = INVALID; return 0 end
+		local n = a * b / 16384
+		if a * b % 16384 >= 8192 then n += 1 end
+		if negative then return -(n as i64) end
+		return n as i64
+	end
+	function offset(value: i64, base: i64, path: *Path): i64
+		if path.status ~= OK then return 0 end
+		if (base > 0 and value > 0x7fffffffffffffff - base) or (base < 0 and value < -0x7fffffffffffffff - 1 - base) then path.status = INVALID; return 0 end
+		return base + value
+	end
+
+	function simple(p: *const u8, size: usize, path: *Path, dx: i64, dy: i64, sx: i64, sy: i64): u32
+		if size < 10 then return INVALID end
+		local contours = i16(p, 0)
+		if contours <= 0 then return OK end
+		if contours > 32767 or 12 + contours as usize * 2 > size then return INVALID end
+		local ends = 10 + contours as usize * 2
+		local points = u16(p, ends - 2) + 1
+		if points > 65536 then return INVALID end
+		local flags_at = ends + 2 + u16(p, ends) as usize
+		if flags_at > size then return INVALID end
+		local at = flags_at
+		local used: u32 = 0
+		while used < points do
+			if at >= size then return INVALID end
+			local flag = p[at]; at += 1
+			local copies: u32 = 1
+			if (flag & 8) ~= 0 then
+				if at >= size then return INVALID end
+				copies += p[at] as u32; at += 1
+			end
+			if copies > points - used then return INVALID end
+			used += copies
+		end
+		local x_start = at
+		local y_start = x_start
+		local fi = flags_at
+		local remaining: u32 = 0
+		local flag: u8 = 0
+		for i in 0 ..< points do
+			if remaining == 0 then
+				flag = p[fi]; fi += 1
+				remaining = 1
+				if (flag & 8) ~= 0 then remaining += p[fi] as u32; fi += 1 end
+			end
+			remaining -= 1
+			if (flag & 2) ~= 0 then y_start += 1
+			elseif (flag & 16) == 0 then y_start += 2 end
+		end
+		if y_start > size then return INVALID end
+		local y_end = y_start
+		fi = flags_at; remaining = 0
+		for i in 0 ..< points do
+			if remaining == 0 then
+				flag = p[fi]; fi += 1
+				remaining = 1
+				if (flag & 8) ~= 0 then remaining += p[fi] as u32; fi += 1 end
+			end
+			remaining -= 1
+			if (flag & 4) ~= 0 then y_end += 1
+			elseif (flag & 32) == 0 then y_end += 2 end
+			if y_end > size then return INVALID end
+		end
+		local cursor: Cursor = { flags = flags_at, x_start = x_start, x = x_start, y = y_start, size = size, ..0 }
+		local first: u32 = 0
+		for contour in 0 ..< contours as u32 do
+			local last = u16(p, 10 + contour as usize * 2)
+			if last < first or last >= points then return INVALID end
+			local start: Point = { ..0 }
+			if next(p, &cursor, &start) ~= OK then return INVALID end
+			local start_x = start.x
+			local start_y = start.y
+			local prev = start
+			local pending = false
+			if (start.flag & 1) == 0 then
+				local end_point: Point = { ..0 }
+				if point_at(p, flags_at, x_start, y_start, size, last, &end_point) ~= OK then return INVALID end
+				if (end_point.flag & 1) ~= 0 then start_x = end_point.x; start_y = end_point.y
+				else start_x = midpoint(start_x, end_point.x); start_y = midpoint(start_y, end_point.y) end
+				pending = true
+			end
+			command(path, font.MOVE, offset(scale(start_x, sx, path), dx, path), offset(scale(start_y, sy, path), dy, path))
+			for i in first + 1 ..< last + 1 do
+				local current: Point = { ..0 }
+				if next(p, &cursor, &current) ~= OK then return INVALID end
+				if (current.flag & 1) ~= 0 then
+					if pending then quad(path, offset(scale(prev.x, sx, path), dx, path), offset(scale(prev.y, sy, path), dy, path), offset(scale(current.x, sx, path), dx, path), offset(scale(current.y, sy, path), dy, path))
+					else command(path, font.LINE, offset(scale(current.x, sx, path), dx, path), offset(scale(current.y, sy, path), dy, path)) end
+					pending = false
+				else
+					if pending then quad(path, offset(scale(prev.x, sx, path), dx, path), offset(scale(prev.y, sy, path), dy, path), offset(scale(midpoint(prev.x, current.x), sx, path), dx, path), offset(scale(midpoint(prev.y, current.y), sy, path), dy, path)) end
+					pending = true
+				end
+				prev = current
+			end
+			if pending then quad(path, offset(scale(prev.x, sx, path), dx, path), offset(scale(prev.y, sy, path), dy, path), offset(scale(start_x, sx, path), dx, path), offset(scale(start_y, sy, path), dy, path)) end
+			command(path, font.CLOSE, 0, 0)
+			first = last + 1
+		end
+		if cursor.x ~= y_start or cursor.y ~= y_end then return INVALID end
+		return path.status
+	end
+
+	function outline(f: *const Face, id: u32, path: *Path, dx: i64, dy: i64, sx: i64, sy: i64, depth: u32, fuel: *u32): u32
+		if depth > 32 or path.status ~= OK then return INVALID end
+		local p, size = glyph(f, id)
+		if p == nil then return INVALID end
+		if size == 0 then return OK end
+		if size < 10 then return INVALID end
+		local contours = i16(p, 0)
+		if contours >= 0 then return simple(p, size, path, dx, dy, sx, sy) end
+		local at: usize = 10
+		while at + 4 <= size do
+			if fuel.* == 0 then return INVALID end
+			fuel.* -= 1
+			local flags = u16(p, at)
+			local child = u16(p, at + 2)
+			at += 4
+			if (flags & 2) == 0 then return UNSUPPORTED end
+			if child >= f.count or (flags & 0x1800) == 0x1800 then return INVALID end
+			local x: i64 = 0
+			local y: i64 = 0
+			if (flags & 1) ~= 0 then
+				if at + 4 > size then return INVALID end
+				x = i16(p, at); y = i16(p, at + 2); at += 4
+			else
+				if at + 2 > size then return INVALID end
+				x = p[at] as i8 as i64; y = p[at + 1] as i8 as i64; at += 2
+			end
+			local child_x: i64 = 16384
+			local child_y: i64 = 16384
+			if (flags & 8) ~= 0 then
+				if at + 2 > size then return INVALID end
+				child_x = i16(p, at); child_y = child_x; at += 2
+			elseif (flags & 64) ~= 0 then
+				if at + 4 > size then return INVALID end
+				child_x = i16(p, at); child_y = i16(p, at + 2); at += 4
+			elseif (flags & 128) ~= 0 then return UNSUPPORTED end
+			if at > size then return INVALID end
+			local ox = sx; local oy = sy
+			if (flags & 0x800) ~= 0 then ox = scale(child_x, sx, path); oy = scale(child_y, sy, path) end
+			local nx = offset(scale(x, ox, path), dx, path); local ny = offset(scale(y, oy, path), dy, path)
+			local tx = scale(child_x, sx, path); local ty = scale(child_y, sy, path)
+			if path.status ~= OK then return INVALID end
+			local status = outline(f, child, path, nx, ny, tx, ty, depth + 1, fuel)
+			if status ~= OK then return status end
+			if (flags & 32) == 0 then
+				if (flags & 0x100) ~= 0 then
+					if at + 2 > size then return INVALID end
+					local instructions = u16(p, at) as usize
+					if at + 2 + instructions > size then return INVALID end
+				end
+				return OK
+			end
+		end
+		return INVALID
+	end
+
+	function mapping(f: *const Face, output: *font.Mapping, count: *u32): u32
+		local n: u32 = 0
+		local limit = count.*
+		local previous: u32 = 0
+		local seen = false
+		if f.format == 12 then
+			local groups = u32be(f.map, 12)
+			if 16 + groups as usize * 12 > f.map_size then return INVALID end
+			for i in 0 ..< groups do
+				local at = 16 + i as usize * 12
+				local start = u32be(f.map, at)
+				local stop = u32be(f.map, at + 4)
+				local glyph = u32be(f.map, at + 8)
+				if stop < start or stop > 0x10ffff or (seen and start <= previous) or glyph > 0xffffffff - (stop - start) then return INVALID end
+				if glyph + (stop - start) >= f.count then return INVALID end
+				previous = stop; seen = true
+				for code in start ..< stop + 1 do
+					if (code < 0xd800 or code > 0xdfff) and glyph ~= 0 then
+						if n >= 0xffffffff / sizeof(font.Mapping) as u32 or (output ~= nil and n >= limit) then return INVALID end
+						if output ~= nil then output[n].code = code; output[n].glyph = glyph + 1 end
+						n += 1
+					end
+					glyph += 1
+				end
+			end
+		else
+			local span = u16(f.map, 6)
+			if (span & 1) ~= 0 or 16 + span as usize * 4 > f.map_size then return INVALID end
+			local segments = span / 2
+			for i in 0 ..< segments do
+				local end_at = 14 + i as usize * 2
+				local start = u16(f.map, 16 + span as usize + i as usize * 2)
+				local stop = u16(f.map, end_at)
+				local delta = u16(f.map, 16 + span as usize * 2 + i as usize * 2)
+				local off = 16 + span as usize * 3 + i as usize * 2
+				local offset = u16(f.map, off)
+				if stop < start or (seen and start <= previous) then return INVALID end
+				previous = stop; seen = true
+				if start == 0xffff then
+					if stop ~= 0xffff then return INVALID end
+					continue
+				end
+				for code in start ..< stop + 1 do
+					local glyph = (code + delta) & 65535
+					if offset ~= 0 then
+						local at = off + offset as usize + (code - start) as usize * 2
+						if at + 2 > f.map_size then return INVALID end
+						glyph = u16(f.map, at)
+						if glyph ~= 0 then glyph = (glyph + delta) & 65535 end
+					end
+					if glyph >= f.count then return INVALID end
+					if (code < 0xd800 or code > 0xdfff) and glyph ~= 0 then
+						if n >= 0xffffffff / sizeof(font.Mapping) as u32 or (output ~= nil and n >= limit) then return INVALID end
+						if output ~= nil then output[n].code = code; output[n].glyph = glyph + 1 end
+						n += 1
+					end
+				end
+			end
+		end
+		if output ~= nil and n ~= limit then return INVALID end
+		count.* = n
+		return OK
+	end
+
+	// Converts one TrueType face (including TTC face index) in two passes.
+	// A nil output measures; the caller owns and supplies the final buffer.
+	export function sfnt(data: *const u8, length: usize, index: u32, output: *u8, capacity: usize): (usize, u32)
+		local f: Face = { ..0 }
+		local status = open(&f, data, length, index)
+		if status ~= OK then return 0, status end
+		local mappings: u32 = 0
+		status = mapping(&f, nil, &mappings)
+		if status ~= OK then return 0, status end
+		if mappings == 0 then return 0, INVALID end
+		local total: usize = 0
+		local cost: u64 = 1
+		for i in 0 ..< f.count do
+			local path: Path = { ..0 }
+			local fuel: u32 = 1024
+			writer.init(&path.w, nil, 0)
+			status = outline(&f, i, &path, 0, 0, 16384, 16384, 0, &fuel)
+			if status ~= OK then return 0, status end
+			total += path.w.length
+			if path.commands + 1 > cost then cost = path.commands + 1 end
+		end
+		if total > 0xffffffff then return 0, INVALID end
+		local pack: packs.Pack
+		packs.init(&pack, output, capacity, 1, 5)
+		local info = packs.section(&pack, 0, font.TAG_INFO, sizeof(font.Info)) as *font.Info
+		local names = packs.section(&pack, 0, font.TAG_META, 2)
+		local map = packs.section(&pack, 0, font.TAG_CMAP, mappings as usize * sizeof(font.Mapping)) as *font.Mapping
+		local glyphs = packs.section(&pack, 0, font.TAG_GLYP, f.count as usize * sizeof(font.Glyph)) as *font.Glyph
+		local paths = packs.section(&pack, 0, font.TAG_PATH, total)
+		if pack.status == font.INVALID then return 0, INVALID end
+		if output == nil or pack.status ~= OK then return pack.length, pack.status end
+		info.units = f.units; info.ascent = f.ascent; info.descent = f.descent; info.weight = f.weight; info.cost = cost
+		names[0] = 123; names[1] = 125
+		status = mapping(&f, map, &mappings)
+		if status ~= OK then return 0, status end
+		local at: usize = 0
+		for i in 0 ..< f.count do
+			local path: Path = { ..0 }
+			local fuel: u32 = 1024
+			writer.init(&path.w, &paths[at], total - at)
+			status = outline(&f, i, &path, 0, 0, 16384, 16384, 0, &fuel)
+			if status ~= OK then return 0, status end
+			glyphs[i].start = at as u32
+			local metric = i
+			if metric >= f.metrics then metric = f.metrics - 1 end
+			glyphs[i].advance = u16(f.hmtx.data, metric as usize * 4) as i32
+			glyphs[i].vertical = 0
+			glyphs[i].left_class = 0
+			glyphs[i].right_class = 0
+			at += path.w.length
+		end
+		local size, result = packs.finish(&pack)
+		if result ~= OK then return 0, result end
+		local view: font.Face
+		if font.init(&view, output, size as u64, 0) ~= OK then return 0, INVALID end
+		return size, OK
+	end
+end

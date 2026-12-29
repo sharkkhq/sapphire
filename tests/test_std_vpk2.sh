@@ -187,10 +187,9 @@ import "std/abi/linux.asm" as lsys
 import "std/os/linux.asm" as linux
 import "std/hash/crc32c.hydro" as crc32c
 import "std/compress/deflate.hydro" as deflate
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/surface.hydro" as blit
 import "std/math/fixed.hydro" as math
-import "std/draw2d/color.hydro" as color
-import "std/draw2d/blur.hydro" as blur
+import "std/bifrost/color.hydro" as color
 import "std/enc/codec.hydro" as codec
 import "std/image/png.hydro" as png
 import "std/vex/vex.hydro" as vec
@@ -216,7 +215,6 @@ emit math.text
 align 16
 emit color.text
 align 16
-emit blur.text
 align 16
 emit codec.text
 align 16

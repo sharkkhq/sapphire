@@ -14,6 +14,7 @@ import "std/font/glyf3_icon.hydro" as icons
 import "std/font/glyf3_source.hydro" as source
 import "std/vex/filled.hydro" as filled
 import "std/font/sfnt.hydro" as sfnt
+import "std/font/glyf3_convert.hydro" as conversion
 
 region text
 	function message(fd: i64, text: *const u8): bool
@@ -27,7 +28,7 @@ region text
 	end
 
 	function usage(): i64
-		return fail("usage: glyf inspect FILE [--face N]\n       glyf export FILE (--char CHAR | --glyph ID) [--face N] [--budget N] -o OUT.svg\n       glyf import FILE.svg|FILE.vex [--char CHAR] -o OUT.glyft|OUT.glyf\n       glyf svg-to-vex FILE -o OUT.vex\n")
+		return fail("usage: glyf inspect FILE [--face N]\n       glyf export FILE (--char CHAR | --glyph ID) [--face N] [--budget N] -o OUT.svg\n       glyf import FILE.svg|FILE.vex|FILE.ttf|FILE.ttc [--char CHAR] [--face N] -o OUT.glyft|OUT.glyf\n       glyf svg-to-vex FILE -o OUT.vex\n")
 	end
 
 	function field(label: *const u8, value: u64): bool
@@ -82,8 +83,16 @@ region text
 		elseif not strings.ends_with_ci(path, ".glyft") then return usage() end
 		if vector and vex.validate(data, length as u64, nil) ~= 0 then return import_error(filled.INVALID, true) end
 		local b: source.Builder
-		source.init(&b, icon, nil, 0, 0)
-		local needed, err = read_artwork(&b, data, length, vector, code)
+		local needed: usize = 0
+		local err: u32 = 0
+		if icon ~= nil then
+			local n, status = conversion.svg_measure(data, length, vector, icon)
+			needed = n; err = status
+		else
+			source.init(&b, nil, nil, 0, 0)
+			local n, status = read_artwork(&b, data, length, vector, code)
+			needed = n; err = status
+		end
 		if err ~= 0 then return import_error(err, vector) end
 		local output: *u8 = nil
 		if icon ~= nil then
@@ -94,16 +103,30 @@ region text
 			output = vm.alloc_rw(needed)
 			if output == nil then return fail("glyf: cannot allocate GLYFT output\n") end
 		end
-		source.init(&b, icon, output, needed, b.out.length)
-		local actual, status = read_artwork(&b, data, length, vector, code)
-		if status ~= 0 or actual ~= needed then return fail("glyf: artwork changed between passes\n") end
-		if icon == nil then return publish(path, output, actual) end
-		local size, measured = icons.write(icon, code, nil, 0)
+		if icon == nil then
+			source.init(&b, nil, output, needed, b.out.length)
+			local actual, status = read_artwork(&b, data, length, vector, code)
+			if status ~= 0 or actual ~= needed then return fail("glyf: artwork changed between passes\n") end
+			return publish(path, output, actual)
+		end
+		local size, measured = conversion.svg(data, length, vector, code, icon, nil, 0)
 		if measured ~= font.OK then return fail("glyf: invalid icon data\n") end
 		output = vm.alloc_rw(size)
 		if output == nil then return fail("glyf: cannot allocate GLYF output\n") end
-		local written, result = icons.write(icon, code, output, size)
+		local written, result = conversion.svg(data, length, vector, code, icon, output, size)
 		if result ~= font.OK or written ~= size then return fail("glyf: invalid GLYF output\n") end
+		return publish(path, output, size)
+	end
+
+	function import_font(data: *const u8, length: usize, index: u32, path: *const u8): i64
+		if not strings.ends_with_ci(path, ".glyf") then return usage() end
+		local size, status = conversion.sfnt(data, length, index, nil, 0)
+		if status == conversion.UNSUPPORTED then return fail("glyf: unsupported SFNT outline format\n") end
+		if status ~= font.OK then return fail("glyf: invalid SFNT outline or font tables\n") end
+		local output = vm.alloc_rw(size)
+		if output == nil then return fail("glyf: cannot allocate GLYF output\n") end
+		local written, result = conversion.sfnt(data, length, index, output, size)
+		if result ~= font.OK or written ~= size then return fail("glyf: SFNT conversion failed\n") end
 		return publish(path, output, size)
 	end
 
@@ -172,7 +195,7 @@ region text
 			else
 				local number, ok = fmt.parse_u64(value, strings.len(value))
 				if not ok then return usage() end
-				if (inspecting or exporting) and strings.eq(option, "--face") and number <= 0xffffffff then
+				if (inspecting or exporting or importing) and strings.eq(option, "--face") and number <= 0xffffffff then
 					index = number as u32
 				elseif exporting and strings.eq(option, "--glyph") and character == nil and id == 0 and number > 0 and number <= 0xffffffff then
 					id = number as u32
@@ -201,6 +224,7 @@ region text
 		if exporting then return export_svg(data, length as usize, index, id, code, budget, path) end
 		if not importing then return convert(data, length as usize, path) end
 		local vector = strings.ends_with_ci(argv[2], ".vex")
+		if strings.ends_with_ci(argv[2], ".ttf") or strings.ends_with_ci(argv[2], ".otf") or strings.ends_with_ci(argv[2], ".ttc") or strings.ends_with_ci(argv[2], ".sfnt") then return import_font(data, length as usize, index, path) end
 		if not vector and not strings.ends_with_ci(argv[2], ".svg") then return usage() end
 		return import_icon(data, length as usize, code, path, vector)
 	end

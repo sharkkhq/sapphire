@@ -66,9 +66,8 @@ done
 
 echo "=== 3. Dual-Arch Runtime Verification (sysv_x64 vs aapcs64 QEMU Bit-for-Bit Parity) ==="
 cat > "$TMP/lib_vex.asm" <<'EOF'
-import "std/draw2d/blit.hydro" as blit
-import "std/draw2d/color.hydro" as color
-import "std/draw2d/blur.hydro" as blur
+import "std/bifrost/surface.hydro" as blit
+import "std/bifrost/color.hydro" as color
 import "std/math/fixed.hydro" as fixed
 import "std/enc/codec.hydro" as codec
 import "std/compress/deflate.hydro" as deflate
@@ -96,7 +95,6 @@ end
 region text, alloc, exec, align=16
 	emit blit.text
 	emit color.text
-	emit blur.text
 	emit fixed.text
 	emit codec.text
 	emit deflate.text

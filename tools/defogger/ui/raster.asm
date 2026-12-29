@@ -11,7 +11,7 @@ bits 64
 
 import "defogger/ui/font8x16.asm" as font
 import "std/fmt.hydro" as fmt
-import "std/draw2d/blit.hydro" as blit
+import "std/bifrost/surface.hydro" as blit
 import "std/font/ttf.hydro" as ttf
 
 struct FbView
@@ -283,7 +283,7 @@ reset_clip:
     ret
 
 // fill_rect(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=h, r9d=color)
-// Fast clipped solid rectangle fill using rep stosd per physical scanline.
+// Fast clipped solid rectangle fill delegated to Bifrost's CPU surface adapter.
 fill_rect:
     frame save rbx, r12, r13, locals(surf: blit.BlitSurface), align 16
         cmp qword [rdi + FbView.pixels], 0
@@ -371,7 +371,7 @@ fill_rect:
         mov edx, r12d
     .sc_done:
 
-        // Delegate physical clamping and pixel fill to std/draw2d/blit.hydro
+        // Delegate physical clamping and pixel fill to Bifrost's CPU surface adapter.
         mov rax, [rdi + FbView.pixels]
         mov [rsp + frame.surf + blit.BlitSurface.pixels], rax
         mov eax, [rdi + FbView.phys_w]
