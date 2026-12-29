@@ -155,3 +155,288 @@ export shader fragment ui2d_fs
 		end
 	end
 end
+
+// ============================================================================
+// Opt-In Aligned Multi-ISA Shader Payload & Metadata Regions (0 bytes on import)
+// Callers emit only the target regions they select; unused targets emit 0 bytes.
+// ============================================================================
+
+export struct UiShaderBlob
+	code_ptr:    u64
+	code_bytes:  u64
+	full_regs:   u32
+	const_vec4s: u32
+end
+const assert(sizeof(UiShaderBlob) == 24)
+
+region ir
+	align 16
+	vs_ir: emit ui2d_vs as shader_ir
+	align 16
+	fs_ir: emit ui2d_fs as shader_ir
+end
+
+region meta_ir
+	export function vs_blob_ir(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, vs_ir
+			movi @b, vs_ir.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+	export function fs_blob_ir(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, fs_ir
+			movi @b, fs_ir.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+end
+
+region amd_rdna2
+	align 256
+	vs_rdna2: emit ui2d_vs as amd_rdna2
+	align 256
+	fs_rdna2: emit ui2d_fs as amd_rdna2
+end
+
+region meta_amd_rdna2
+	export function vs_blob_amd_rdna2(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0; local fr: u64 = 0; local cv: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0, c = fr @ abi.t1, d = cv @ abi.arg1), clobber()) [=[
+			addr @a, vs_rdna2
+			movi @b, vs_rdna2.SIZE
+			movi @c, vs_rdna2.FULLREGS
+			movi @d, vs_rdna2.CONSTVEC4S
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = fr as u32
+		out_b.const_vec4s = cv as u32
+	end
+	export function fs_blob_amd_rdna2(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0; local fr: u64 = 0; local cv: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0, c = fr @ abi.t1, d = cv @ abi.arg1), clobber()) [=[
+			addr @a, fs_rdna2
+			movi @b, fs_rdna2.SIZE
+			movi @c, fs_rdna2.FULLREGS
+			movi @d, fs_rdna2.CONSTVEC4S
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = fr as u32
+		out_b.const_vec4s = cv as u32
+	end
+end
+
+region amd_rdna3
+	align 256
+	vs_rdna3: emit ui2d_vs as amd_rdna3
+	align 256
+	fs_rdna3: emit ui2d_fs as amd_rdna3
+end
+
+region meta_amd_rdna3
+	export function vs_blob_amd_rdna3(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0; local fr: u64 = 0; local cv: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0, c = fr @ abi.t1, d = cv @ abi.arg1), clobber()) [=[
+			addr @a, vs_rdna3
+			movi @b, vs_rdna3.SIZE
+			movi @c, vs_rdna3.FULLREGS
+			movi @d, vs_rdna3.CONSTVEC4S
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = fr as u32
+		out_b.const_vec4s = cv as u32
+	end
+	export function fs_blob_amd_rdna3(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0; local fr: u64 = 0; local cv: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0, c = fr @ abi.t1, d = cv @ abi.arg1), clobber()) [=[
+			addr @a, fs_rdna3
+			movi @b, fs_rdna3.SIZE
+			movi @c, fs_rdna3.FULLREGS
+			movi @d, fs_rdna3.CONSTVEC4S
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = fr as u32
+		out_b.const_vec4s = cv as u32
+	end
+end
+
+region adreno_a7xx
+	align 128
+	vs_adreno: emit ui2d_vs as adreno_a7xx
+	align 128
+	fs_adreno: emit ui2d_fs as adreno_a7xx
+end
+
+region meta_adreno_a7xx
+	export function vs_blob_adreno_a7xx(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0; local fr: u64 = 0; local cv: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0, c = fr @ abi.t1, d = cv @ abi.arg1), clobber()) [=[
+			addr @a, vs_adreno
+			movi @b, vs_adreno.SIZE
+			movi @c, vs_adreno.FULLREGS
+			movi @d, vs_adreno.CONSTVEC4S
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = fr as u32
+		out_b.const_vec4s = cv as u32
+	end
+	export function fs_blob_adreno_a7xx(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0; local fr: u64 = 0; local cv: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0, c = fr @ abi.t1, d = cv @ abi.arg1), clobber()) [=[
+			addr @a, fs_adreno
+			movi @b, fs_adreno.SIZE
+			movi @c, fs_adreno.FULLREGS
+			movi @d, fs_adreno.CONSTVEC4S
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = fr as u32
+		out_b.const_vec4s = cv as u32
+	end
+end
+
+region apple_msl
+	align 16
+	vs_msl: emit ui2d_vs as apple_msl
+	align 16
+	fs_msl: emit ui2d_fs as apple_msl
+end
+
+region meta_apple_msl
+	export function vs_blob_apple_msl(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, vs_msl
+			movi @b, vs_msl.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+	export function fs_blob_apple_msl(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, fs_msl
+			movi @b, fs_msl.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+end
+
+asm [=[if_arch x86_64]=]
+region cpu_sse2
+	align 16
+	vs_sse2: emit ui2d_vs as cpu_x64_sse2
+	align 16
+	fs_sse2: emit ui2d_fs as cpu_x64_sse2
+end
+
+region meta_cpu_sse2
+	export function vs_blob_cpu_sse2(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, vs_sse2
+			movi @b, vs_sse2.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+	export function fs_blob_cpu_sse2(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, fs_sse2
+			movi @b, fs_sse2.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+end
+
+region cpu_avx2
+	align 16
+	vs_avx2: emit ui2d_vs as cpu_x64_avx2
+	align 16
+	fs_avx2: emit ui2d_fs as cpu_x64_avx2
+end
+
+region meta_cpu_avx2
+	export function vs_blob_cpu_avx2(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, vs_avx2
+			movi @b, vs_avx2.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+	export function fs_blob_cpu_avx2(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, fs_avx2
+			movi @b, fs_avx2.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+end
+asm [=[end]=]
+
+asm [=[if_arch aarch64]=]
+region cpu_neon
+	align 16
+	vs_neon: emit ui2d_vs as cpu_a64_neon
+	align 16
+	fs_neon: emit ui2d_fs as cpu_a64_neon
+end
+
+region meta_cpu_neon
+	export function vs_blob_cpu_neon(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, vs_neon
+			movi @b, vs_neon.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+	export function fs_blob_cpu_neon(out_b: *UiShaderBlob)
+		local p: u64 = 0; local sz: u64 = 0
+		asm portable (out(a = p @ abi.ret0, b = sz @ abi.t0), clobber()) [=[
+			addr @a, fs_neon
+			movi @b, fs_neon.SIZE
+		]=]
+		out_b.code_ptr = p
+		out_b.code_bytes = sz
+		out_b.full_regs = 0
+		out_b.const_vec4s = 0
+	end
+end
+asm [=[end]=]

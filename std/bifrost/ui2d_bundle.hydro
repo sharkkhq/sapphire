@@ -1,0 +1,168 @@
+// std/bifrost/ui2d_bundle.hydro — Layer 1: Typed Hydro Multi-ISA UI Shader Bundle Builder
+// Dependencies: std/bifrost/types.asm, std/bifrost/ui2d_shaders.hydro (freestanding; 0 bytes on import).
+// Provides caller-owned `ProgramEntry` storage construction and validation for `ProgramKind.BUNDLE`
+// descriptors across CPU SIMD (SSE2/AVX2/NEON), hardware GPUs (AMD RDNA2/3, Adreno A7xx, Apple MSL),
+// and portable ShaderIR fallback without hardcoding entry counts.
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/ui2d_shaders.hydro" as uish
+
+// Selection bitmask flags for deriving caller-owned ProgramEntry capacity
+export const ENTRY_SHADER_IR:   u32 = 1
+export const ENTRY_CPU_SSE2:    u32 = 2
+export const ENTRY_CPU_AVX2:    u32 = 4
+export const ENTRY_CPU_NEON:    u32 = 8
+export const ENTRY_AMD_RDNA2:   u32 = 16
+export const ENTRY_AMD_RDNA3:   u32 = 32
+export const ENTRY_ADRENO_A7XX: u32 = 64
+export const ENTRY_APPLE_MSL:   u32 = 128
+
+// Stage tags packed into Program.num_bufs (stage << 8) for ShaderIR lowering
+export const STAGE_VERTEX:   u32 = 1
+export const STAGE_FRAGMENT: u32 = 2
+
+// Caller-owned multi-ISA ProgramEntry builder.
+// Lifetime contract: `entries[0 ..< count]` must remain live for the entire duration
+// that any sealed `bt.Program` (ProgramKind.BUNDLE) is passed to `bf.new_gfx`.
+export struct BundleWriter
+	entries: *bt.ProgramEntry
+	cap:     usize
+	count:   usize
+end
+const assert(sizeof(BundleWriter) == 24)
+
+region text
+	// Returns the required minimum byte alignment for a given Bifrost IsaId.
+	export function required_alignment(isa_id: u32): u64
+		if isa_id == bt.ISA_AMD_RDNA2 or isa_id == bt.ISA_AMD_RDNA3 then
+			return 256
+		elseif isa_id == bt.ISA_ADRENO_A7XX then
+			return 128
+		elseif isa_id == bt.ISA_SHADER_IR then
+			return 8
+		else
+			return 16
+		end
+	end
+
+	// Returns the exact number of ProgramEntry slots required for a selection mask.
+	export function entry_count(mask: u32): usize
+		local m: u32 = mask & 255
+		local n: usize = 0
+		while m ~= 0 do
+			if (m & 1) ~= 0 then
+				n += 1
+			end
+			m >>= 1
+		end
+		return n
+	end
+
+	// Initializes a BundleWriter over caller-owned ProgramEntry storage.
+	export function writer_init(w: *BundleWriter, entries: *bt.ProgramEntry, cap: usize)
+		if w == nil then return end
+		w.entries = entries
+		w.cap = cap
+		w.count = 0
+	end
+
+	// Appends a validated native ISA shader blob (CPU SIMD or GPU binary/MSL) entry.
+	export function writer_push_native(w: *BundleWriter, isa_id: u32, blob: *const uish.UiShaderBlob): i32
+		if w == nil or w.entries == nil or blob == nil then
+			return bt.ERR_INVALID
+		end
+		if isa_id == bt.ISA_NONE or isa_id == bt.ISA_SHADER_IR then
+			return bt.ERR_INVALID
+		end
+		if blob.code_ptr == 0 or blob.code_bytes == 0 then
+			return bt.ERR_INVALID
+		end
+		local align_req: u64 = required_alignment(isa_id)
+		if (blob.code_ptr & (align_req - 1)) ~= 0 then
+			return bt.ERR_INVALID
+		end
+		if w.count >= w.cap then
+			return bt.ERR_OVERFLOW
+		end
+		local idx: usize = w.count
+		local e: *bt.ProgramEntry = &w.entries[idx]
+		e.isa_id = isa_id
+		e._pad0 = 0
+		e.prog.kind = bt.PROG_NATIVE
+		e.prog.isa_id = isa_id
+		e.prog.code_ptr = blob.code_ptr
+		e.prog.code_bytes = blob.code_bytes
+		e.prog.instr_units = 0
+		e.prog.full_regs = blob.full_regs
+		e.prog.const_vec4s = blob.const_vec4s
+		e.prog.buf_cbase = 0
+		e.prog.user_cbase = 0
+		e.prog.branchstack = 0
+		e.prog.local_x = 1
+		e.prog.local_y = 1
+		e.prog.local_z = 1
+		e.prog.num_bufs = 0
+		w.count = idx + 1
+		return bt.OK
+	end
+
+	// Appends a validated portable ShaderIR fallback entry (8-byte op alignment & length).
+	export function writer_push_ir(w: *BundleWriter, blob: *const uish.UiShaderBlob, stage: u32): i32
+		if w == nil or w.entries == nil or blob == nil then
+			return bt.ERR_INVALID
+		end
+		if blob.code_ptr == 0 or blob.code_bytes == 0 then
+			return bt.ERR_INVALID
+		end
+		if (blob.code_ptr & 7) ~= 0 or (blob.code_bytes & 7) ~= 0 then
+			return bt.ERR_INVALID
+		end
+		if w.count >= w.cap then
+			return bt.ERR_OVERFLOW
+		end
+		local idx: usize = w.count
+		local e: *bt.ProgramEntry = &w.entries[idx]
+		e.isa_id = bt.ISA_SHADER_IR
+		e._pad0 = 0
+		e.prog.kind = bt.PROG_SHADER_IR
+		e.prog.isa_id = bt.ISA_SHADER_IR
+		e.prog.code_ptr = blob.code_ptr
+		e.prog.code_bytes = blob.code_bytes
+		e.prog.instr_units = 0
+		e.prog.full_regs = 0
+		e.prog.const_vec4s = 0
+		e.prog.buf_cbase = 0
+		e.prog.user_cbase = 0
+		e.prog.branchstack = 0
+		e.prog.local_x = 1
+		e.prog.local_y = 1
+		e.prog.local_z = 1
+		e.prog.num_bufs = stage << 8
+		w.count = idx + 1
+		return bt.OK
+	end
+
+	// Seals the caller-owned ProgramEntry slice into a ProgramKind.BUNDLE descriptor.
+	export function writer_finish(w: *const BundleWriter, out_prog: *bt.Program): i32
+		if w == nil or out_prog == nil or w.entries == nil or w.count == 0 then
+			return bt.ERR_INVALID
+		end
+		out_prog.kind = bt.PROG_BUNDLE
+		out_prog.isa_id = bt.ISA_NONE
+		out_prog.code_ptr = (w.entries as u64)
+		out_prog.code_bytes = (w.count as u64)
+		out_prog.instr_units = 0
+		out_prog.full_regs = 0
+		out_prog.const_vec4s = 0
+		out_prog.buf_cbase = 0
+		out_prog.user_cbase = 0
+		out_prog.branchstack = 0
+		out_prog.local_x = 1
+		out_prog.local_y = 1
+		out_prog.local_z = 1
+		out_prog.num_bufs = 0
+		return bt.OK
+	end
+end
