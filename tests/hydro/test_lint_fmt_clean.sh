@@ -142,10 +142,10 @@ fi
 echo "  PASS: sysv_x64 + aapcs64 check clean (0 violations, 0 unproven, 0 findings)"
 
 echo "=== 4. Dead-import pruning + provenance + clobber spellings ==="
-grep -q '^import "std/math/math\.asm" as math$' "$TMP/lint_clean.asm"
-grep -q '^// @hydro-input kind=asm path=std/math/math\.asm ' "$TMP/lint_clean.asm"
-! grep -q '^import "std/tui/vt\.asm" as vt$' "$TMP/lint_clean.asm"
-grep -q '^// @hydro-input kind=asm path=std/tui/vt\.asm ' "$TMP/lint_clean.asm"
+grep -q '^import "std/math/math\.hydro" as math$' "$TMP/lint_clean.asm"
+grep -q '^// @hydro-input kind=hydro path=std/math/math\.hydro ' "$TMP/lint_clean.asm"
+! grep -q '^import "std/tui/vt\.hydro" as vt$' "$TMP/lint_clean.asm"
+grep -q '^// @hydro-input kind=hydro path=std/tui/vt\.hydro ' "$TMP/lint_clean.asm"
 grep -q 'clobbers  abi\.volatile_gp, flags' "$TMP/lint_clean.asm"
 grep -q 'clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags' "$TMP/lint_clean.asm"
 grep -q 'clobbers  abi\.volatile, flags' "$TMP/lint_clean.asm"
@@ -179,8 +179,8 @@ if grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:' <<< "$OUT"; then
     printf '%s\n' "$OUT"
     exit 1
 fi
-! grep -q '^import "std/image/tex\.asm" as tex$' "$TMP/tex_codec.asm"
-grep -q '^// @hydro-input kind=asm path=std/image/tex\.asm ' "$TMP/tex_codec.asm"
+! grep -q '^import "std/image/tex\.hydro" as tex$' "$TMP/tex_codec.asm"
+grep -q '^// @hydro-input kind=hydro path=std/image/tex\.hydro ' "$TMP/tex_codec.asm"
 if grep -q '^    ' "$TMP/tex_codec.asm"; then
     echo "FAIL: tex_codec.asm still contains 4-space indented lines"
     exit 1

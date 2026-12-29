@@ -345,8 +345,8 @@ echo "=== 4. Dual-Arch Native x86-64 & QEMU AArch64 Execution + Defogger -g Live
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "$TMP/core.asm" as core
-import "$TMP/mid.asm" as mid
+import "$TMP/core.hydro" as core
+import "$TMP/mid.hydro" as mid
 import "$TMP/vm.asm" as vm
 
 org 0x400000

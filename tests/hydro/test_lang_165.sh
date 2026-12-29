@@ -310,7 +310,7 @@ echo "==> 1. Compiling CPU features (defer, function pointers, union, pin)..."
 echo "==> 2. Verifying REAL emitted 6-ABI contracts (asserting proven > 0 on every ABI!)..."
 cat > "$TMP/check_wrap.asm" << 'EOF'
 import "lang165.asm" as m
-import "math_mod.asm" as mm
+import "math_mod.hydro" as mm
 
 emit m.text
 emit mm.text
@@ -403,7 +403,7 @@ echo "  PASS: private pin in imported .hydro module isolated (zero leakage)"
 cat > "$TMP/driver.asm" << 'EOF'
 import "std/host_exe.asm" as host
 import "lang165.asm" as m
-import "math_mod.asm" as mm
+import "math_mod.hydro" as mm
 
 org host.ORG_BASE
 emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)

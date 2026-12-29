@@ -547,19 +547,19 @@ run_hydro_both "$TMP/m3/a.hydro" "$TMP/m3/a.asm"
 run_hydro_both "$TMP/m3/b.hydro" "$TMP/m3/b.asm"
 run_hydro_both "$TMP/m3/main.hydro" "$TMP/m3/main.asm"
 # Dead-import pruning (issue #214): a1/a2 were only used in types/inlined helpers, so no
-# emitted `import "a.asm"` lines appear; provenance still tracks the contributing a.hydro.
-! grep -q '^import "a\.asm" as a1$' "$TMP/m3/b.asm"
-! grep -q '^import "a\.asm" as a2$' "$TMP/m3/main.asm"
+# emitted `import "a.hydro"` lines appear; provenance still tracks the contributing a.hydro.
+! grep -q '^import "a\.hydro" as a1$' "$TMP/m3/b.asm"
+! grep -q '^import "a\.hydro" as a2$' "$TMP/m3/main.asm"
 grep -q '^// @hydro-input kind=hydro path=a\.hydro ' "$TMP/m3/b.asm"
 grep -q '^// @hydro-input kind=hydro path=a\.hydro ' "$TMP/m3/main.asm"
-grep -q '^import "b\.asm" as b$' "$TMP/m3/main.asm"
+grep -q '^import "b\.hydro" as b$' "$TMP/m3/main.asm"
 
 cat > "$TMP/m3/harness.asm" << 'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "a.asm" as a
-import "b.asm" as b
-import "main.asm" as app
+import "a.hydro" as a
+import "b.hydro" as b
+import "main.hydro" as app
 
 if_arch x86
     bits 64

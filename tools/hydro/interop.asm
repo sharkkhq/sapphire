@@ -1317,7 +1317,17 @@ is_root_self_import:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(nbuf: u8[4096]), align 16
 			s_path := a0
 			s_len := a1
-			t0 = mem64[state + defs.State.src_path]
+			t0 = mem64[state + defs.State.imp_chain]
+			if t0 ~= 0 then
+				a0 = mem64[t0 + interop_pkg.ImpFrame.prev]
+				while a0 ~= 0 do
+					t0 := a0
+					a0 = mem64[t0 + interop_pkg.ImpFrame.prev]
+				end
+				t0 = mem64[t0 + interop_pkg.ImpFrame.path_ptr]
+			else
+				t0 = mem64[state + defs.State.src_path]
+			end
 			if t0 == 0 then
 				r0 = 0
 				goto .ret
@@ -3118,6 +3128,29 @@ lookup_mod_method_mangled:
                             a2 -= s_i
                             a2 -= 2
                             invoke sema.lookup_method
+                            if r0 ~= 0 then
+                                goto .ret
+                            end
+                        elseif t0 == defs.SYMK_MODULE then
+                            a0 := s_owner
+                            a1 := s_ptr
+                            a1 += s_i
+                            a1 += 2
+                            a2 := s_len
+                            a2 -= s_i
+                            a2 -= 2
+                            invoke lookup_mod_member
+                            if r0 ~= 0 then
+                                goto .ret
+                            end
+                            a0 := s_owner
+                            a1 := s_ptr
+                            a1 += s_i
+                            a1 += 2
+                            a2 := s_len
+                            a2 -= s_i
+                            a2 -= 2
+                            invoke lookup_mod_method_mangled
                             if r0 ~= 0 then
                                 goto .ret
                             end
@@ -9864,8 +9897,8 @@ load_hydro_import:
 				goto .ret
 			end
 
-			// Catch direct self-import of the root source file before reading from disk
-			t0 = mem64[state + defs.State.import_depth]
+			// Catch direct or transitive self-import of the root source file before reading from disk
+			t0 = mem64[state + defs.State.iface_building]
 			if t0 == 0 then
 				a0 = mem64[stack + frame.rpath]
 				a1 = mem64[stack + frame.rlen]
@@ -10688,11 +10721,17 @@ resolve_one_alias:
 			end
 
 		.lookup_target:
-			// 1. Check Hydro-exported members on target module (functions, consts, structs, enums, type aliases).
+			// 1. Check Hydro-exported members on target module (functions, consts, structs, enums, type aliases, or mangled methods).
 			a0 := s_tmod
 			a1 = mem64[s_cur + AsmAlias.tgt_ptr]
 			a2 = mem64[s_cur + AsmAlias.tgt_len]
 			invoke lookup_mod_member
+			if r0 == 0 then
+				a0 := s_tmod
+				a1 = mem64[s_cur + AsmAlias.tgt_ptr]
+				a2 = mem64[s_cur + AsmAlias.tgt_len]
+				invoke lookup_mod_method_mangled
+			end
 			if r0 ~= 0 then
 				mem64[stack + frame.tgt_sym] = r0
 				a0 := r0
@@ -10700,21 +10739,23 @@ resolve_one_alias:
 				mem64[stack + frame.it] = r0 // reuse frame.it as tgt_sym_ptr
 				t0:32 = mem32[r0 + defs.Sym.kind]
 				if t0 ~= defs.SYMK_IMPORT_FUNC then
-					if t0 ~= defs.SYMK_CONST then
-						if t0 ~= defs.SYMK_ENUM_VAR then
-							if t0 ~= defs.SYMK_STRUCT then
-								if t0 ~= defs.SYMK_ENUM then
-									if t0 ~= defs.SYMK_TYPE_ALIAS then
-										if t0 ~= defs.SYMK_NAMESPACE then
-											a0 := s_mod
-											a1 = mem64[s_cur + AsmAlias.pub_ptr]
-											a2 = mem64[s_cur + AsmAlias.pub_len]
-											a3 = 0
-											invoke add_sub_import
-											t0 = 2
-											mem32[s_cur + AsmAlias.state] = t0:32
-											r0 = 1
-											goto .ret
+					if t0 ~= defs.SYMK_METHOD then
+						if t0 ~= defs.SYMK_CONST then
+							if t0 ~= defs.SYMK_ENUM_VAR then
+								if t0 ~= defs.SYMK_STRUCT then
+									if t0 ~= defs.SYMK_ENUM then
+										if t0 ~= defs.SYMK_TYPE_ALIAS then
+											if t0 ~= defs.SYMK_NAMESPACE then
+												a0 := s_mod
+												a1 = mem64[s_cur + AsmAlias.pub_ptr]
+												a2 = mem64[s_cur + AsmAlias.pub_len]
+												a3 = 0
+												invoke add_sub_import
+												t0 = 2
+												mem32[s_cur + AsmAlias.state] = t0:32
+												r0 = 1
+												goto .ret
+											end
 										end
 									end
 								end
@@ -10747,6 +10788,9 @@ resolve_one_alias:
 				else
 					t1 = mem64[stack + frame.it]
 					a0:32 = mem32[t1 + defs.Sym.kind]
+					if a0 == defs.SYMK_METHOD then
+						a0 = defs.SYMK_IMPORT_FUNC
+					end
 					movi @a1, INTEROP_SCOPE_CLOSED
 					a2 = mem64[s_cur + AsmAlias.pub_ptr]
 					a3 = mem64[s_cur + AsmAlias.pub_len]

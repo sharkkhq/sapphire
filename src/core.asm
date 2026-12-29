@@ -7850,6 +7850,12 @@ parse_file_tokens:
 				mem64[s_ctx + PC_CUR_REG] = t1
 				t1 = mem64[a4 + CS_COND_LEN]
 				mem64[s_ctx + PC_COND_LEN] = t1
+				t0 = mem64[s_ctx + PC_CUR_REG]
+				if t0 >=s 0 then
+					mem64[s_ctx + PC_REG_CDEPTH] = t1
+					t0 = 1
+					mem64[s_ctx + PC_REG_LINE] = t0
+				end
 				t1 = mem64[a4 + CS_SKIP_D]
 				mem64[s_ctx + PC_SKIP_D] = t1
 				r0 = mem64[a4 + CS_CONDS]
@@ -8983,14 +8989,17 @@ parse_file_tokens:
 			end
 			t0 = mem64[s_ctx + PC_CUR_REG]
 			if t0 >=s 0 then
-				t1 = mem64[s_ctx + PC_REG_LINE]
-				if t1 ~= 0 then
-					a0 = mem64[s_ctx + PC_FILE]
-					a1 = t1
-					addr.near @a2, _m_reg_eof
-					invoke sys.diag_err
-					t0 = -1
-					mem64[state + sapphire.ST_ACT_REG] = t0
+				t1 = mem64[stack + frame.cond_state]
+				if t1 == 0 then
+					t1 = mem64[s_ctx + PC_REG_LINE]
+					if t1 ~= 0 then
+						a0 = mem64[s_ctx + PC_FILE]
+						a1 = t1
+						addr.near @a2, _m_reg_eof
+						invoke sys.diag_err
+						t0 = -1
+						mem64[state + sapphire.ST_ACT_REG] = t0
+					end
 				end
 			end
 			t1 = mem64[stack + frame.cond_state]

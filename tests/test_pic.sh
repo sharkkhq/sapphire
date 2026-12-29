@@ -41,7 +41,7 @@ for name, root_path, inc_dir, spine_path, dar_org, dar_shift, elf_org, elf_shift
         b_base = os.path.join(sh_dir, f"{target}_base.bin")
         b_shift = os.path.join(sh_dir, f"{target}_shift.bin")
         for src, out in [(root_path, b_base), (sh_src, b_shift)]:
-            r = subprocess.run([sapphire, "build", "--target", target, "-I", inc_dir, src, "-o", out],
+            r = subprocess.run([sapphire, "build", "--no-cache", "--target", target, "-I", inc_dir, src, "-o", out],
                                capture_output=True, text=True)
             if r.returncode != 0:
                 sys.stderr.write(f"FAIL: {name} build {target} ({src}) failed:\n{r.stderr}\n")

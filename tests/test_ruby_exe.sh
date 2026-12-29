@@ -133,7 +133,7 @@ _start:
 			sv1 = r0
 			sv2 = 0
 			movi @sv3, rw_in
-			movi @a3, 2097152
+			movi @a3, 16777216
 			while sv2 <u a3 do
 				a0 = sv1
 				a1 = sv3
@@ -240,7 +240,7 @@ _start:
 align 4096
 text_end:
 rw_in = text_end
-mem_end = text_end + 2097152
+mem_end = text_end + 16777216
 EOF
 "$KY" build --target "$HOST_ABI" "$TMP/exe_validator.asm" -o "$TMP/exe_validator"
 chmod +x "$TMP/exe_validator"
@@ -277,8 +277,8 @@ sed -n '/^alloc:/,/^\.s_oom:/p' src/os_ruby.asm > "$TMP/ruby_alloc.asm"
 sed -n '/^alloc:/,/^\.s_oom:/p' src/sys.asm > "$TMP/sys_alloc.asm"
 
 for variant in ruby_alloc sys_alloc; do
-	# Strip `sapphire.` constant qualifiers inside extracted alloc so it binds to the harness's constants
-	sed 's/sapphire\.//g' "$TMP/${variant}.asm" > "$TMP/${variant}_inline.asm"
+	# Strip `sapphire.` / `st.` constant qualifiers inside extracted alloc so it binds to the harness's constants
+	sed -E 's/(sapphire|st)\.//g' "$TMP/${variant}.asm" > "$TMP/${variant}_inline.asm"
 	{
 		cat <<'EOF'
 pin state @ sysv_x64:r15, aapcs64:x28

@@ -4181,7 +4181,7 @@ _scoped_slice:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0, other @ abi.t1
 		let machine @ abi.s0, item @ abi.s1, origin @ abi.s2, line @ abi.s3, errors @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(position: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(position: u64, first_annot: u64), align 16
 			machine = a0
 			item = a1
 			errors = mem64[state + sapphire.ST_ERR_COUNT]
@@ -4216,6 +4216,8 @@ _scoped_slice:
 					a2 += 1
 				end
 			end
+			tmp = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
+			mem64[stack + frame.first_annot] = tmp
 			a0 = mem64[machine + ext.EC_FILE]
 			invoke lexer.lex_source
 			if r0 == 0 then
@@ -4240,6 +4242,20 @@ _scoped_slice:
 				end
 				r0 += sapphire.TK_SIZE
 				r1 -= 1
+			end
+			if line ~= 0 then
+				a0 = mem64[stack + frame.first_annot]
+				a2 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
+				while a0 <u a2 do
+					a1 = sapphire.AI_IGN_SIZE
+					a1 *= a0
+					tmp = mem64[state + sapphire.ST_ADV_IGNORES]
+					a1 += tmp
+					tmp = mem64[a1 + sapphire.AI_IGN_LINE]
+					tmp += line
+					mem64[a1 + sapphire.AI_IGN_LINE] = tmp
+					a0 += 1
+				end
 			end
 			tmp = 0
 			mem64[stack + frame.position] = tmp

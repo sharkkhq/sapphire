@@ -264,6 +264,13 @@ contract _is_std_prefixed
 	stack_net 0
 end
 
+contract _compile_hydro_for_export
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _add_or_find_mod
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0
@@ -1036,6 +1043,22 @@ _add_or_find_mod:
 			mem64[stack + frame.src_p] = r0
 			mem64[stack + frame.src_n] = r1
 
+			// Compile .hydro modules in-process to canonical .asm text for contract/region scanning
+			a0 = cpath
+			invoke hydro_paths.ends_with_hydro
+			if r0 ~= 0 then
+				a0 = cpath
+				a1 = mem64[stack + frame.src_p]
+				a2 = mem64[stack + frame.src_n]
+				invoke _compile_hydro_for_export
+				if r0 == 0 then
+					r0 = -1
+					goto .afm_ret
+				end
+				mem64[stack + frame.src_p] = r0
+				mem64[stack + frame.src_n] = r1
+			end
+
 			// Grow ctx.mods if needed
 			idx = mem64[ctx + ExpCtx.mod_len]
 			t0 = mem64[ctx + ExpCtx.mod_cap]
@@ -1085,6 +1108,135 @@ _add_or_find_mod:
 			mem64[ctx + ExpCtx.mod_len] = t0
 			r0 = idx
 			.afm_ret:
+		end
+		ret
+	end
+
+_exp_hydro_abis: byte defs.ABI_PORTABLE, defs.ABI_SYSV_X64, defs.ABI_WIN64_X64, defs.ABI_AAPCS64, defs.ABI_WIN64_A64, defs.ABI_DARWIN_A64, defs.ABI_DARWIN_X64
+
+align 4
+// _compile_hydro_for_export(arg0=canon_path, arg1=src_ptr, arg2=src_len) -> (ret0=asm_ptr/0, ret1=asm_len)
+_compile_hydro_for_export:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let path @ abi.s0, workspace @ abi.s1, out_p @ abi.s2, out_n @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(req: u8[104], res: u8[88], saved: u64, vectors: u8[256]), align 16
+			path = a0
+			workspace = 0
+			out_p = 0
+			out_n = 0
+			mem64[stack + frame.req + defs.HydroCompileReq.src_ptr] = a1
+			mem64[stack + frame.req + defs.HydroCompileReq.src_len] = a2
+			if_arch aarch64
+				str x28, [sp, frame.saved]
+			elseif_arch x86
+				mov [rsp + frame.saved], r15
+			end
+			a0 = state
+			invoke hsys.workspace_init
+			workspace = r0
+			if workspace == 0 then
+				goto .done
+			end
+			mem64[stack + frame.req + defs.HydroCompileReq.src_path] = path
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 >u sapphire.ABI_DARWIN_X64 then
+				t0 = sapphire.ABI_NONE
+			end
+			addr.near @a0, _exp_hydro_abis
+			t0 = mem8[a0 + t0]
+			mem64[stack + frame.req + defs.HydroCompileReq.target_abi] = t0
+			t0 = defs.CMD_COMPILE
+			mem64[stack + frame.req + defs.HydroCompileReq.cmd_mode] = t0
+			t0 = 1
+			mem64[stack + frame.req + defs.HydroCompileReq.reproducible] = t0
+			mem64[stack + frame.req + defs.HydroCompileReq.embedded_mode] = t0
+			mem64[stack + frame.req + defs.HydroCompileReq.diag_suppressed] = t0
+			t0 = 0
+			mem64[stack + frame.req + defs.HydroCompileReq.stop_after_sema] = t0
+			mem64[stack + frame.req + defs.HydroCompileReq.parent_depth] = t0
+			t0 = mem64[state + sapphire.ST_STD_DIR]
+			mem64[stack + frame.req + defs.HydroCompileReq.std_dir] = t0
+			t0 = mem64[state + sapphire.ST_INC_DIRS]
+			mem64[stack + frame.req + defs.HydroCompileReq.inc_dirs] = t0
+			t0 = mem64[state + sapphire.ST_INC_LEN]
+			mem64[stack + frame.req + defs.HydroCompileReq.inc_len] = t0
+			if_arch aarch64
+				mov x28, @workspace // advise:ignore pin-clobber
+			elseif_arch x86
+				movdqu oword [rsp + frame.vectors], xmm0
+				movdqu oword [rsp + frame.vectors + 16], xmm1
+				movdqu oword [rsp + frame.vectors + 32], xmm2
+				movdqu oword [rsp + frame.vectors + 48], xmm3
+				movdqu oword [rsp + frame.vectors + 64], xmm4
+				movdqu oword [rsp + frame.vectors + 80], xmm5
+				movdqu oword [rsp + frame.vectors + 96], xmm6
+				movdqu oword [rsp + frame.vectors + 112], xmm7
+				movdqu oword [rsp + frame.vectors + 128], xmm8
+				movdqu oword [rsp + frame.vectors + 144], xmm9
+				movdqu oword [rsp + frame.vectors + 160], xmm10
+				movdqu oword [rsp + frame.vectors + 176], xmm11
+				movdqu oword [rsp + frame.vectors + 192], xmm12
+				movdqu oword [rsp + frame.vectors + 208], xmm13
+				movdqu oword [rsp + frame.vectors + 224], xmm14
+				movdqu oword [rsp + frame.vectors + 240], xmm15
+				mov r15, @workspace // advise:ignore pin-clobber
+			end
+			t0 = mem8[path]
+			if t0 ~= '/' then
+				invoke hsys.parent_depth
+				mem64[stack + frame.req + defs.HydroCompileReq.parent_depth] = r0
+			end
+			addr_stack @a0, frame.req
+			addr_stack @a1, frame.res
+			invoke hydro_fe.compile_module
+			if_arch aarch64
+				ldr x28, [sp, frame.saved] // advise:ignore pin-clobber
+			elseif_arch x86
+				mov r15, [rsp + frame.saved] // advise:ignore pin-clobber
+				movdqu xmm0, oword [rsp + frame.vectors]
+				movdqu xmm1, oword [rsp + frame.vectors + 16]
+				movdqu xmm2, oword [rsp + frame.vectors + 32]
+				movdqu xmm3, oword [rsp + frame.vectors + 48]
+				movdqu xmm4, oword [rsp + frame.vectors + 64]
+				movdqu xmm5, oword [rsp + frame.vectors + 80]
+				movdqu xmm6, oword [rsp + frame.vectors + 96]
+				movdqu xmm7, oword [rsp + frame.vectors + 112]
+				movdqu xmm8, oword [rsp + frame.vectors + 128]
+				movdqu xmm9, oword [rsp + frame.vectors + 144]
+				movdqu xmm10, oword [rsp + frame.vectors + 160]
+				movdqu xmm11, oword [rsp + frame.vectors + 176]
+				movdqu xmm12, oword [rsp + frame.vectors + 192]
+				movdqu xmm13, oword [rsp + frame.vectors + 208]
+				movdqu xmm14, oword [rsp + frame.vectors + 224]
+				movdqu xmm15, oword [rsp + frame.vectors + 240]
+			end
+			t0 = mem64[stack + frame.res + defs.HydroCompileRes.ok]
+			if t0 == 0 then
+				goto .done
+			end
+			out_n = mem64[stack + frame.res + defs.HydroCompileRes.out_len]
+			a0 = out_n
+			a0 += 1
+			invoke sys.alloc
+			out_p = r0
+			a0 = mem64[stack + frame.res + defs.HydroCompileRes.out_ptr]
+			t0 = 0
+			while t0 <u out_n do
+				t1:32 = mem8[a0 + t0]
+				mem8[out_p + t0] = t1:32
+				t0 += 1
+			end
+			t1 = 0
+			mem8[out_p + out_n] = t1:32
+		.done:
+			if workspace ~= 0 then
+				a0 = workspace
+				invoke hsys.workspace_destroy
+			end
+			r0 = out_p
+			r1 = out_n
 		end
 		ret
 	end

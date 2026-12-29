@@ -115,6 +115,7 @@ struct State
 	last_err_file:   u64
 	last_err_line:   u64
 	last_err_msg:    u64
+	tools_unown:     u64
 end
 
 ST_ARENA_CUR       = State.arena_cur
@@ -140,6 +141,7 @@ ST_STDIN_LEN       = State.stdin_len
 ST_LAST_ERR_FILE   = State.last_err_file
 ST_LAST_ERR_LINE   = State.last_err_line
 ST_LAST_ERR_MSG    = State.last_err_msg
+ST_TOOLS_UNOWN     = State.tools_unown
 ST_SIZE            = State.SIZE
 
 MOD_FLAGS          = 48

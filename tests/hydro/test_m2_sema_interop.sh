@@ -97,9 +97,9 @@ region text
 function f(): u64 return 0 end
 end'
 
-expect_err "fn pointer with > 6 params" '
+expect_err "fn pointer with > 7 params" '
 region text
-function f(cb: function(u64, u64, u64, u64, u64, u64, u64): u64): u64
+function f(cb: function(u64, u64, u64, u64, u64, u64, u64, u64): u64): u64
 	return 0
 end
 end'

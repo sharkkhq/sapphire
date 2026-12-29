@@ -458,8 +458,14 @@ fi
 echo "  PASS: all 13 negative sema checks rejected"
 
 echo "=== 3b. Cross-Module Implicit TY_VEC Copy Contract Proof (Regression #6) ==="
+cat > "$TMP/pond_types.hydro" << 'EOF'
+export struct PondParams
+	pos: f32x4
+	vel: f32x4
+end
+EOF
 cat > "$TMP/imp_copy.hydro" << 'EOF'
-import "simd_vec.hydro" as sv
+import "pond_types.hydro" as sv
 
 region text
 	export function copy_pos(dst: *sv.PondParams, src: *const sv.PondParams)

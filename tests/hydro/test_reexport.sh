@@ -226,12 +226,12 @@ cat > "$TMP/p1/run_x64.asm" << EOF
 org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "$TMP/p1/grid.asm" as grid
-import "$TMP/p1/layout.asm" as layout
-import "$TMP/p1/types.asm" as types
-import "$TMP/p1/widgets.asm" as widgets
-import "$TMP/p1/ui.asm" as ui
-import "$TMP/p1/app.asm" as app
+import "$TMP/p1/grid.hydro" as grid
+import "$TMP/p1/layout.hydro" as layout
+import "$TMP/p1/types.hydro" as types
+import "$TMP/p1/widgets.hydro" as widgets
+import "$TMP/p1/ui.hydro" as ui
+import "$TMP/p1/app.hydro" as app
 
 ehdr:
 	emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
@@ -255,8 +255,8 @@ text_end:
 rw_start:
 EOF
 
-"$KY" check --target sysv_x64 --contracts --failures-only "$TMP/p1/app.asm" >/dev/null
-"$KY" check --target aapcs64 --contracts --failures-only "$TMP/p1/app.asm" >/dev/null
+"$KY" check --target sysv_x64 --contracts --failures-only "$TMP/p1/app.hydro" >/dev/null
+"$KY" check --target aapcs64 --contracts --failures-only "$TMP/p1/app.hydro" >/dev/null
 if [ -n "$X64_MODE" ]; then
 	"$KY" build --target sysv_x64 "$TMP/p1/run_x64.asm" -o "$TMP/p1/bin_x64"
 	chmod +x "$TMP/p1/bin_x64"
@@ -286,7 +286,7 @@ echo "  PASS: generated Sapphire .asm proven and executed (exit 42)"
 echo "=== 2. Consumer importing compiled ui.asm (round-trip through Sapphire .asm aliases) ==="
 cat > "$TMP/p1/app_from_asm.hydro" << 'EOF'
 import "ui.asm" as ui
-import "types.asm" as raw_types
+import "types.hydro" as raw_types
 
 region text
 export function main_calc(): u64
@@ -334,12 +334,12 @@ cat > "$TMP/p1/run_v2.asm" << EOF
 org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "$TMP/p1/grid.asm" as grid
-import "$TMP/p1/layout.asm" as layout
-import "$TMP/p1/types.asm" as types
-import "$TMP/p1/widgets_v2.asm" as widgets_v2
-import "$TMP/p1/ui.asm" as ui
-import "$TMP/p1/app.asm" as app
+import "$TMP/p1/grid.hydro" as grid
+import "$TMP/p1/layout.hydro" as layout
+import "$TMP/p1/types.hydro" as types
+import "$TMP/p1/widgets_v2.hydro" as widgets_v2
+import "$TMP/p1/ui.hydro" as ui
+import "$TMP/p1/app.hydro" as app
 
 ehdr:
 	emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
