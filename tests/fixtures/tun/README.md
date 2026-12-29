@@ -1,9 +1,13 @@
 # TUN facade packet fixtures (`std/os/tun`)
 
-Hexadecimal layer-3 IP packets, one byte per two hex digits, whitespace
-insignificant. `tests/test_std_tun.sh` embeds these files into a dual-arch
-runtime harness (`sysv_x64` native and `aapcs64` under QEMU) and verifies
-`tun.packet_family` without requiring a privileged TUN device.
+Test `tun.packet_family` on valid and truncated IP packets without opening a privileged TUN device. From the repository root on Linux x86-64 with Python 3 and `qemu-aarch64`:
+
+```sh
+make hydro
+bash tests/test_std_tun.sh
+```
+
+Look for native `sysv_x64` and emulated `aapcs64` runtime passes. To add a boundary case, encode one byte per pair of hex digits (whitespace ignored) and extend the [test driver](../../test_std_tun.sh) and table together.
 
 | File | Bytes | Expected `packet_family` | Why |
 | --- | --- | --- | --- |

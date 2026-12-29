@@ -1,28 +1,22 @@
-# Sapphire Golden Stage-0 Bootstrap Seeds (`bootstrap/`)
+# Bootstrap Sapphire from a seed
 
-Sapphire is 100% self-hosted with **zero external submodules** and **zero C toolchain dependency**.
+Building the compiler? Start with the checked-in executable for your host. You need Make, standard shell utilities and `sha256sum` or `shasum`, not a C compiler or a downloaded toolchain. From the repository root:
 
-## Contents
-
-- `sapphire-sysv_x64` — Linux x86-64 ELF64 Stage-0 golden binary
-- `sapphire-aapcs64` — Linux AArch64 ELF64 Stage-0 golden binary
-- `sapphire-darwin_a64` — macOS Apple Silicon Mach-O arm64 Stage-0 golden binary (ad-hoc signed via `--sign-macho`)
-- `SHA256SUMS` — Authoritative SHA-256 manifest verified automatically on every `make`
-
-## How Bootstrap Works
-
-Running `make` on any supported host:
-1. Verifies `bootstrap/sapphire-$(HOST_ABI)` against `bootstrap/SHA256SUMS` and stages `bootstrap/sapphire`.
-2. Builds Stage-1 (`sapphire.s1`) from `src/sapphire.asm` using Stage-0 (`bootstrap/sapphire`).
-3. Builds Stage-2 (`sapphire.s2`) from `src/sapphire.asm` using Stage-1 (`sapphire.s1`).
-4. Verifies `cmp sapphire.s1 sapphire.s2` (strict byte-identical self-hosting fixed point) before atomically promoting `./sapphire`.
-
-## Updating the Goldens
-
-Only update the goldens intentionally when adopting new language syntax or features into `src/` itself (or cutting a major milestone):
-
-```bash
-make update-bootstrap
+```sh
+make
+./sapphire version
 ```
 
-`tools/update_bootstrap.sh` verifies Stage-1 == Stage-2 fixed-point identity, cross-builds all three host ABIs (`sysv_x64`, `aapcs64`, `darwin_a64 --sign-macho`), verifies the new goldens re-bootstrap `src/sapphire.asm` identically, and refreshes `bootstrap/SHA256SUMS`.
+On a clean build, the [Makefile](../Makefile) checks the selected Stage-0 seed against [SHA256SUMS](SHA256SUMS) before staging it as `bootstrap/sapphire`.
+
+| Host | Stage-0 seed |
+| --- | --- |
+| Linux x86-64 | `sapphire-sysv_x64` |
+| Linux AArch64 | `sapphire-aapcs64` |
+| macOS Apple Silicon | `sapphire-darwin_a64` (ad-hoc signed) |
+
+Stage-0 builds [the compiler](../src/sapphire.asm) as Stage-1. Stage-1 builds the same source as Stage-2. Only a byte-for-byte match with `cmp` promotes Stage-2 to `./sapphire`. This checks reproducibility, not the identity of the seed publisher.
+
+## When changing the language
+
+Implement and test new syntax using the existing seeds **before** adopting it in the compiler itself. For an intentional seed promotion, run `make update-bootstrap`. Review [the promotion script](../tools/update_bootstrap.sh), all three cross-built seeds and their refreshed checksums together. Ordinary compiler refactors do not require promotion.

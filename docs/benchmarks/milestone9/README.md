@@ -1,5 +1,7 @@
 # Sapphire 2.0 performance qualification
 
+**Historical record.** Use these runs to compare the named revisions, not to predict current performance. From the repository root, run `ls docs/benchmarks/milestone9/*.json` to find the raw samples. For a new release candidate, follow [release qualification](../../qualification.md).
+
 These are measurements, **not a release pass**. Each JSON file is named after the clean Git revision it measures. The compiler and harness SHA-256, Linux kernel, Ryzen 9 7950X, ABI (`sysv_x64`), profile (default), workers (auto), cache policy, sample times, CPU times for builds, RSS, image sizes and observed counters are in the files. RSS is `wait4` child high-water RSS in KiB; on Linux it can include pre-exec Python pages. Do not use small-process RSS differences as compiler-only memory deltas.
 
 | Revision | Warm GLYF | Private edit | Multi edit | Warm diagnostics | Clean GLYF | Self-build |

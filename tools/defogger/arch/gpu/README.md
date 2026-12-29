@@ -1,27 +1,27 @@
-# `tools/defogger/arch/gpu/` — Native GPU ISA Structured Decoders & Formatters
+# Decode shader binaries offline
 
-Freestanding, pure Sapphire x86-64 assembly libraries for 100% offline GPU shader binary decoding and disassembly:
+Inspect shader instructions without opening a GPU device. From the repository root, check the x86-64 [shader harness](../../../../tests/defogger/fixtures/gpuisa/harness.asm):
+
+```sh
+make
+./sapphire check -t sysv_x64 --contracts tests/defogger/fixtures/gpuisa/harness.asm
+```
+
+Expect zero findings. For instruction parity, use the [GPU ISA suite](../../../../tests/defogger/test_gpuisa.sh). For command streams rather than shader code, start with the [AMD and Adreno packet fixtures](../../../../tests/defogger/fixtures/packets/) instead.
 
 - **AMD RDNA2 (GFX10.3: `gfx1030`/`gfx1032`/`gfx1036`) & RDNA3 (GFX11: `gfx1100`)** — `rdna/`
 - **Adreno A7xx `ir3`** — `ir3/`
 - **SPIR-V 1.x** — `spirv/`
-- **Unified `gpu disas` API** — `api.asm`
+- **Single-instruction dispatch** — [api.asm](api.asm)
 
 All modules follow the `tools/defogger/arch/x86/` and `tools/defogger/arch/a64/` invariants:
 - **Zero OS calls, zero libc, zero heap allocation** — caller supplies all structs and output buffers.
 - **Zero-byte import guarantee** — importing any module advances `$` by 0 bytes; code and tables are emitted only via explicit `emit`.
-- **100% contract-verified** — every exported and internal routine carries a `contract` block proven by `sapphire advise --arch x86 --abi sysv_x64 --strict --contracts` with zero findings.
 - **Unknown stays unknown** — unallocated, truncated, malformed, and bad-context inputs return distinct status codes and never guess.
 
-## Unified `gpu disas` CLI Wiring API (`tools/defogger/arch/gpu/api.asm`)
+## `gpu_disas_one`
 
-Unified single-instruction dispatch across RDNA2/RDNA3/ir3/SPIR-V is exposed via `tools/defogger/arch/gpu/api.asm` (RDNA2/3 decoders are also wired directly into `tools/defogger/main.asm`, `target/kfd/`, and `ui/` for live wave disassembly):
-
-```asm
-import "tools/defogger/arch/gpu/api.asm" as gapi
-```
-
-### `gpu_disas_one` (for RDNA2, RDNA3, Adreno ir3)
+Import `defogger/arch/gpu/api.asm` and select the instruction set with `GpuDisasCtx.isa`. The contract below is an interface excerpt, not a standalone program.
 
 ```asm
 contract gpu_disas_one
@@ -46,7 +46,7 @@ For SPIR-V modules (which have a 5-word header and module-level ID/name/line sta
 3. `spv_format_header(SpvModule*, out_buf, out_cap) -> len`
 4. Loop `spv_next_insn(SpvModule*, SpvInsn*)` until `SPV_EOF (6)`, calling `spv_format_insn(SpvInsn*, SpvSymTab*(nullable), out_buf, out_cap) -> len`.
 
-## Sub-Architectures
+## Decoder families and historical oracle results
 
 ### 1. AMD RDNA2 & RDNA3 (`tools/defogger/arch/gpu/rdna/`)
 
@@ -66,20 +66,7 @@ For SPIR-V modules (which have a 5-word header and module-level ID/name/line sta
 - **Flags & Register Files**: `(sy)`, `(ss)`, `(jp)`, `(rptN)`, `(sat)`, `(ei)`, `(even)`/`(pos_infinity)`/`(neg_infinity)`, `(neg)`, `(abs)`, `!` invert; `r`/`hr` (full/half GPR), `c`/`hc` (full/half const), `p0.x..w` (predicate), `a0.x`/`a1.x` (address), relative `r<a0.x+N>`/`c<a0.x+N>`.
 - **Oracle & Opt-in Reproduction (`IR3_DISASM`)**:
   - Verified against Mesa's standalone freedreno `ir3-disasm` binary (defaults to Adreno A7xx / `gpu_id=700`): **144/144 (100.00%) exact text match** on Sapphire-compiled `adreno_a7xx` compute (112/112) and fragment (32/32) shaders, and **0 FP / 0 FN (100.000% classification agreement)** on 50,000 random 64-bit words via the embedded 232-entry A7xx `(mask & ~dontcare, match)` bitset table.
-  - To rebuild Mesa's standalone `ir3-disasm` without `sudo` and re-run the live oracle check:
-    ```bash
-    python3 -m venv .ir3-oracle-venv
-    .ir3-oracle-venv/bin/pip install meson ninja mako packaging pyyaml
-    git clone --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git .ir3-oracle-mesa
-    PATH="$PWD/.ir3-oracle-venv/bin:$PATH" meson setup .ir3-oracle-build .ir3-oracle-mesa \
-      -Dgallium-drivers=freedreno -Dvulkan-drivers= -Dtools=freedreno \
-      -Dplatforms= -Dglx=disabled -Degl=disabled -Dgbm=disabled \
-      -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dllvm=disabled \
-      -Dshader-cache=disabled -Dbuild-tests=false -Dxmlconfig=disabled -Dzstd=disabled
-    PATH="$PWD/.ir3-oracle-venv/bin:$PATH" ninja -C .ir3-oracle-build -j4 src/freedreno/isa/ir3-disasm
-    IR3_DISASM="$PWD/.ir3-oracle-build/src/freedreno/isa/ir3-disasm" bash tests/defogger/test_gpuisa.sh
-    rm -rf .ir3-oracle-venv .ir3-oracle-mesa .ir3-oracle-build
-    ```
+  - To repeat this comparison, set `IR3_DISASM` to the path of Mesa's standalone `ir3-disasm` when running `bash tests/defogger/test_gpuisa.sh`.
 
 ### 3. SPIR-V 1.x (`tools/defogger/arch/gpu/spirv/`)
 

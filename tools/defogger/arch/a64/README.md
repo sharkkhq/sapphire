@@ -1,10 +1,16 @@
-# `tools/defogger/arch/a64/` — Native AArch64 (A64) Structured Decoder & Formatter
+# Decode AArch64 on an x86-64 host
 
-Freestanding, pure Sapphire x86-64 assembly library implementing a structured AArch64 (A64) decoder (`a64_decode`) and `llvm-objdump` / Sapphire-compatible formatter (`a64_format`).
+Inspect A64 words without executing them. Use `a64_decode` for structured operands and control flow; call `a64_format` only when you need text. Check the decoder and formatter contracts from the repository root:
+
+```sh
+make
+./sapphire check -t sysv_x64 --contracts tests/defogger/fixtures/a64dec/harness.asm
+```
+
+`sysv_x64` is the decoder's ABI, not the instruction set under test. Expect zero findings. For instruction parity, add a case to the [harness](../../../../tests/defogger/fixtures/a64dec/harness.asm) and use the [LLVM comparison suite](../../../../tests/defogger/test_a64dec.sh).
 
 - **Zero OS calls, zero libc, zero heap allocation** — caller supplies all buffers (`A64DecodeCtx`, `A64Insn`, format output buffer).
 - **Zero-byte import guarantee** — importing any module advances `$` by 0 bytes; code and tables are emitted only via explicit `emit`.
-- **100% contract-verified** — all 50 exported and internal routines carry `contract` blocks proven by `sapphire advise --arch x86 --abi sysv_x64 --contracts` with zero findings.
 - **Unknown stays unknown** — unallocated, reserved, truncated, and bad-context inputs return distinct status codes (`A64_ERR_TRUNCATED`, `A64_ERR_UNKNOWN`, `A64_ERR_RESERVED`, `A64_ERR_BAD_CTX`) and never guess.
 
 ## Files
@@ -63,7 +69,7 @@ end
 - **Addresses**: `address` (PC), `branch_target` (resolved PC-relative branch, `adr`/`adrp`, or literal load target when `IF_HAS_TARGET` set).
 - **Operands**: 6 × `A64Operand` (32 bytes each at offsets 64, 96, 128, 160, 192, 224 — widened from 5 to 6 using the former 32-byte `reserved` tail, keeping `A64Insn.SIZE == 256` unchanged) covering GP (`X`/`W`/`SP`/`WSP`/`XZR`/`WZR`), FP/SIMD (`B`/`H`/`S`/`D`/`Q`, `V.<arr>`, `V.<el>[lane]`, vector lists `{ vN.<arr>, ... }`), SVE (`Z.<el>`, `P/z`, `P/m`), SME (`ZA.<el>`, `{za<t><h|v>.<el>[w<rv>, <off>]}`), immediates with shift/extend, 8-bit FP immediates, memory (offset/pre/post/reg-offset/literal/`mul vl`), PC-relative labels, condition codes, 1,621 named system registers with RO/WO access masks + generic `s<op0>_<op1>_c<n>_c<m>_<op2>`, 320 SYS aliases, barriers, prefetches + `RPRFM`, PSTATE fields, and BTI targets.
 
-## Oracle Accuracy & Throughput (vs `llvm-objdump --triple=aarch64 --mattr=+all`)
+## Historical Oracle Accuracy & Throughput (vs `llvm-objdump --triple=aarch64 --mattr=+all`)
 
 | Corpus | Words | Both Valid | False Pos | False Neg | Mnemonic Match | Exact Text Match |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |

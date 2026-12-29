@@ -8,13 +8,19 @@ into Sapphire (`src/compiler/verify/unown_solver.asm`).
 - **License:** MIT (see `LICENSE`)
 - **Guarantees:** zero OS syscalls, zero global mutable state, caller-owned
   `SegAlloc` memory, 0-byte import, portable across all 6 ABIs and Ruby EXE1.
-- **Upstream independence:** `~/Sharkk/unown` remains completely independent
-  and buildable on its own (`make` in upstream Unown).
+
+Verify the import rewrite, checksums and embedded regions from the Sapphire root with Python 3. No upstream checkout or network access is needed:
+
+```sh
+bash tools/sync_unown_snapshot.sh --check
+```
+
+Expect `unown snapshot checksums, identity and embedded modules OK`. On a mismatch, compare [the pins](UPSTREAM.toml) with [the embedded solver](../../src/compiler/verify/unown_solver.asm) before refreshing anything.
 
 ## Updating the Snapshot
 
 ```bash
-bash tools/sync_unown_snapshot.sh --from /path/to/unown [--commit REV]
+bash tools/sync_unown_snapshot.sh --from /path/to/unown --commit REV
 # refresh the embedded regions in src/compiler/verify/unown_solver.asm
 bash tools/sync_unown_snapshot.sh --pin-embedded
 bash tools/sync_unown_snapshot.sh --check

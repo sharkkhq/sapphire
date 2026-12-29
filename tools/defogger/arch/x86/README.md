@@ -1,10 +1,18 @@
-# `tools/defogger/arch/x86/` — Native x86 (16/32/64-bit) Structured Decoder & Formatter
+# Decode x86 instructions in 16-, 32- and 64-bit modes
 
-Freestanding, pure Sapphire x86-64 assembly library implementing a table-driven structured decoder (`x86_decode`) and Intel/Sapphire syntax formatter (`x86_format`) for 16-bit real, 32-bit protected, and 64-bit long-mode x86 machine code.
+Use `x86_decode` to recover instruction boundaries and operands independently of Intel-style `x86_format` text. The same bytes can decode differently by mode. Set `X86DecodeCtx.mode` explicitly; see [portable workbench address semantics](../../../../docs/defogger/portable-x86-decode.md) for how image modes propagate.
+
+From the repository root, check the native harness contracts:
+
+```sh
+make
+./sapphire check -t sysv_x64 --contracts tests/defogger/fixtures/x86dec/harness.asm
+```
+
+Expect zero findings. For a decoding change, extend the [fixture](../../../../tests/defogger/fixtures/x86dec/harness.asm) and compare boundaries before text using the [objdump suite](../../../../tests/defogger/test_x86dec.sh).
 
 - **Zero OS calls, zero libc, zero heap allocation** — caller supplies all buffers (`X86DecodeCtx`, `X86Insn`, format output buffer).
 - **Zero-byte import guarantee** — importing any module advances `$` by 0 bytes; code and tables are emitted only via explicit `emit`.
-- **100% contract-verified** — every exported and internal routine carries a `contract` block proven by `sapphire advise --arch x86 --abi sysv_x64 --contracts` with zero findings.
 - **Unknown stays unknown** — unsupported, truncated, and architecturally invalid encodings return distinct error statuses (`X86_ERR_TRUNCATED`, `X86_ERR_UNKNOWN`, `X86_ERR_INVALID`, `X86_ERR_BAD_CTX`) and never guess lengths or operands.
 
 ## Files
@@ -82,7 +90,7 @@ end
 - **Intel AVX10.2 & Xeon Phi**: `VMINMAX*`, saturating FP-to-int converts (`VCVTT*S`, `VCVT*IBS`/`IUBS`), FP8 converts (`VCVT2PH2BF8*`/`HF8*`, `VCVTPH2BF8*`/`HF8*`, `VCVTBIASPH2*`, `VCVTHF82PH`, `VCVT2PS2PHX`), BF16 map 5/6 arithmetic & FMA, `VEXP2*`, `VRCP28*`, `VRSQRT28*`, `VGATHERPF*`/`VSCATTERPF*` VSIB prefetches, `V4FMADD*`/`V4FNMADD*`, `VP4DPWSSD*`, plus RAO-INT (`AADD`/`AAND`/`AOR`/`AXOR`), `VMREAD`/`VMWRITE`, `XRSTORS`, `FFREEP`, and 64-bit `UDB`.
 - **AMD XOP / FMA4 / TBM / LWP / SVM & Modern Intel VEX/EVEX**: XOP (`0x8F` map 8/9/A: `VPMAC*`, `VPMADC*`, `VPCMOV`, `VPPERM`, `VPROT*`, `VPCOM*`, `VPSHA*`, `VPSHL*`, `VPHADD*`, `VPHSUB*`, `VFRCZ*`), TBM (`BEXTR` imm32, `BLCFILL`, `BLSFILL`, `BLCS`, `TZMSK`, `BLCIC`, `BLSIC`, `T1MSKC`, `BLCMSK`, `BLCI`), LWP (`LLWPCB`, `SLWPCB`, `LWPINS`, `LWPVAL`), FMA4 (`VFMADD*`, `VFMSUB*`, `VFNMADD*`, `VFNMSUB*`, `VFMADDSUB*`, `VFMSUBADD*`, `VPERMIL2P*`), `MOV TR*` (16/32-bit), 8087/287 NOPs (`FNENI`/`FNDISI`/`FNSETPM`/`FRSTPM`), SM3 (`VSM3MSG1/2`, `VSM3RNDS2`), SM4 (`VSM4KEY4`, `VSM4RNDS4`), SHA512 (`VSHA512MSG1/2`, `VSHA512RNDS2`), AVX-VNNI-INT8/16 (`VPDPB*`, `VPDPW*`), AVX-IFMA (`VPMADD52*`), AVX-NE-CONVERT (`VBCSTNE*`, `VCVTNE*`), `CMPccXADD`, VEX GFNI, AMD SVM (`VMRUN`/`VMMCALL`/`VMLOAD`/`VMSAVE`/`STGI`/`CLGI`/`SKINIT`/`INVLPGA`/`MONITORX`/`MWAITX`/`CLZERO`/`RDPRU`/`MCOMMIT`/`TLBSYNC`), CET `WRSS*`/`WRUSS*`, `MOVDIRI`/`MOVDIR64B`/`ENQCMD*`, `PBNDKB`, and VIA PadLock (`XSTORERNG`/`XCRYPT*`/`MONTMUL`/`XSHA*`).
 
-## Known Oracle Divergences (Provably Invalid in GNU `objdump`)
+## Historical Oracle Divergences (Provably Invalid in GNU `objdump`)
 
 Across a 30 MB (10 MB × 16/32/64-bit) deterministic random-byte sweep (~12.5M instructions), `x86_decode` achieves **0 real false negatives** against `objdump` + `llvm-mc`. The only encodings GNU `objdump` prints that `x86_decode` (and `llvm-mc`) cleanly reject as `X86_ERR_INVALID` / `X86_ERR_UNKNOWN` are provably illegal per Intel SDM / AMD APM:
 
@@ -90,22 +98,6 @@ Across a 30 MB (10 MB × 16/32/64-bit) deterministic random-byte sweep (~12.5M i
 2. **Invalid EVEX.W / EVEX.B4 / EVEX.NF combinations** (e.g. `62 a9 c0 34 5c 33` `vsubps` with `EVEX.W=1` and `QWORD BCST`): Intel SDM Vol. 2C `VSUBPS` specifies `EVEX.0F.W0 5C /r` (`W=0` mandatory); `llvm-mc` rejects as invalid.
 3. **`FWAIT` (`0x9B`) merged with arbitrary x87 opcodes**: `0x9B` is an independent 1-byte instruction (Intel SDM Vol. 2B `WAIT`/`FWAIT`).
 4. **Unassigned PadLock `0F A6 D8`** (`xsha384`): not a defined architectural x86/VIA encoding (`llvm-mc` rejects).
-
-## Usage Example
-
-```asm
-import "tools/defogger/arch/x86/types.asm" as x86t
-import "tools/defogger/arch/x86/tables.asm" as x86tbl
-import "tools/defogger/arch/x86/decode.asm" as x86d
-import "tools/defogger/arch/x86/format.asm" as x86f
-
-// ... call x86d.x86_decode(ctx, insn) and x86f.x86_format(insn, 0, buf, cap) ...
-
-emit x86d.text
-emit x86f.text
-emit x86f.rodata
-emit x86tbl.rodata
-```
 
 ## Oracle Normalization Rules (vs `objdump -M intel`)
 

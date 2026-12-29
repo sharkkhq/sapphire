@@ -1,7 +1,13 @@
 # STUN codec fixtures (`std/net/stun`)
 
-Hex text files, one byte per two hex digits, whitespace insignificant. `tests/test_std_stun.sh`
-wraps them into a generated Hydro module and decodes them at runtime on `sysv_x64` and `aapcs64`.
+Check a [STUN codec](../../../../std/net/stun.hydro) change against published packets and independent round trips without a network server. From the repository root on Linux x86-64 with Python 3 and `qemu-aarch64`:
+
+```sh
+make hydro
+bash tests/test_std_stun.sh
+```
+
+Expect both `sysv_x64` and `aapcs64` runtime passes. Each pair of hex digits is one byte; whitespace is ignored. For a new project vector, record its decoded fields below and add the corresponding assertions to the [driver](../../../test_std_stun.sh).
 
 ## RFC 5769 test vectors (verbatim, unpinned modifications: none)
 

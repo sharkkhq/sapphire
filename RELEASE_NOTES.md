@@ -16,6 +16,8 @@ Sapphire 2.0 unifies handwritten assembly and typed Hydro in one self-hosted, of
 - The default solver is embedded; use `--solver <path>` or `SAPPHIRE_SOLVER` for an explicit external solver, not the retired `SAPPHIRE_Z3` override. Missing/crashing/timed-out solvers fail closed.
 - Public `advise`, `prove`, `api`, `scaffold` and `std-manifest` aliases are retained; see the migration guide for their canonical forms.
 
+For projects moving beyond 2.0, the [draw2d to Bifrost migration guide](docs/draw2d-to-bifrost-migration.md) maps rendering operations and documents differences in units, blending and pixel output.
+
 ## Packaging and trust
 
 - `sapphire-v2.0.0-{linux-x86_64,linux-aarch64,darwin-arm64}.tar.gz`: `bin/{sapphire,hydro,defogger}`, stdlib, skills, release notes and documentation. `sapphire-v2.0.0-{ruby-x86_64,ruby-aarch64}.tar.gz`: `bin/{sapphire,hydro}.exe` and release metadata. `sapphire-v2.0.0-windows-x86_64.zip`: `defogger.exe` and its own `SHA256SUMS`.
