@@ -2542,7 +2542,11 @@ _callback_contract:
 			t0 = mem64[a0 + Function.arguments]
 			t1 = mem64[state + sapphire.ST_ARCH]
 			if t1 == sapphire.ARCH_AARCH64 then
-				t0 = defs.FN_PARAMS
+				t1 = mem32[call_node + defs.AstNode.flags]
+				t1 &= defs.NFLG_NATIVE_SEVEN
+				if t1 ~= 0 then
+					t0 = defs.FN_PARAMS
+				end
 			end
 			if words >u t0 then
 				words = t0

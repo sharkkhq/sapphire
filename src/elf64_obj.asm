@@ -1175,7 +1175,7 @@ write_object:
 				sv2 += 1
 			end
 
-			// External undefined symbols (SYM_EXTERN)
+			// External undefined symbols (SYM_EXTERN), deduplicated by name across modules
 			sv2 = 0
 			while sv2 <s sv1 do
 				a0 = sv2
@@ -1183,34 +1183,66 @@ write_object:
 				sv3 = r0
 				t0 = mem64[sv3 + sapphire.SM_KIND]
 				if t0 == sapphire.SYM_EXTERN then
-					addr_stack @a0, frame.str_ptr
-					a1 = mem64[sv3 + sapphire.SM_NAME]
-					invoke strtab_add
-					mem64[stack + frame.psa_name] = r0
-					a0 = mem64[sv3 + sapphire.SM_OBJ_META]
-					a1 = 0
-					invoke meta_to_info
-					mem64[stack + frame.psa_info] = r0
-					t0 = STV_DEFAULT
-					mem64[stack + frame.psa_other] = t0
-					t0 = SHN_UNDEF
-					mem64[stack + frame.psa_shndx] = t0
+					// Reuse earlier ELF symbol index if another module already declared the same extern name
 					t0 = 0
-					mem64[stack + frame.psa_value] = t0
-					mem64[stack + frame.psa_size] = t0
-					t0 = mem64[stack + frame.is_elf32]
-					if t0 == 0 then
-						addr_stack @a0, frame.sym_ptr
-						addr_stack @a1, frame.psa_name
-						invoke push_sym
-					else
-						addr_stack @a0, frame.sym_ptr
-						addr_stack @a1, frame.psa_name
-						invoke push_sym32
+					mem64[stack + frame.cur_val] = t0
+					t0 = -1
+					mem64[stack + frame.cur_shndx] = t0
+					t0 = mem64[stack + frame.cur_val]
+					while t0 <s sv2 do
+						a0 = t0
+						invoke core.sym_ptr
+						t0 = mem64[r0 + sapphire.SM_KIND]
+						if t0 == sapphire.SYM_EXTERN then
+							a0 = mem64[r0 + sapphire.SM_NAME]
+							a1 = mem64[sv3 + sapphire.SM_NAME]
+							invoke sys.streq
+							if r0 ~= 0 then
+								t0 = mem64[stack + frame.cur_val]
+								t3 = mem64[stack + frame.sym_to_elf]
+								t0 = mem64[t3 + t0 * 8]
+								mem64[stack + frame.cur_shndx] = t0
+								break
+							end
+						end
+						t0 = mem64[stack + frame.cur_val]
+						t0 += 1
+						mem64[stack + frame.cur_val] = t0
 					end
-					t3 = mem64[stack + frame.sym_to_elf]
-					mem64[t3 + sv2 * 8] = sv4
-					sv4 += 1
+					t0 = mem64[stack + frame.cur_shndx]
+					if t0 >=s 0 then
+						t3 = mem64[stack + frame.sym_to_elf]
+						mem64[t3 + sv2 * 8] = t0
+					else
+						addr_stack @a0, frame.str_ptr
+						a1 = mem64[sv3 + sapphire.SM_NAME]
+						invoke strtab_add
+						mem64[stack + frame.psa_name] = r0
+						a0 = mem64[sv3 + sapphire.SM_OBJ_META]
+						a1 = 0
+						invoke meta_to_info
+						mem64[stack + frame.psa_info] = r0
+						t0 = STV_DEFAULT
+						mem64[stack + frame.psa_other] = t0
+						t0 = SHN_UNDEF
+						mem64[stack + frame.psa_shndx] = t0
+						t0 = 0
+						mem64[stack + frame.psa_value] = t0
+						mem64[stack + frame.psa_size] = t0
+						t0 = mem64[stack + frame.is_elf32]
+						if t0 == 0 then
+							addr_stack @a0, frame.sym_ptr
+							addr_stack @a1, frame.psa_name
+							invoke push_sym
+						else
+							addr_stack @a0, frame.sym_ptr
+							addr_stack @a1, frame.psa_name
+							invoke push_sym32
+						end
+						t3 = mem64[stack + frame.sym_to_elf]
+						mem64[t3 + sv2 * 8] = sv4
+						sv4 += 1
+					end
 				end
 				sv2 += 1
 			end

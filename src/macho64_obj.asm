@@ -1188,23 +1188,63 @@ write_object:
 				sv4 += 1
 				sv2 += 1
 			end
-			// Undefs
+			// Undefs (deduplicated by sorted name across modules)
 			sv2 = 0
 			sv3 = mem64[stack + frame.nundefs]
+			t0 = 0
+			mem64[stack + frame.cur_val] = t0 // emitted undef count
+			mem64[stack + frame.cur_sec] = t0 // prev strx
 			while sv2 <u sv3 do
 				t0 = MY_STRUCT_SIZE
 				a1 = sv2
 				a1 *= t0
 				t0 = mem64[stack + frame.und_ptr]
 				a1 += t0
+				t0 = 0
+				mem64[stack + frame.cur_type] = t0 // is_dup
+				t0 = mem64[stack + frame.cur_val]
+				if t0 ~= 0 then
+					t1 = mem64[a1 + MY_STRX]
+					a0 = mem64[stack + frame.str_ptr]
+					a2 = a0
+					a0 += t1
+					t1 = mem64[stack + frame.cur_sec]
+					a1 = a2
+					a1 += t1
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.cur_type] = t0
+					end
+					// Reload a1 = &und_ptr[sv2]
+					t0 = MY_STRUCT_SIZE
+					a1 = sv2
+					a1 *= t0
+					t0 = mem64[stack + frame.und_ptr]
+					a1 += t0
+				end
 				t1 = mem64[a1 + MY_ORIG_SI]
 				t3 = mem64[stack + frame.sym_to_idx]
-				mem64[t3 + t1 * 8] = sv4
-				addr_stack @a0, frame.nlist_ptr
-				invoke emit_nlist
-				sv4 += 1
+				t0 = mem64[stack + frame.cur_type]
+				if t0 ~= 0 then
+					t0 = sv4
+					t0 -= 1
+					mem64[t3 + t1 * 8] = t0
+				else
+					t0 = mem64[a1 + MY_STRX]
+					mem64[stack + frame.cur_sec] = t0
+					mem64[t3 + t1 * 8] = sv4
+					addr_stack @a0, frame.nlist_ptr
+					invoke emit_nlist
+					sv4 += 1
+					t0 = mem64[stack + frame.cur_val]
+					t0 += 1
+					mem64[stack + frame.cur_val] = t0
+				end
 				sv2 += 1
 			end
+			t0 = mem64[stack + frame.cur_val]
+			mem64[stack + frame.nundefs] = t0
 			mem64[stack + frame.nsyms] = sv4
 
 			// Pad string table to 4-byte alignment
