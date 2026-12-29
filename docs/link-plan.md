@@ -52,6 +52,66 @@ Use direct `sapphire build`/`check`, not `hydro compile` to a companion. The rep
 
 Object regions keep their own section names, alignment, permissions and `requires=` masks. A top-level `emit` explicitly places a standalone section; it still needs a section class and its outgoing references are traversed. To choose a different section, put `emit left.left_code` inside `region placed, exec, align=32 ... end` instead. `requires=avx2` describes an ISA requirement, not a runtime dispatch guard. `tests/hydro/test_hydro_link_plan_373.sh` compares the report with object sections and exercises both placement styles. `tests/hydro/test_lib_export_aliases_372.sh` compares all six targets' symbol addresses and code bytes with a directly compiled baseline.
 
+## Custom Hydro images
+
+A freestanding `.hydro` root can opt into an explicit executable layout with a
+single top-level `image ... end` description. It is separate from the default
+`main` convention and from the GUI profile. Use a named entry and ordinary
+`link` roots for additional data; each root still uses the planner's section
+classification and diagnostics. The root must be built directly with
+`sapphire build`/`check` (not `hydro compile` to an assembly companion).
+
+```lua
+import "app.hydro" as app
+import "layout.asm" as layout
+link layout.asset_start
+link layout.data_start
+link layout.scratch
+image
+	entry = app.start
+	align = 4096
+	imports = layout.tables
+	import_start = layout.idt_start
+	import_end = layout.idt_end
+	iat_start = layout.iat_start
+	iat_end = layout.iat_end
+end
+```
+
+`entry` is a local or imported executable symbol. `align` is optional and must
+be a power of two, a multiple of the platform page (4096 except Darwin ARM64,
+where it is 16384), and at most `0x400000`. The builder places `text`, then an aligned `rodata` section,
+then aligned `data` and `bss`. It emits `text_start`, `text_end`,
+`rodata_start`, `rodata_end`, `data_start`, `data_end` and `mem_end` as root
+labels; `data_end` is the start of BSS and `mem_end` includes its virtual size.
+These are ordinary Sapphire address references: use them in explicit assembly
+layouts or as label expressions, for example `asset_end - asset_start`.
+
+Use existing typed `region` attributes for explicit section placement:
+`exec` for code, `alloc` for read-only data, `write` for initialized writable
+data, and `nobits` for BSS. `region asset, alloc, align=64` aligns the emitted
+resource; `reserve u8[64]` inside `region storage, nobits` allocates virtual
+storage without file bytes. A data root is explicitly live even when no
+function refers to it. Explicit `address=` regions are reference-only and
+reject overlapping address ranges or file-backed placement before emission.
+
+`imports` optionally names an explicitly placed platform region; on Windows it
+must provide `import_start`/`import_end` and `iat_start`/`iat_end` symbol
+references for the PE import and IAT directory ranges. Each pair must name labels
+in the imports region in ascending order; directory references require `imports`
+and are rejected on non-Windows targets. The imports region must be file-backed,
+read-only and not `address=`. Without it Windows uses the host's default
+`KERNEL32.dll!ExitProcess` tables. Linux has no dynamic imports; Darwin's generic
+host header retains `libSystem`. The Linux custom
+header uses `elf64_exe.wx3` for RX text, R-only resources and RW data/BSS; PE
+uses RX `.text`, R `.rdata` and RW `.data`/BSS, with file-backed data padded to
+PE `FileAlignment` (`0x200`) before BSS. Darwin's generic header places
+resources in `__TEXT` (RX), with RW `__DATA`/zerofill and read-only `__LINKEDIT`.
+The entry and all planned sections are identical to an equivalent explicit
+assembly layout; `tests/hydro/test_custom_image_placement.sh` compares bytes,
+header ranges, permissions, native imports and entry behavior across all six
+profiles, executing the Linux targets when runners are available.
+
 ## Planning semantics
 
 - Roots are resolved as ordinary symbols (aliases resolve to their targets).

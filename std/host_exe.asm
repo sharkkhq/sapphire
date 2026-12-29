@@ -49,6 +49,10 @@ if_abi linux
 		emit elf_exe.wx_data(entry=entry, text_end=text_end, data_end=data_end, mem_end=mem_end, base=IMAGE_BASE)
 	end
 
+	region header_custom(entry, text_end, rodata_end, data_start, data_end, mem_end, page_align=PAGE_SIZE)
+		emit elf_exe.wx3(entry=entry, text_end=text_end, ro_end=rodata_end, data_end=data_end, mem_end=mem_end, base=IMAGE_BASE, page_align=page_align)
+	end
+
 	region header_gui(entry, text_end, data_start, data_end, mem_end)
 		byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
 		byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
@@ -395,6 +399,7 @@ elseif_abi win64
 		StretchDIBits
 	end
 
+	// pe_exe rounds raw section sizes to FileAlignment; align file-backed data before data_end if needed.
 	region header(entry, text_end, data_start, data_end, mem_end, subsystem=SUBSYSTEM_CUI, rdata_start=_host_rdata_start, rdata_end=_host_rdata_end, import_rva=_host_idt_start, import_size=_host_idt_end - _host_idt_start, iat_rva=_host_iat_start, iat_size=_host_iat_end - _host_iat_start)
 		emit pe_exe.headers(machine=pe.PE_HOST_MACHINE, entry=entry, text_start=0x1000, text_end=text_end, rdata_start=rdata_start, rdata_end=rdata_end, data_start=data_start, data_vsize=(((mem_end - data_start) + 0xFFF) & ~0xFFF) + (((((mem_end - data_start) | -(mem_end - data_start)) >> 63) & 1) ^ 1) * 0x1000, import_rva=import_rva, import_size=import_size, iat_rva=iat_rva, iat_size=iat_size, image_base=IMAGE_BASE, subsystem=subsystem, data_raw_size=data_end - data_start)
 	end

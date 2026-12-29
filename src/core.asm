@@ -3502,6 +3502,7 @@ parse_include_ex:
 					a1 = mem64[s_args + PIA_INC_FILE]
 					a2 = mem64[s_args + PIA_INC_LINE]
 					addr_stack @a3, frame.caller_mid
+					a4 = 0
 					invoke direct_lower.lower_hydro_module
 				end
 				t0 = mem64[stack + frame.origin]
@@ -9514,13 +9515,114 @@ align 4
 // Address Region Layout
 // ============================================================================
 
+// Darwin GUI linkedit bytes share BSS file offsets, but occupy a disjoint VM segment.
+contract _lar_linkedit
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+_lar_linkedit:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let index @ abi.s0, reg @ abi.s1, length @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			index := a0
+		.loop:
+			if index <s 0 then
+				goto .no
+			end
+			a0 := index
+			invoke reg_ptr
+			reg := r0
+			a0 = mem64[reg + sapphire.RG_NAME]
+			addr.near @a1, _m_lar_linkedit
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .host
+			end
+			a0 = mem64[reg + sapphire.RG_NAME]
+			addr.near @a1, _m_lar_linkedit_metal
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .host
+			end
+			a0 = mem64[reg + sapphire.RG_NAME]
+			addr.near @a1, _m_lar_fixups
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .macho
+			end
+			a0 = mem64[reg + sapphire.RG_NAME]
+			addr.near @a1, _m_lar_fixups_metal
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .macho
+			end
+			goto .parent
+		.macho:
+			a0 = mem64[reg + sapphire.RG_MOD]
+			invoke mod_ptr
+			a0 = mem64[r0 + sapphire.MOD_PATH]
+			invoke sys.strlen
+			if r0 <u 19 then
+				goto .parent
+			end
+			length := r0
+			a0 = mem64[reg + sapphire.RG_MOD]
+			invoke mod_ptr
+			a0 = mem64[r0 + sapphire.MOD_PATH]
+			length -= 19
+			a0 += length
+			addr.near @a1, _m_lar_macho
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .yes
+			end
+			goto .parent
+		.host:
+			a0 = mem64[reg + sapphire.RG_MOD]
+			invoke mod_ptr
+			a0 = mem64[r0 + sapphire.MOD_PATH]
+			invoke sys.strlen
+			if r0 <u 16 then
+				goto .parent
+			end
+			length := r0
+			a0 = mem64[reg + sapphire.RG_MOD]
+			invoke mod_ptr
+			a0 = mem64[r0 + sapphire.MOD_PATH]
+			length -= 16
+			a0 += length
+			addr.near @a1, _m_lar_host
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .yes
+			end
+		.parent:
+			index = mem64[reg + sapphire.RG_GC_OWNER]
+			if index == 0 then
+				goto .no
+			end
+			index -= 1
+			goto .loop
+		.yes:
+			r0 = 1
+			goto .done
+		.no:
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
 // layout_address_regions() -> ok(1/0)
 layout_address_regions:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_i @ abi.s0, s_reg @ abi.s1, s_cur @ abi.s2, s_stmts @ abi.s3, s_j @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rlen: u64, sv_mod: u64, sv_scope: u64, base_a: u64, slen: u64, st_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rlen: u64, sv_mod: u64, sv_scope: u64, base_a: u64, slen: u64, st_p: u64, prior: u64), align 16
 			t0 = mem64[state + sapphire.ST_REG_LEN]
 			mem64[stack + frame.rlen] = t0
 			s_i = 0
@@ -9601,8 +9703,14 @@ layout_address_regions:
 								t1 -= 1
 								t1 &= s_cur
 								if t1 ~= 0 then
-									s_cur -= t1
-									s_cur += t0
+									a1 = t0
+									a1 -= t1
+									t0 = -1
+									t0 -= s_cur
+									if a1 >u t0 then
+										goto .lar_overflow
+									end
+									s_cur += a1
 								end
 							end
 						end
@@ -9619,12 +9727,23 @@ layout_address_regions:
 						t1 -= 1
 						t1 &= s_cur
 						if t1 ~= 0 then
-							s_cur -= t1
-							s_cur += t0
+							a1 = t0
+							a1 -= t1
+							t0 = -1
+							t0 -= s_cur
+							if a1 >u t0 then
+								goto .lar_overflow
+							end
+							s_cur += a1
 						end
 						t0 = mem64[a0 + sapphire.SN_ARG1]
 						mem64[a0 + sapphire.SN_OFFSET] = s_cur
 						mem64[a0 + sapphire.SN_SIZE_B] = t0
+						t1 = -1
+						t1 -= s_cur
+						if t0 >u t1 then
+							goto .lar_overflow
+						end
 						s_cur += t0
 					elseif t0 == sapphire.STMT_ALIGN then
 						t0 = mem64[a0 + sapphire.SN_ARG1]
@@ -9636,6 +9755,11 @@ layout_address_regions:
 							if t1 ~= 0 then
 								a1 = t0
 								a1 -= t1
+								t0 = -1
+								t0 -= s_cur
+								if a1 >u t0 then
+									goto .lar_overflow
+								end
 								s_cur += a1
 							end
 						end
@@ -9664,6 +9788,149 @@ layout_address_regions:
 				t1 = mem64[stack + frame.base_a]
 				t0 -= t1
 				mem64[s_reg + sapphire.RG_DATA_LEN] = t0
+				if t0 == 0 then
+					goto .lar_next
+				end
+				s_j = 0
+			.lar_prior:
+				if s_j >=s s_i then
+					goto .lar_file
+				end
+				a0 = s_j
+				invoke reg_ptr
+				s_stmts = r0
+				t0 = mem64[s_stmts + sapphire.RG_ATTRS]
+				t0 &= sapphire.REG_ATTR_ADDRESS
+				if t0 == 0 then
+					goto .lar_prior_next
+				end
+				t0 = mem64[s_stmts + sapphire.RG_FROM_IMP]
+				if t0 ~= 0 then
+					goto .lar_prior_next
+				end
+				t0 = mem64[s_stmts + sapphire.RG_DATA_LEN]
+				if t0 == 0 then
+					goto .lar_prior_next
+				end
+				t0 = mem64[s_stmts + sapphire.RG_ADDR_MOD]
+				mem64[state + sapphire.ST_CUR_MOD] = t0
+				t0 = mem64[s_stmts + sapphire.RG_ADDR_SCOPE]
+				mem64[state + sapphire.ST_CUR_SCOPE] = t0
+				mem64[state + sapphire.ST_EVAL_REGION] = s_j
+				a0 = mem64[s_stmts + sapphire.RG_ADDR_EXPR]
+				invoke expr.eval
+				mem64[stack + frame.prior] = r0
+				t0 = mem64[stack + frame.sv_mod]
+				mem64[state + sapphire.ST_CUR_MOD] = t0
+				t0 = mem64[stack + frame.sv_scope]
+				mem64[state + sapphire.ST_CUR_SCOPE] = t0
+				mem64[state + sapphire.ST_EVAL_REGION] = s_i
+				t0 = mem64[stack + frame.prior]
+				t1 = mem64[s_stmts + sapphire.RG_DATA_LEN]
+				a1 = -1
+				a1 -= t0
+				if t1 >u a1 then
+					goto .lar_overflow
+				end
+				t1 += t0
+				t0 = mem64[stack + frame.base_a]
+				if t0 >=u t1 then
+					goto .lar_prior_next
+				end
+				t0 = mem64[stack + frame.prior]
+				if t0 >=u s_cur then
+					goto .lar_prior_next
+				end
+				goto .lar_overlap
+			.lar_prior_next:
+				s_j += 1
+				goto .lar_prior
+			.lar_file:
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 ~= sapphire.FMT_RAW then
+					goto .lar_next
+				end
+				s_j = 0
+			.lar_file_loop:
+				t0 = mem64[state + sapphire.ST_STMT_LEN]
+				if s_j >=s t0 then
+					goto .lar_next
+				end
+				t0 = mem64[state + sapphire.ST_STMTS]
+				a0 = sapphire.SN_SIZE
+				a0 *= s_j
+				s_stmts = t0
+				s_stmts += a0
+				t0 = mem64[s_stmts + sapphire.SN_SIZE_B]
+				if t0 == 0 then
+					goto .lar_file_next
+				end
+				t0 = mem64[s_stmts + sapphire.SN_SRC_REG]
+				if t0 >=s 0 then
+					a0 := t0
+					invoke reg_ptr
+					t0 = mem64[r0 + sapphire.RG_ATTRS]
+					t0 &= sapphire.REG_ATTR_NOBITS
+					if t0 ~= 0 then
+						goto .lar_file_next
+					end
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 == sapphire.ABI_DARWIN_X64 then
+						goto .lar_linkedit
+					end
+					if t0 == sapphire.ABI_DARWIN_A64 then
+					.lar_linkedit:
+						a0 = mem64[s_stmts + sapphire.SN_SRC_REG]
+						invoke _lar_linkedit
+						if r0 ~= 0 then
+							goto .lar_file_next
+						end
+					end
+				end
+				t0 = mem64[s_stmts + sapphire.SN_OFFSET]
+				t1 = mem64[state + sapphire.ST_ORG]
+				a1 = -1
+				a1 -= t1
+				if t0 >u a1 then
+					goto .lar_overflow
+				end
+				t0 += t1
+				mem64[stack + frame.prior] = t0
+				t1 = mem64[s_stmts + sapphire.SN_SIZE_B]
+				a1 = -1
+				a1 -= t0
+				if t1 >u a1 then
+					goto .lar_overflow
+				end
+				t1 += t0
+				t0 = mem64[stack + frame.base_a]
+				if t0 >=u t1 then
+					goto .lar_file_next
+				end
+				t0 = mem64[stack + frame.prior]
+				if t0 >=u s_cur then
+					goto .lar_file_next
+				end
+				goto .lar_overlap
+			.lar_file_next:
+				s_j += 1
+				goto .lar_file_loop
+			.lar_overflow:
+				a0 = mem64[s_reg + sapphire.RG_ADDR_EXPR]
+				a1 = mem64[a0 + sapphire.EX_LINE]
+				a0 = mem64[a0 + sapphire.EX_FILE]
+				addr.near @a2, _m_lar_overflow
+				invoke sys.diag_err
+				r0 = 0
+				goto .lar_ret
+			.lar_overlap:
+				a0 = mem64[s_reg + sapphire.RG_ADDR_EXPR]
+				a1 = mem64[a0 + sapphire.EX_LINE]
+				a0 = mem64[a0 + sapphire.EX_FILE]
+				addr.near @a2, _m_lar_overlap
+				invoke sys.diag_err
+				r0 = 0
+				goto .lar_ret
 				.lar_next:
 				s_i += 1
 				goto .lar_outer
@@ -9677,6 +9944,14 @@ layout_address_regions:
 	end
 _m_lar_unres: byte "unresolved expression in 'address=' region base", 0
 _m_lar_bad:   byte "unsupported statement inside 'address=' region", 0
+_m_lar_overlap: byte "overlapping address regions or file-backed placement", 0
+_m_lar_overflow: byte "address region layout overflow (u64 address range)", 0
+_m_lar_linkedit: byte "linkedit_gui", 0
+_m_lar_linkedit_metal: byte "linkedit_gui_metal", 0
+_m_lar_host: byte "std/host_exe.asm", 0
+_m_lar_fixups: byte "fixups_cocoa", 0
+_m_lar_fixups_metal: byte "fixups_metal_cocoa", 0
+_m_lar_macho: byte "std/macho64_exe.asm", 0
 
 // ============================================================================
 // Shared Keyword & Diagnostic String Tables

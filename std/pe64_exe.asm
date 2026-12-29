@@ -3,6 +3,7 @@
 // Compile-time byte templates: no allocator, linker, or implicit emission.
 // Uses identity layout (RVA == FileOffset across sections aligned to 0x1000) so flat Sapphire labels
 // work directly in RIP-relative / ADRP / IAT / IDT / Export / Reloc / PDATA references.
+// The 3-section headers round raw sizes to FileAlignment; callers provide any final section file padding.
 
 module_version 1, 0, 0
 
@@ -45,15 +46,15 @@ opt_hdr:
 	dword iat_rva, iat_size
 	fill 3 * 8, 0
 	byte ".text", 0, 0, 0
-	dword text_end - text_start, text_start, text_end - text_start, text_start, 0, 0
+	dword text_end - text_start, text_start, ((text_end - text_start + file_align - 1) & ~(file_align - 1)), text_start, 0, 0
 	word 0, 0
 	dword pe.SCN_TEXT
 	byte ".rdata", 0, 0
-	dword rdata_end - rdata_start, rdata_start, rdata_end - rdata_start, rdata_start, 0, 0
+	dword rdata_end - rdata_start, rdata_start, ((rdata_end - rdata_start + file_align - 1) & ~(file_align - 1)), rdata_start, 0, 0
 	word 0, 0
 	dword pe.SCN_RDATA
 	byte ".data", 0, 0, 0
-	dword data_vsize, data_start, data_raw_size, data_start, 0, 0
+	dword data_vsize, data_start, ((data_raw_size + file_align - 1) & ~(file_align - 1)), data_start, 0, 0
 	word 0, 0
 	dword pe.SCN_DATA
 	padto 0x1000

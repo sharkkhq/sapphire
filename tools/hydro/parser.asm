@@ -286,6 +286,20 @@ s_defer_kw:   byte "defer", 0
 s_s5_reg:     byte "s5", 0
 s_type_kw:    byte "type", 0
 s_link_kw: byte "link", 0
+s_image_kw: byte "image", 0
+s_image_entry: byte "entry", 0
+s_image_align: byte "align", 0
+s_image_imports: byte "imports", 0
+s_image_import_start: byte "import_start", 0
+s_image_import_end: byte "import_end", 0
+s_image_iat_start: byte "iat_start", 0
+s_image_iat_end: byte "iat_end", 0
+m_image_field: byte "unknown or duplicate image field", 0
+m_image_entry: byte "image requires entry", 0
+m_image_value: byte "expected image symbol or integer alignment", 0
+m_image_top: byte "image must be declared at module scope", 0
+m_image_align: byte "image alignment must be a positive power of two and at most 0x400000", 0
+k_image: byte "IMAGE", 0
 s_from_kw:    byte "from", 0
 s_reexp_pfx:  byte "__hydro_reexp_", 0
 m_empty_reexp:    byte "empty export list in 'export from'", 0
@@ -5524,6 +5538,310 @@ embed_decl:
 		ret
 	end
 
+contract image_field
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
+	stack_net 0
+end
+align 4
+image_field:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0
+		let pointer @ abi.s0, length @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+		pointer := a0
+		length := a1
+		addr.near @a2, s_image_entry
+		invoke hsys.streq_cstr
+		if result ~= 0 then
+			result = defs.IMAGE_ENTRY
+			goto .done
+		end
+		a0 := pointer
+		a1 := length
+		addr.near @a2, s_image_align
+		invoke hsys.streq_cstr
+		if result ~= 0 then
+			result = defs.IMAGE_ALIGN
+			goto .done
+		end
+		a0 := pointer
+		a1 := length
+		addr.near @a2, s_image_imports
+		invoke hsys.streq_cstr
+		if result ~= 0 then
+			result = defs.IMAGE_IMPORTS
+			goto .done
+		end
+		a0 := pointer
+		a1 := length
+		addr.near @a2, s_image_import_start
+		invoke hsys.streq_cstr
+		if result ~= 0 then
+			result = defs.IMAGE_IMPORT_START
+			goto .done
+		end
+		a0 := pointer
+		a1 := length
+		addr.near @a2, s_image_import_end
+		invoke hsys.streq_cstr
+		if result ~= 0 then
+			result = defs.IMAGE_IMPORT_END
+			goto .done
+		end
+		a0 := pointer
+		a1 := length
+		addr.near @a2, s_image_iat_start
+		invoke hsys.streq_cstr
+		if result ~= 0 then
+			result = defs.IMAGE_IAT_START
+			goto .done
+		end
+		a0 := pointer
+		a1 := length
+		addr.near @a2, s_image_iat_end
+		invoke hsys.streq_cstr
+		if result ~= 0 then
+			result = defs.IMAGE_IAT_END
+			goto .done
+		end
+		result = 0
+	.done:
+		end
+		ret
+	end
+
+contract parse_image
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+parse_image:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let line @ abi.s0, head @ abi.s1, tail @ abi.s2, seen @ abi.s3, field @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(key: u64, kind: u64, value: u64, member: u64, pos: u64), align 16
+			line := a0
+			head = 0
+			tail = 0
+			seen = 0
+			invoke advance
+			t0 = mem64[state + defs.State.parse_depth]
+			if t0 ~= 0 then
+				a0 := line
+				addr.near @a1, m_image_top
+				invoke hsys.diag_err
+			end
+		.loop:
+			invoke skip_semis
+			invoke peek_kind
+			if result == defs.TK_EOF then
+				goto .finish
+			end
+			invoke peek_kw
+			if result == defs.KW_END then
+				goto .finish
+			end
+			t0 = mem64[state + defs.State.tok_pos]
+			mem64[stack + frame.pos] = t0
+			invoke cur_tok
+			mem64[stack + frame.key] = result
+			t0 = mem64[stack + frame.key]
+			t0 = mem32[t0 + defs.Token.kind]
+			if t0 ~= defs.TK_IDENT then
+				goto .bad_field
+			end
+			a2 = mem64[stack + frame.key]
+			a0 = mem64[a2 + defs.Token.ptr]
+			a1 = mem32[a2 + defs.Token.len]
+			invoke image_field
+			if result == 0 then
+				goto .bad_field
+			end
+			mem64[stack + frame.kind] = result
+			t0 = 1
+			result -= 1
+			t0 <<= result
+			t1 := seen
+			t1 &= t0
+			if t1 ~= 0 then
+				goto .bad_field
+			end
+			seen |= t0
+			invoke advance
+			a0 = defs.TK_EQ
+			addr.near @a1, m_exp_eq
+			invoke expect
+			invoke cur_tok
+			field := result
+			t0 = mem64[stack + frame.kind]
+			if t0 == defs.IMAGE_ALIGN then
+				t0 = mem32[field + defs.Token.kind]
+				if t0 ~= defs.TK_INT then
+					goto .bad_value
+				end
+				t0 = mem32[field + defs.Token.flags]
+				t0 &= defs.TFLG_OVERFLOW
+				if t0 ~= 0 then
+					goto .bad_align
+				end
+				t0 = mem64[field + defs.Token.val]
+				if t0 == 0 then
+					goto .bad_align
+				end
+				movi @t1, 0x400000
+				if t0 >u t1 then
+					goto .bad_align
+				end
+				t1 := t0
+				t1 -= 1
+				t1 &= t0
+				if t1 ~= 0 then
+					goto .bad_align
+				end
+				a0 = defs.NK_INT_LIT
+				a1 = mem32[field + defs.Token.line]
+				invoke alloc_node
+				mem64[stack + frame.value] = result
+				if result ~= 0 then
+					a0 := result
+					invoke node_ptr
+					t0 = mem64[field + defs.Token.val]
+					mem64[result + defs.AstNode.val] = t0
+				end
+				invoke advance
+			else
+				t0 = mem32[field + defs.Token.kind]
+				if t0 ~= defs.TK_IDENT then
+					goto .bad_value
+				end
+				a0 = defs.NK_IDENT
+				a1 = mem32[field + defs.Token.line]
+				invoke alloc_node
+				mem64[stack + frame.value] = result
+				if result ~= 0 then
+					a0 := result
+					invoke node_ptr
+					t0 = mem64[field + defs.Token.ptr]
+					mem64[result + defs.AstNode.ptr] = t0
+					t0 = mem32[field + defs.Token.len]
+					mem64[result + defs.AstNode.len] = t0
+				end
+				invoke advance
+				invoke peek_kind
+				if result == defs.TK_DOT then
+					invoke advance
+					invoke cur_tok
+					field := result
+					t0 = mem32[field + defs.Token.kind]
+					if t0 ~= defs.TK_IDENT then
+						goto .bad_value
+					end
+					a0 = defs.NK_IDENT
+					a1 = mem32[field + defs.Token.line]
+					invoke alloc_node
+					mem64[stack + frame.member] = result
+					if result ~= 0 then
+						a0 := result
+						invoke node_ptr
+						t0 = mem64[field + defs.Token.ptr]
+						mem64[result + defs.AstNode.ptr] = t0
+						t0 = mem32[field + defs.Token.len]
+						mem64[result + defs.AstNode.len] = t0
+					end
+					a0 = mem64[stack + frame.value]
+					invoke node_ptr
+					t0 = mem64[stack + frame.member]
+					mem32[result + defs.AstNode.a] = t0:32
+					invoke advance
+				end
+			end
+			a0 = defs.NK_RECORD_FIELD
+			t0 = mem64[stack + frame.key]
+			a1 = mem32[t0 + defs.Token.line]
+			invoke alloc_node
+			field := result
+			if field ~= 0 then
+				a0 := field
+				invoke node_ptr
+				t0 = mem64[stack + frame.key]
+				t0 = mem64[t0 + defs.Token.ptr]
+				mem64[result + defs.AstNode.ptr] = t0
+				t0 = mem64[stack + frame.key]
+				t0 = mem32[t0 + defs.Token.len]
+				mem64[result + defs.AstNode.len] = t0
+				t0 = mem64[stack + frame.kind]
+				mem32[result + defs.AstNode.op] = t0:32
+				t0 = mem64[stack + frame.value]
+				mem32[result + defs.AstNode.a] = t0:32
+				if head == 0 then
+					head := field
+				else
+					a0 := tail
+					invoke node_ptr
+					mem32[result + defs.AstNode.next] = field:32
+				end
+				tail := field
+			end
+			goto .loop
+		.bad_field:
+			a0 = mem64[stack + frame.key]
+			a0 = mem32[a0 + defs.Token.line]
+			addr.near @a1, m_image_field
+			invoke hsys.diag_err
+			goto .recover
+		.bad_value:
+			a0 = mem32[field + defs.Token.line]
+			addr.near @a1, m_image_value
+			invoke hsys.diag_err
+			goto .recover
+		.bad_align:
+			a0 = mem32[field + defs.Token.line]
+			addr.near @a1, m_image_align
+			invoke hsys.diag_err
+		.recover:
+			t0 = mem64[state + defs.State.tok_pos]
+			t1 = mem64[stack + frame.pos]
+			if t0 == t1 then
+				invoke peek_kind
+				if result == defs.TK_EOF then
+					goto .finish
+				end
+				invoke peek_kw
+				if result == defs.KW_END then
+					goto .finish
+				end
+				invoke advance
+			end
+			goto .loop
+		.finish:
+			a0 = defs.KW_END
+			addr.near @a1, m_exp_end
+			invoke expect_kw
+			t0 := seen
+			t0 &= 1
+			if t0 == 0 then
+				a0 := line
+				addr.near @a1, m_image_entry
+				invoke hsys.diag_err
+			end
+			a0 = defs.NK_IMAGE
+			a1 := line
+			invoke alloc_node
+			field := result
+			if field ~= 0 then
+				a0 := field
+				invoke node_ptr
+				mem32[result + defs.AstNode.a] = head:32
+			end
+			result := field
+		end
+		ret
+	end
+
 // top_decl() -> decl_id: ret0
 top_decl:
     do
@@ -5534,6 +5852,23 @@ top_decl:
             invoke peek_line
             s_line := r0
             invoke peek_kw
+            if r0 == defs.KW_NONE then
+                invoke cur_tok
+                t0 := r0
+                t1 = mem32[t0 + defs.Token.kind]
+                if t1 == defs.TK_IDENT then
+                    a0 = mem64[t0 + defs.Token.ptr]
+                    a1 = mem32[t0 + defs.Token.len]
+                    addr.near @a2, s_image_kw
+                    invoke hsys.streq_cstr
+                    if r0 ~= 0 then
+                        a0 := s_line
+                        invoke parse_image
+                        goto .ret
+                    end
+                end
+                r0 = defs.KW_NONE
+            end
 
             // const <name> [: <Type>] = <expr>  |  const assert(<expr>)  |  const if ... end
             if r0 == defs.KW_CONST then
@@ -7913,7 +8248,7 @@ emit_indent:
 kind_name:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        if a0 >u defs.NK_ASM_TARGET then
+        if a0 >u defs.NK_IMAGE then
             addr.near @r0, k_none
             ret
         end
@@ -7998,6 +8333,7 @@ k_off_tbl:
     dword k_subspan - k_none    // 69 NK_SUBSPAN
     dword k_span_ctor - k_none  // 70 NK_SPAN_CTOR
     dword k_asm_target - k_none // 71 NK_ASM_TARGET
+    dword k_image - k_none      // 72 NK_IMAGE
 
 align 4
 
@@ -8111,6 +8447,12 @@ dump_ast:
 
             // Dump children according to node kind
             if s_kind == defs.NK_MODULE then
+                a0:32 = mem32[s_ptr + defs.AstNode.a]
+                a1 := s_nind
+                invoke dump_list
+                goto .ret
+            end
+            if s_kind == defs.NK_IMAGE then
                 a0:32 = mem32[s_ptr + defs.AstNode.a]
                 a1 := s_nind
                 invoke dump_list

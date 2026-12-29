@@ -45,7 +45,7 @@ struct DirectString, layout=c
 end
 assert DirectString.SIZE == 32
 
-// Shared lowering context passed across direct_lower/direct_stmt/direct_expr/direct_shader (128 bytes)
+// Shared lowering context passed across direct_lower/direct_stmt/direct_expr/direct_shader
 struct DirectCtx, layout=c
 	ir_scratch: u64 // IrFunc storage reused after record_plan copies the function summary
 	hydro_state: u64 // Hydro defs.State*
@@ -64,8 +64,9 @@ struct DirectCtx, layout=c
 	cond_skip:   u64 // persistent inactive skip depth
 	plans:       u64 // Plans* from plan_functions, or 0
 	object_root: u64
+	image_present: u64
 end
-assert DirectCtx.SIZE == 136
+assert DirectCtx.SIZE == 144
 
 // Function bodies planned by isolated workers, in declaration traversal order.
 // lower_func consumes entries monotonically and replays successful blobs.
@@ -111,7 +112,7 @@ contract _grow_arena_array
 end
 
 contract lower_hydro_module
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
@@ -797,16 +798,17 @@ _rollback_alias:
 	end
 
 align 4
-// lower_hydro_module(arg0=canon_path, arg1=inc_file, arg2=inc_line, arg3=caller_mid_and_bname_ctx) -> (ret0=1/0, ret1=mod_idx/-1)
+// lower_hydro_module(arg0=canon_path, arg1=inc_file, arg2=inc_line, arg3=caller_mid_and_bname_ctx, arg4=root_image_flag_out) -> (ret0=1/0, ret1=mod_idx/-1)
 lower_hydro_module:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let path @ abi.s0, file @ abi.s1, line @ abi.s2, caller @ abi.s3, workspace @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[104], res: u8[88], ctx: DirectCtx, snap: DirectRollbackSnap, saved: u64, vectors: u8[256], err: u64, mid: u64, src_ptr: u64, src_cap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[104], res: u8[88], ctx: DirectCtx, snap: DirectRollbackSnap, saved: u64, vectors: u8[256], err: u64, mid: u64, src_ptr: u64, src_cap: u64, image_out: u64), align 16
 			path = a0
 			file = a1
 			line = a2
 			caller = a3
+			mem64[stack + frame.image_out] = a4
 			workspace = 0
 			t0 = 0
 			mem64[stack + frame.src_ptr] = t0
@@ -986,6 +988,8 @@ lower_hydro_module:
 				end
 			end
 			mem64[stack + frame.ctx + DirectCtx.object_root] = t0
+			t0 = 0
+			mem64[stack + frame.ctx + DirectCtx.image_present] = t0
 			t0 = -1
 			mem64[stack + frame.ctx + DirectCtx.scope_id] = t0
 			mem64[stack + frame.ctx + DirectCtx.cur_ct_idx] = t0
@@ -1024,6 +1028,18 @@ lower_hydro_module:
 			invoke lower_declarations
 			if r0 == 0 then
 				goto .rollback
+			end
+			if caller == 0 then
+				addr_stack @a0, frame.ctx
+				invoke _image_root
+				if r0 == 0 then
+					goto .rollback
+				end
+				t0 = mem64[stack + frame.ctx + DirectCtx.image_present]
+				t1 = mem64[stack + frame.image_out]
+				if t1 ~= 0 then
+					mem64[t1] = t0
+				end
 			end
 			if caller ~= 0 then
 				// Mark all regions created for this imported .hydro module as RG_FROM_IMP = 1
@@ -1112,13 +1128,16 @@ align 4
 // lower_hydro_root(arg0=canon_path) -> (ret0=1/0, ret1=mod_idx/-1)
 lower_hydro_root:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let path @ abi.s0
-		frame save abi.lr, abi.s0, locals(pia: u8[64], mid: u64), align 16
+		frame save abi.lr, abi.s0, locals(pia: u8[64], mid: u64, has_image: u64), align 16
 			path = a0
+			t0 = 0
+			mem64[stack + frame.has_image] = t0
 			a1 = path
 			a2 = 0
 			a3 = 0
+			addr_stack @a4, frame.has_image
 			invoke lower_hydro_module
 			if r0 == 0 then
 				goto .done
@@ -1131,7 +1150,13 @@ lower_hydro_root:
 				r1 = mem64[stack + frame.mid]
 				goto .done
 			end
-			a0 = r1
+			t0 = mem64[stack + frame.has_image]
+			if t0 ~= 0 then
+				r0 = 1
+				r1 = mem64[stack + frame.mid]
+				goto .done
+			end
+			a0 = mem64[stack + frame.mid]
 			addr.near @a1, _dl_main
 			invoke core.find_ordinary_sym
 			if r0 <s 0 then
@@ -2699,6 +2724,18 @@ lower_declarations:
 				a0 = ctx
 				a1 = node
 				invoke lower_pin
+			elseif kind == defs.NK_IMAGE then
+				a0 = mem64[ctx + DirectCtx.mod_idx]
+				invoke core.mod_ptr
+				t0 = mem64[r0 + sapphire.MOD_FLAGS]
+				t0 &= sapphire.MODF_UNIT
+				if t0 == 0 then
+					a0 = mem64[ctx + DirectCtx.src_path]
+					a1 = mem32[node + defs.AstNode.line]
+					addr.near @a2, _dl_image_root_only
+					invoke sys.diag_err
+					goto .bad
+				end
 			elseif kind == defs.NK_RAW_ASM then
 				a0 = ctx
 				a1 = mem64[node + defs.AstNode.ptr]
@@ -4491,6 +4528,918 @@ rodata_data:
 		end
 		ret
 	end
+
+contract _image_root
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_image_root:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0
+		let ctx @ abi.s0, node @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			ctx := a0
+			a1 = mem64[ctx + DirectCtx.root_node]
+			invoke hydro_node
+			node = mem32[result + defs.AstNode.a]
+			while node ~= 0 do
+				a0 := ctx
+				a1 := node
+				invoke hydro_node
+				t0 = mem32[result + defs.AstNode.kind]
+				if t0 == defs.NK_IMAGE then
+					a0 := ctx
+					a1 := node
+					invoke _lower_image
+					if result == 0 then
+						goto .done
+					end
+				end
+				a0 := ctx
+				a1 := node
+				invoke hydro_node
+				node = mem32[result + defs.AstNode.next]
+			end
+			result = 1
+		.done:
+		end
+		ret
+	end
+
+contract _image_field
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_image_field:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, t0 @ abi.t0
+		let ctx @ abi.s0, node @ abi.s1, kind @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			ctx := a0
+			node := a1
+			kind := a2
+			while node ~= 0 do
+				a0 := ctx
+				a1 := node
+				invoke hydro_node
+				t0 = mem32[result + defs.AstNode.op]
+				if t0 == kind then
+					result = mem32[result + defs.AstNode.a]
+					goto .done
+				end
+				node = mem32[result + defs.AstNode.next]
+			end
+			result = 0
+		.done:
+		end
+		ret
+	end
+
+contract _image_ref
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_image_ref:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, result @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let ctx @ abi.s0, node @ abi.s1, owner @ abi.s2, is_region @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(name: u64, line: u64), align 16
+			ctx := a0
+			node := a1
+			is_region := a2
+			mem64[stack + frame.line] = a3
+			owner = mem64[ctx + DirectCtx.mod_idx]
+			if node == 0 then
+				goto .missing
+			end
+			a0 := ctx
+			a1 := node
+			invoke hydro_node
+			node := result
+			t0 = mem32[node + defs.AstNode.line]
+			mem64[stack + frame.line] = t0
+			t0 = mem32[node + defs.AstNode.a]
+			if t0 ~= 0 then
+				a0 = mem64[node + defs.AstNode.ptr]
+				a1 = mem64[node + defs.AstNode.len]
+				invoke copy_bytes
+				a1 := result
+				a0 := owner
+				invoke core.find_mod_alias
+				if result <s 0 then
+					goto .missing
+				end
+				owner := result
+				a0 := ctx
+				a1 = mem32[node + defs.AstNode.a]
+				invoke hydro_node
+				node := result
+			end
+			a0 = mem64[node + defs.AstNode.ptr]
+			a1 = mem64[node + defs.AstNode.len]
+			invoke copy_bytes
+			mem64[stack + frame.name] = result
+			a1 := result
+			a0 := owner
+			if is_region ~= 0 then
+				invoke core_decl.find_region
+			else
+				invoke core.find_ordinary_sym
+			end
+			if result <s 0 then
+				goto .missing
+			end
+			if is_region == 0 then
+				a0 := result
+				invoke core.resolve_alias_sym
+				if result <s 0 then
+					goto .missing
+				end
+				node := result
+				a0 := node
+				invoke core.sym_ptr
+				owner = mem64[result + sapphire.SM_MOD]
+				result := node
+			end
+			r1 := owner
+			goto .done
+		.missing:
+			a0 = mem64[ctx + DirectCtx.src_path]
+			a1 = mem64[stack + frame.line]
+			addr.near @a2, _dl_image_ref
+			invoke sys.diag_err
+			result = -1
+			r1 = -1
+		.done:
+		end
+		ret
+	end
+
+contract _image_label
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_image_label:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, result @ abi.ret0
+		let mid @ abi.s0, name @ abi.s1, placed @ abi.s2, sid @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			mid := a0
+			name := a1
+			placed := a2
+			a0 := mid
+			invoke core.mod_ptr
+			a4 = mem64[result + sapphire.MOD_PATH]
+			a0 = sapphire.SYM_LABEL
+			a1 := name
+			a2 := mid
+			a3 = -1
+			a5 = 1
+			invoke core.add_sym
+			sid := result
+			if placed ~= 0 then
+				a1 := sid
+				a0 := mid
+				invoke root_label
+			end
+			result := sid
+		end
+		ret
+	end
+
+contract _image_align
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_image_align:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, result @ abi.ret0, t0 @ abi.t0
+		let mid @ abi.s0, path @ abi.s1, alignment @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			mid := a0
+			path := a1
+			alignment := a2
+			a0 = sapphire.STMT_ALIGN
+			a1 := path
+			a2 = 1
+			a3 := mid
+			a4 = -1
+			a5 = 64
+			invoke core.add_stmt
+			mem64[result + sapphire.SN_ARG1] = alignment
+			t0 = 0
+			mem64[result + sapphire.SN_ARG2] = t0
+		end
+		ret
+	end
+
+contract _image_param
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_image_param:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, result @ abi.ret0
+		let reg @ abi.s0, name @ abi.s1, value @ abi.s2, owner @ abi.s3, path @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			reg := a0
+			name := a1
+			value := a2
+			owner := a3
+			path := a4
+			a0 := value
+			a1 = 1
+			a2 := path
+			invoke expr.make_priv_sym
+			a2 := result
+			a0 := reg
+			a1 := name
+			a3 := owner
+			invoke root_param
+		end
+		ret
+	end
+
+contract _image_size
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_image_size:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, result @ abi.ret0
+		let reg @ abi.s0, name @ abi.s1, first @ abi.s2, last @ abi.s3, path @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lhs: u64, owner: u64), align 16
+			reg := a0
+			name := a1
+			first := a2
+			last := a3
+			path := a4
+			mem64[stack + frame.owner] = a5
+			a0 := last
+			a1 = 1
+			a2 := path
+			invoke expr.make_priv_sym
+			mem64[stack + frame.lhs] = result
+			a0 := first
+			a1 = 1
+			a2 := path
+			invoke expr.make_priv_sym
+			first := result
+			a0 = sapphire.EXPR_BINARY
+			a1 = 1
+			a2 := path
+			invoke expr.make_node
+			last := result
+			a0 = sapphire.TOK_MINUS
+			mem32[last + sapphire.EX_OP] = a0:32
+			mem64[last + sapphire.EX_B] = first
+			a0 = mem64[stack + frame.lhs]
+			mem64[last + sapphire.EX_A] = a0
+			a2 := last
+			a0 := reg
+			a1 := name
+			a3 = mem64[stack + frame.owner]
+			invoke root_param
+		end
+		ret
+	end
+
+contract _image_order
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_image_order:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let first @ abi.s0, last @ abi.s1, reg @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			first := a0
+			last := a1
+			reg := a2
+			a0 := first
+			invoke core.sym_ptr
+			t0 = mem64[result + sapphire.SM_KIND]
+			if t0 ~= sapphire.SYM_LABEL then
+				goto .bad
+			end
+			t0 = mem64[result + sapphire.SM_REG_IDX]
+			if t0 ~= reg then
+				goto .bad
+			end
+			first = mem64[result + sapphire.SM_ORDER]
+			a0 := last
+			invoke core.sym_ptr
+			t0 = mem64[result + sapphire.SM_KIND]
+			if t0 ~= sapphire.SYM_LABEL then
+				goto .bad
+			end
+			t0 = mem64[result + sapphire.SM_REG_IDX]
+			if t0 ~= reg then
+				goto .bad
+			end
+			last = mem64[result + sapphire.SM_ORDER]
+			if first >u last then
+				goto .bad
+			end
+			result = 1
+			goto .done
+		.bad:
+			result = 0
+		.done:
+		end
+		ret
+	end
+
+contract _lower_image
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_lower_image:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, result @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, node @ abi.s1, mid @ abi.s2, host @ abi.s3, reg @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pia: u8[64], labels: u64[8], fields: u64[8], path: u64, alignment: u64, page: u64, entry: u64, owner: u64, imports: u64, index: u64, line: u64), align 16
+			ctx := a0
+			mid = mem64[ctx + DirectCtx.mod_idx]
+			a0 := ctx
+			invoke hydro_node
+			node := result
+			t0 = mem32[node + defs.AstNode.line]
+			mem64[stack + frame.line] = t0
+			t0 = -1
+			mem64[stack + frame.imports] = t0
+			t0 = mem64[ctx + DirectCtx.image_present]
+			if t0 ~= 0 then
+				goto .duplicate
+			end
+			t0 = mem32[node + defs.AstNode.a]
+			if t0 == 0 then
+				goto .bad
+			end
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 ~= sapphire.FMT_RAW then
+				goto .flat
+			end
+			a0 := mid
+			invoke core.mod_ptr
+			t0 = mem64[result + sapphire.MOD_PATH]
+			mem64[stack + frame.path] = t0
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_DARWIN_A64 then
+				movi @t0, 16384
+			else
+				movi @t0, 4096
+			end
+			mem64[stack + frame.page] = t0
+			mem64[stack + frame.alignment] = t0
+			a0 := ctx
+			a1 = mem32[node + defs.AstNode.a]
+			a2 = defs.IMAGE_ALIGN
+			invoke _image_field
+			if result ~= 0 then
+				a1 := result
+				a0 := ctx
+				invoke hydro_node
+				t0 = mem64[result + defs.AstNode.val]
+				t1 = mem64[stack + frame.page]
+				t1 -= 1
+				t1 &= t0
+				if t1 ~= 0 then
+					goto .align
+				end
+				t1 = mem64[stack + frame.page]
+				if t0 <u t1 then
+					goto .align
+				end
+				movi @t1, 0x400000
+				if t0 >u t1 then
+					goto .align
+				end
+				mem64[stack + frame.alignment] = t0
+			end
+			a0 = 1
+		.loop_fields:
+			if a0 >u 7 then
+				goto .fields_done
+			end
+			mem64[stack + frame.index] = a0
+			if a0 ~= defs.IMAGE_ALIGN then
+				a2 := a0
+				a0 := ctx
+				a1 = mem32[node + defs.AstNode.a]
+				invoke _image_field
+				t0 = mem64[stack + frame.index]
+				addr_stack @t1, frame.fields
+				mem64[t1 + t0 * 8] = result
+			end
+			a0 = mem64[stack + frame.index]
+			a0 += 1
+			goto .loop_fields
+		.fields_done:
+			a0 = mem64[stack + frame.fields + defs.IMAGE_ENTRY * 8]
+			if a0 == 0 then
+				goto .bad
+			end
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_WIN64_X64 then
+				goto .platform_refs
+			end
+			if t0 == sapphire.ABI_WIN64_A64 then
+				goto .platform_refs
+			end
+			t0 = mem64[stack + frame.fields + defs.IMAGE_IMPORT_START * 8]
+			t1 = mem64[stack + frame.fields + defs.IMAGE_IMPORT_END * 8]
+			t0 |= t1
+			t1 = mem64[stack + frame.fields + defs.IMAGE_IAT_START * 8]
+			t0 |= t1
+			t1 = mem64[stack + frame.fields + defs.IMAGE_IAT_END * 8]
+			t0 |= t1
+			if t0 ~= 0 then
+				goto .nonwindows
+			end
+		.platform_refs:
+			a0 := ctx
+			a1 = mem64[stack + frame.fields + defs.IMAGE_ENTRY * 8]
+			a2 = 0
+			a3 = mem64[stack + frame.line]
+			invoke _image_ref
+			if result <s 0 then
+				goto .bad
+			end
+			mem64[stack + frame.entry] = result
+			mem64[stack + frame.owner] = r1
+			a0 := result
+			invoke core.sym_ptr
+			t0 = mem64[result + sapphire.SM_REG_IDX]
+			if t0 <s 0 then
+				goto .entry
+			end
+			a0 := t0
+			invoke core.reg_ptr
+			a0 := result
+			invoke linkplan.classify_region
+			if result ~= sapphire.LINK_CLS_TEXT then
+				goto .entry
+			end
+			a0 = mem64[stack + frame.fields + defs.IMAGE_IMPORTS * 8]
+			if a0 ~= 0 then
+				a1 := a0
+				a0 := ctx
+				a2 = 1
+				a3 = mem64[stack + frame.line]
+				invoke _image_ref
+				if result <s 0 then
+					goto .bad
+				end
+				mem64[stack + frame.imports] = result
+				a0 := result
+				invoke core.reg_ptr
+				t0 = mem64[result + sapphire.RG_ATTRS]
+				movi @t1, sapphire.REG_ATTR_EXEC | sapphire.REG_ATTR_WRITE | sapphire.REG_ATTR_NOBITS | sapphire.REG_ATTR_ADDRESS
+				t0 &= t1
+				if t0 ~= 0 then
+					goto .imports
+				end
+			end
+			t0 = mem64[stack + frame.fields + defs.IMAGE_IMPORT_START * 8]
+			t1 = mem64[stack + frame.fields + defs.IMAGE_IMPORT_END * 8]
+			t0 |= t1
+			t1 = mem64[stack + frame.fields + defs.IMAGE_IAT_START * 8]
+			t0 |= t1
+			t1 = mem64[stack + frame.fields + defs.IMAGE_IAT_END * 8]
+			t0 |= t1
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.imports]
+				if t1 <s 0 then
+					goto .no_imports
+				end
+			end
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_WIN64_X64 then
+				goto .windows
+			end
+			if t0 == sapphire.ABI_WIN64_A64 then
+			.windows:
+				t0 = mem64[stack + frame.imports]
+				if t0 >=s 0 then
+					a0 = defs.IMAGE_IMPORT_START
+				.loop_refs:
+					if a0 >u defs.IMAGE_IAT_END then
+						goto .refs_done
+					end
+					mem64[stack + frame.index] = a0
+					addr_stack @t0, frame.fields
+					a1 = mem64[t0 + a0 * 8]
+					if a1 == 0 then
+						goto .refs
+					end
+					a0 := ctx
+					a2 = 0
+					a3 = mem64[stack + frame.line]
+					invoke _image_ref
+					if result <s 0 then
+						goto .bad
+					end
+					t1 := result
+					a0 = mem64[stack + frame.index]
+					addr_stack @t0, frame.fields
+					mem64[t0 + a0 * 8] = t1
+					a0 += 1
+					goto .loop_refs
+				.refs_done:
+					a0 = mem64[stack + frame.fields + defs.IMAGE_IMPORT_START * 8]
+					a1 = mem64[stack + frame.fields + defs.IMAGE_IMPORT_END * 8]
+					a2 = mem64[stack + frame.imports]
+					invoke _image_order
+					if result == 0 then
+						goto .order
+					end
+					a0 = mem64[stack + frame.fields + defs.IMAGE_IAT_START * 8]
+					a1 = mem64[stack + frame.fields + defs.IMAGE_IAT_END * 8]
+					a2 = mem64[stack + frame.imports]
+					invoke _image_order
+					if result == 0 then
+						goto .order
+					end
+				end
+			end
+			a0 = mem64[stack + frame.path]
+			addr.near @a1, _dl_host
+			invoke core_decl.resolve_inc_path
+			mem64[stack + frame.pia] = result
+			t0 = mem64[stack + frame.path]
+			mem64[stack + frame.pia + 8] = t0
+			t0 = 0
+			mem64[stack + frame.pia + 16] = t0
+			mem64[stack + frame.pia + 32] = t0
+			t0 = 64
+			mem64[stack + frame.pia + 24] = t0
+			addr.near @t0, _dl_host_alias
+			mem64[stack + frame.pia + 40] = t0
+			t0 = 1
+			mem64[stack + frame.pia + 48] = t0
+			mem64[stack + frame.pia + 56] = t0
+			addr_stack @a0, frame.pia
+			invoke core.parse_include_ex
+			if result == 0 then
+				goto .bad
+			end
+			host := r1
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_DARWIN_A64 then
+				movi @t0, 0x100000000
+			elseif t0 == sapphire.ABI_DARWIN_X64 then
+				movi @t0, 0x100000000
+			elseif t0 == sapphire.ABI_WIN64_X64 then
+				t0 = 0
+			elseif t0 == sapphire.ABI_WIN64_A64 then
+				t0 = 0
+			else
+				movi @t0, 0x400000
+			end
+			mem64[state + sapphire.ST_ORG] = t0
+			t0 = 1
+			mem64[state + sapphire.ST_HAS_ORG] = t0
+			addr.near @a0, _dl_image
+			a1 = mem64[stack + frame.path]
+			a2 = mem64[stack + frame.line]
+			invoke linkplan.get_or_create_plan
+			// The entry symbol itself is already resolved; add it by name to keep link reports.
+			a0 := result
+			a1 = mem64[stack + frame.owner]
+			a3 = mem64[stack + frame.path]
+			a4 = mem64[stack + frame.line]
+			mem64[stack + frame.index] = a0
+			a0 = mem64[stack + frame.entry]
+			invoke core.sym_ptr
+			a2 = mem64[result + sapphire.SM_NAME]
+			a1 = mem64[stack + frame.owner]
+			a0 = mem64[stack + frame.index]
+			invoke linkplan.add_plan_root
+			if result == 0 then
+				goto .bad
+			end
+			a0 = 1
+		.loop_labels:
+			if a0 >=u 8 then
+				goto .labels_done
+			end
+			mem64[stack + frame.index] = a0
+			if a0 == 1 then
+				addr.near @a1, _dl_image_text_start
+			elseif a0 == 2 then
+				addr.near @a1, _dl_text_end
+			elseif a0 == 3 then
+				addr.near @a1, _dl_image_rodata_start
+			elseif a0 == 4 then
+				addr.near @a1, _dl_image_rodata_end
+			elseif a0 == 5 then
+				addr.near @a1, _dl_data_start
+			elseif a0 == 6 then
+				addr.near @a1, _dl_data_end
+			else
+				addr.near @a1, _dl_mem_end
+			end
+			a0 := mid
+			a2 = 0
+			invoke _image_label
+			t1 := result
+			a0 = mem64[stack + frame.index]
+			addr_stack @t0, frame.labels
+			mem64[t0 + a0 * 8] = t1
+			a0 += 1
+			goto .loop_labels
+		.labels_done:
+			a0 := mid
+			a1 = mem64[stack + frame.labels + 8]
+			invoke root_label
+			a0 := host
+			addr.near @a1, _dl_image_header
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_WIN64_X64 then
+				addr.near @a1, _dl_header
+			elseif t0 == sapphire.ABI_WIN64_A64 then
+				addr.near @a1, _dl_header
+			elseif t0 == sapphire.ABI_DARWIN_X64 then
+				addr.near @a1, _dl_header
+			elseif t0 == sapphire.ABI_DARWIN_A64 then
+				addr.near @a1, _dl_header
+			end
+			invoke core_decl.find_region
+			reg := result
+			a0 := host
+			addr.near @a1, _dl_start
+			invoke core.find_ordinary_sym
+			a2 := result
+			a0 := reg
+			addr.near @a1, _dl_entry
+			a3 := host
+			a4 = mem64[stack + frame.path]
+			invoke _image_param
+			a0 = 0
+		.loop_params:
+			if a0 >=u 5 then
+				goto .params_done
+			end
+			mem64[stack + frame.index] = a0
+			if a0 == 0 then
+				addr.near @a1, _dl_text_end
+				a2 = mem64[stack + frame.labels + 16]
+			elseif a0 == 1 then
+				addr.near @a1, _dl_image_rodata_end
+				a2 = mem64[stack + frame.labels + 32]
+			elseif a0 == 2 then
+				addr.near @a1, _dl_data_start
+				a2 = mem64[stack + frame.labels + 40]
+			elseif a0 == 3 then
+				addr.near @a1, _dl_data_end
+				a2 = mem64[stack + frame.labels + 48]
+			else
+				addr.near @a1, _dl_mem_end
+				a2 = mem64[stack + frame.labels + 56]
+			end
+			a0 := reg
+			a3 := mid
+			a4 = mem64[stack + frame.path]
+			invoke _image_param
+			a0 = mem64[stack + frame.index]
+			a0 += 1
+			goto .loop_params
+		.params_done:
+			a0 = mem64[stack + frame.alignment]
+			a1 = 0
+			a2 = 1
+			a3 = mem64[stack + frame.path]
+			invoke expr.make_int
+			a2 := result
+			a0 := reg
+			addr.near @a1, _dl_image_page
+			a3 := mid
+			invoke root_param
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_WIN64_X64 then
+				goto .win_params
+			end
+			if t0 == sapphire.ABI_WIN64_A64 then
+			.win_params:
+				a0 := reg
+				addr.near @a1, _dl_image_rdata_start
+				a2 = mem64[stack + frame.labels + 24]
+				a3 := mid
+				a4 = mem64[stack + frame.path]
+				invoke _image_param
+				a0 := reg
+				addr.near @a1, _dl_image_rdata_end
+				a2 = mem64[stack + frame.labels + 32]
+				a3 := mid
+				a4 = mem64[stack + frame.path]
+				invoke _image_param
+				t0 = mem64[stack + frame.imports]
+				if t0 >=s 0 then
+					a0 := reg
+					addr.near @a1, _dl_image_import_rva
+					a2 = mem64[stack + frame.fields + defs.IMAGE_IMPORT_START * 8]
+					a3 := mid
+					a4 = mem64[stack + frame.path]
+					invoke _image_param
+					a0 := reg
+					addr.near @a1, _dl_image_iat_rva
+					a2 = mem64[stack + frame.fields + defs.IMAGE_IAT_START * 8]
+					a3 := mid
+					a4 = mem64[stack + frame.path]
+					invoke _image_param
+					a0 := reg
+					addr.near @a1, _dl_image_import_size
+					a2 = mem64[stack + frame.fields + defs.IMAGE_IMPORT_START * 8]
+					a3 = mem64[stack + frame.fields + defs.IMAGE_IMPORT_END * 8]
+					a4 = mem64[stack + frame.path]
+					a5 := mid
+					invoke _image_size
+					a0 := reg
+					addr.near @a1, _dl_image_iat_size
+					a2 = mem64[stack + frame.fields + defs.IMAGE_IAT_START * 8]
+					a3 = mem64[stack + frame.fields + defs.IMAGE_IAT_END * 8]
+					a4 = mem64[stack + frame.path]
+					a5 := mid
+					invoke _image_size
+				end
+			end
+			a0 := reg
+			invoke core_decl.emit_region_into_current
+			a0 := host
+			addr.near @a1, _dl_start_main
+			invoke core_decl.find_region
+			reg := result
+			a0 := reg
+			addr.near @a1, _dl_entry_fn
+			a2 = mem64[stack + frame.entry]
+			a3 = mem64[stack + frame.owner]
+			a4 = mem64[stack + frame.path]
+			invoke _image_param
+			a0 := reg
+			invoke core_decl.emit_region_into_current
+			addr.near @a0, _dl_image
+			addr.near @a1, _dl_text
+			a2 = mem64[stack + frame.path]
+			a3 = mem64[stack + frame.line]
+			invoke linkplan.emit_plan_section
+			a0 := mid
+			a1 = mem64[stack + frame.labels + 16]
+			invoke root_label
+			a0 := mid
+			a1 = mem64[stack + frame.path]
+			a2 = mem64[stack + frame.alignment]
+			invoke _image_align
+			a0 := mid
+			a1 = mem64[stack + frame.labels + 24]
+			invoke root_label
+			addr.near @a0, _dl_image
+			addr.near @a1, _dl_rodata
+			a2 = mem64[stack + frame.path]
+			a3 = mem64[stack + frame.line]
+			invoke linkplan.emit_plan_section
+			t0 = mem64[stack + frame.imports]
+			if t0 >=s 0 then
+				a0 := t0
+				invoke core_decl.emit_region_into_current
+			else
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == sapphire.ABI_WIN64_X64 then
+					goto .footer
+				end
+				if t0 == sapphire.ABI_WIN64_A64 then
+				.footer:
+					a0 := host
+					addr.near @a1, _dl_footer
+					invoke core_decl.find_region
+					a0 := result
+					invoke core_decl.emit_region_into_current
+				end
+			end
+			a0 := mid
+			a1 = mem64[stack + frame.labels + 32]
+			invoke root_label
+			a0 := mid
+			a1 = mem64[stack + frame.path]
+			a2 = mem64[stack + frame.alignment]
+			invoke _image_align
+			a0 := mid
+			a1 = mem64[stack + frame.labels + 40]
+			invoke root_label
+			addr.near @a0, _dl_image
+			addr.near @a1, _dl_data
+			a2 = mem64[stack + frame.path]
+			a3 = mem64[stack + frame.line]
+			invoke linkplan.emit_plan_section
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_WIN64_X64 then
+				goto .pe_raw
+			end
+			if t0 == sapphire.ABI_WIN64_A64 then
+			.pe_raw:
+				a0 := mid
+				a1 = mem64[stack + frame.path]
+				movi @a2, 0x200
+				invoke _image_align
+			end
+			a0 := mid
+			a1 = mem64[stack + frame.labels + 48]
+			invoke root_label
+			addr.near @a0, _dl_image
+			addr.near @a1, _dl_bss
+			a2 = mem64[stack + frame.path]
+			a3 = mem64[stack + frame.line]
+			invoke linkplan.emit_plan_section
+			a0 := mid
+			a1 = mem64[stack + frame.labels + 56]
+			invoke root_label
+			t0 = 1
+			mem64[ctx + DirectCtx.image_present] = t0
+			result = 1
+			goto .done
+		.duplicate:
+			addr.near @a2, _dl_image_dup
+			goto .error
+		.flat:
+			addr.near @a2, _dl_image_flat
+			goto .error
+		.align:
+			addr.near @a2, _dl_image_align
+			goto .error
+		.refs:
+			addr.near @a2, _dl_image_dirs
+			goto .error
+		.no_imports:
+			addr.near @a2, _dl_image_no_imports
+			goto .error
+		.nonwindows:
+			addr.near @a2, _dl_image_nonwindows
+			goto .error
+		.order:
+			addr.near @a2, _dl_image_order
+			goto .error
+		.entry:
+			addr.near @a2, _dl_image_entry
+			goto .error
+		.imports:
+			addr.near @a2, _dl_image_import_attrs
+		.error:
+			a0 = mem64[ctx + DirectCtx.src_path]
+			a1 = mem64[stack + frame.line]
+			invoke sys.diag_err
+		.bad:
+			result = 0
+		.done:
+		end
+		ret
+	end
+
+_dl_image_text_start: byte "text_start", 0
+_dl_image_rodata_start: byte "rodata_start", 0
+_dl_image_rodata_end: byte "rodata_end", 0
+_dl_image_header: byte "header_custom", 0
+_dl_image_page: byte "page_align", 0
+_dl_image_rdata_start: byte "rdata_start", 0
+_dl_image_rdata_end: byte "rdata_end", 0
+_dl_image_import_rva: byte "import_rva", 0
+_dl_image_import_size: byte "import_size", 0
+_dl_image_iat_rva: byte "iat_rva", 0
+_dl_image_iat_size: byte "iat_size", 0
+_dl_image_ref: byte "unresolved image symbol or region", 0
+_dl_image_dup: byte "duplicate image declaration", 0
+_dl_image_flat: byte "image placement requires flat executable output", 0
+_dl_image_align: byte "image alignment must be a positive power of two, a multiple of the platform page size, and at most 0x400000", 0
+_dl_image_dirs: byte "Windows image imports require import_start, import_end, iat_start and iat_end", 0
+_dl_image_no_imports: byte "image directory references require imports", 0
+_dl_image_nonwindows: byte "image directory references are only supported on Windows", 0
+_dl_image_order: byte "image directory endpoints must be labels in the imports region with end >= start", 0
+_dl_image_entry: byte "image entry must reference executable code", 0
+_dl_image_root_only: byte "image placement is only allowed in the root module", 0
+_dl_image_import_attrs: byte "image imports must be read-only file-backed data", 0
 
 contract root_entry
 	inputs abi.arg0, abi.arg1, state

@@ -624,6 +624,15 @@ NK_DEFER        = 68    // a = deferred stmt or NK_BLOCK
 NK_SUBSPAN      = 69    // base[lo ..< hi]: a = base expr, b = lo expr, c = hi expr
 NK_SPAN_CTOR    = 70    // span(ptr, len): a = ptr expr, b = len expr
 NK_ASM_TARGET   = 71    // op = ASM_TGT_*, a = first in bind, b = first out bind, ptr/len = raw payload, flags = NFLG_ASM_*, val = ASM_MEM_*
+NK_IMAGE        = 72    // a = first NK_RECORD_FIELD (image configuration)
+
+IMAGE_ENTRY        = 1
+IMAGE_ALIGN        = 2
+IMAGE_IMPORTS      = 3
+IMAGE_IMPORT_START = 4
+IMAGE_IMPORT_END   = 5
+IMAGE_IAT_START    = 6
+IMAGE_IAT_END      = 7
 
 ASM_TGT_PORTABLE   = 0
 ASM_TGT_X86_64     = 1

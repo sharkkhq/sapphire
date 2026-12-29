@@ -547,8 +547,8 @@ region rodata
     const MSG_EXPECT: *const u8 = "expected primary expression"
 end
 
-region ram, address=0x80000000
-    scratch: [4096]u8
+region storage, nobits
+    // Import an assembly storage region if it needs reserve declarations.
 end
 
 region text
@@ -563,7 +563,9 @@ end
 Regions accept optional comma-separated Sapphire attributes (`exec`, `alloc`,
 `write`, `nobits`, `relro`, `allow_simd`, `align=N` with power-of-two `N`, and
 `requires=feat1+feat2`), which Hydro emits in canonical order in the
-generated `region` header.
+generated `region` header. Freestanding roots can opt into a typed
+`image ... end` description for named entry, page alignment, and native import
+directories; ordinary `main` remains unchanged. See [custom Hydro images](link-plan.md#custom-hydro-images) for section boundaries, extra data roots, BSS and platform permissions.
 
 ```lua
 const if target.arch == .x86 then

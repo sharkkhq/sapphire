@@ -3058,6 +3058,7 @@ shader_emit_decl:
         ret
     end
 .direct_only: byte "link roots and C aliases require direct sapphire build", 0
+image_direct_msg: byte "image placement requires direct sapphire build", 0
 
 contract enum_decl
     inputs    abi.arg0, state
@@ -4284,6 +4285,10 @@ top_list:
                     a0 &= 0xffff
                     invoke hsys.out_u64
                     invoke hsys.out_nl
+                elseif kind == defs.NK_IMAGE then
+                    a0 = mem32[s_np + defs.AstNode.line]
+                    addr.near @a1, image_direct_msg
+                    invoke hsys.diag_err
                 elseif kind == defs.NK_EMIT_DECL then
                     a0 := s_cur
                     invoke shader_emit_decl
