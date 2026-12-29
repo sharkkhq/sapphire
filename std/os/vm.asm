@@ -274,7 +274,7 @@ if_abi linux
 
 	end
 
-	region text_jit, align=16
+	region text_jit, exec, align=16
 
 	jit_alloc:
 		do
@@ -1000,7 +1000,7 @@ elseif_abi darwin
 
 			end
 
-			region text_jit, align=16
+			region text_jit, exec, align=16
 
 			if_arch aarch64
 				align 4
@@ -1621,7 +1621,7 @@ elseif_abi darwin
 
 							end
 
-							region text_jit, align=16
+							region text_jit, exec, align=16
 
 							if_arch aarch64
 								align 4
