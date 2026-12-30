@@ -138,6 +138,43 @@ print_u64:
 		ret
 	end
 
+// Check every XOR pixel in sequential or scattered order. An odd stride
+// visits every 16-bit index once. Report ns/pass over 16 passes.
+time_reads:
+	frame save x30, x19..x21 align 16
+		mov x19, x0
+		mov x20, x1
+		bl ostime.clock_monotonic_ns
+		mov x21, x0
+		mov w9, 0
+		movi w10, 16 * IMG_W * IMG_H
+	.loop:
+		ldr w11, [x19, x9, lsl 2]
+		lsr w12, w9, 8
+		eor w12, w12, w9
+		orr w12, w9, w12, lsl 16
+		orr w12, w12, 0xff000000
+		cmp w11, w12
+		b.ne .mismatch
+		add w9, w9, w20
+		and w9, w9, 0xffff
+		subs w10, w10, 1
+		b.ne .loop
+		bl ostime.clock_monotonic_ns
+		sub x0, x0, x21
+		lsr x0, x0, 4
+		bl print_u64
+		addr x0, s_space
+		mov x1, 1
+		bl print_str
+		b .done
+	.mismatch:
+		mov x0, 18
+		bl osproc.exit
+	.done:
+	end
+	ret
+
 align 4
 _start:
 	b _main
@@ -148,7 +185,7 @@ _main:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let dev @ abi.s0, cmd @ abi.s1, sl @ abi.s2, it @ abi.s3, t_start @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dd: bt.DeviceDesc, cd: bt.ComputeDesc, gd: bt.GfxDesc, td: bt.TextureDesc, cs_pipe: bt.Handle, gfx_pipe: bt.Handle, mrt2_pipe: bt.Handle, r32u_pipe: bt.Handle, rt_tex: bt.Texture, bgra_tex: bt.Texture, r32_tex: bt.Texture, d_tex: bt.Texture, fb_buf: bt.Buffer, vb_buf: bt.Buffer, ts_buf: bt.Buffer, pick_buf: bt.Buffer, disp: bt.Dispatch, pass: bt.Pass, dr: bt.Draw, cp: bt.Copy, fence: bt.Fence, fences: bt.Fence[4], ibs: bt.Buffer[4], unif: u32[4], rt_us: u64, hd_ticks: u64, hd_us: u64, gfx_ticks: u64, gfx_ib: u64, gfx_px: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(readback: bt.Slab, dd: bt.DeviceDesc, cd: bt.ComputeDesc, gd: bt.GfxDesc, td: bt.TextureDesc, cs_pipe: bt.Handle, gfx_pipe: bt.Handle, mrt2_pipe: bt.Handle, r32u_pipe: bt.Handle, rt_tex: bt.Texture, bgra_tex: bt.Texture, r32_tex: bt.Texture, d_tex: bt.Texture, fb_buf: bt.Buffer, vb_buf: bt.Buffer, ts_buf: bt.Buffer, pick_buf: bt.Buffer, disp: bt.Dispatch, pass: bt.Pass, dr: bt.Draw, cp: bt.Copy, fence: bt.Fence, fences: bt.Fence[4], ibs: bt.Buffer[4], unif: u32[4], rt_us: u64, hd_ticks: u64, hd_us: u64, gfx_ticks: u64, gfx_ib: u64, gfx_px: u64), align 16
 			// 1. Open live Adreno A7xx device via Bifrost static selector
 			addr_stack @a0, frame.dd
 			a1 = bt.DeviceDesc.SIZE
@@ -251,7 +288,22 @@ _main:
 				invoke osproc.exit
 			end
 
-			// 4. Verify 256x256 Compute Correctness (all 65,536 pixels bit-exact!)
+			// 4. Compare a dedicated readback slab with the mixed WC mapping and its WB shadow.
+			a0 := dev
+			movi @a1, FB_BYTES
+			a2 = bt.MEM_READBACK
+			addr_stack @a3, frame.readback
+			invoke bf.alloc_slab
+			if r0 ~= bt.OK then
+				a0 = 19
+				invoke osproc.exit
+			end
+			addr.near @a0, s_reads
+			movi @a1, s_space - s_reads
+			invoke print_str
+			addr_stack @it, frame.readback
+			t_start = 0
+			.readback_pass:
 			addr.near @cmd, g_cmd
 			a0 := dev
 			a1 := cmd
@@ -266,7 +318,8 @@ _main:
 			invoke smem.zero
 			t0 = mem64[stack + frame.cs_pipe]
 			mem64[stack + frame.disp + bt.Dispatch.pipeline] = t0
-			t0 = mem64[stack + frame.fb_buf + bt.Buffer.gpu_va]
+			t0 = mem64[it + bt.Slab.gpu_va]
+			t0 += t_start
 			mem64[stack + frame.disp + bt.Dispatch.buf_va + 0] = t0
 			t0 = 32
 			mem32[stack + frame.disp + bt.Dispatch.gx] = t0:32
@@ -306,26 +359,43 @@ _main:
 				invoke osproc.exit
 			end
 			a0 := dev
-			a1 := sl
-			movi @a2, 262144
+			a1 := it
+			a2 := t_start
 			movi @a3, FB_BYTES
 			invoke bf.sync_host
-
-			// Check sample pixels (0,0), (45,123), (255,255)
-			t0 = mem64[stack + frame.fb_buf + bt.Buffer.cpu_va]
-			a0:32 = mem32[t0 + 0]
-			movi @t1:32, 0xff000000
-			if a0:32 ~= t1:32 then
+			if r0 ~= bt.OK then
 				a0 = 17
 				invoke osproc.exit
 			end
-			movi @a1, (123 * 256 + 45) * 4
-			a0:32 = mem32[t0 + a1]
-			movi @t1:32, 0xff567b2d
-			if a0:32 ~= t1:32 then
-				a0 = 18
-				invoke osproc.exit
+			a0 = mem64[it + bt.Slab.cpu_va]
+			a0 += t_start
+			a1 = 1
+			invoke time_reads
+			a0 = mem64[it + bt.Slab.cpu_va]
+			a0 += t_start
+			movi @a1, 40503
+			invoke time_reads
+			if it ~= sl then
+				a0 := dev
+				a1 := it
+				invoke bf.free_slab
+				it := sl
+				movi @t_start, 262144
+				goto .readback_pass
 			end
+			addr.near @a0, g_shadow
+			a1 = mem64[stack + frame.fb_buf + bt.Buffer.cpu_va]
+			movi @a2, FB_BYTES
+			invoke bf.copy_wc_to_wb
+			addr.near @a0, g_shadow
+			a1 = 1
+			invoke time_reads
+			addr.near @a0, g_shadow
+			movi @a1, 40503
+			invoke time_reads
+			addr.near @a0, s_newline
+			a1 = 1
+			invoke print_str
 
 			// 5. Bench 1: 100-iter Sync Round-Trip Latency (1-WG compute)
 			t0 = 1
@@ -1210,6 +1280,9 @@ tri_verts:
 	dword 0x3f4ccccd, 0xbf4ccccd, 0x3f000000, 0x3f800000
 	dword 0x3e800000, 0x3e800000, 0x3f800000, 0x3f800000
 
+s_reads: byte "READBACK ns/256KiB (sequential scattered): dedicated, mixed, staged: "
+s_space: byte 32
+s_newline: byte 10
 s_hdr:  byte "ADRENO_BIFROST_LIVE: sync_rt_us="
 s_hdr_end:
 s_hd:   byte " cs1080p_ticks="
@@ -1231,7 +1304,8 @@ g_bf_arena:
 g_dev  = g_bf_arena + 65536
 g_slab = g_dev + 256
 g_cmd  = g_slab + 256
-bss_end = g_cmd + 256
+g_shadow = g_cmd + 256
+bss_end = g_shadow + FB_BYTES
 EOF
 
 "$SAP" build --target aapcs64 --gpu adreno_a7xx "$TMP/adreno_bf_live.asm" -o "$TMP/adreno_bf_live"
