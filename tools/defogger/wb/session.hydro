@@ -3774,6 +3774,18 @@ export function cli_main(argc: i64, argv: **const u8, envp: **const u8, host: *c
 		_print_help(true, host)
 		return 0
 	end
+	if argc == 3 and _help_word(argv[2]) then
+		if wb.span_eq_cstr(cmd, clen, "attach") then
+			local usage: *const u8 = "Windows WOW64: defogger attach PID [maps | read ADDRESS LENGTH | detach]\n               defogger attach --debug PID (interactive debugger; see allocation --help)\n"
+			write_fd_all(1, usage, wb.cstr_len(usage))
+			return 0
+		end
+		if wb.span_eq_cstr(cmd, clen, "allocation") then
+			local usage: *const u8 = "Inside Windows attach --debug PID: allocation start vm|heap | stop | report | reset | min BYTES | depth N | skip MODULE.dll | fail stop|log\nSystem DLLs are skipped. Try allocation depth 8 for VM wrappers. NtAllocateVirtualMemoryEx and mapped files are not tracked.\nLinux live session: allocation add KIND ADDRESS [arg=N] [fail=POLICY] | min BYTES | start | stop | report | reset | fail stop|log\n"
+			write_fd_all(1, usage, wb.cstr_len(usage))
+			return 0
+		end
+	end
 	if wb.span_eq_cstr(cmd, clen, "attach") then
 		if host.observer == nil then return _unavailable("error: this host does not provide the WOW64 observer\n") end
 		return host.observer(argc as u64, argv) as i64

@@ -400,16 +400,33 @@ export function ntdll(ev: *const Evidence): (u64, u64)
 	return base, size
 end
 
+function basename(ev: *const Evidence, m: *const Module): (*const u8, u64)
+	local start = m.name_off + m.name_len
+	while start > m.name_off and ev.names.ptr[start - 1] ~= 92 and ev.names.ptr[start - 1] ~= 47 do start -= 1 end
+	return &ev.names.ptr[start], m.name_off + m.name_len - start
+end
+
+export function module_name(ev: *const Evidence, pc: u64): (*const u8, u64)
+	local modules = ev.modules.ptr as *const Module
+	local found = 0 as *const Module
+	for i in 0 ..< ev.modules.len / (sizeof(Module) as u64) do
+		local m = &modules[i]
+		if pc < m.base or pc >= m.stop then continue end
+		if found as u64 ~= 0 or m.name_len == 0 then return 0 as *const u8, 0 end
+		found = m
+	end
+	if found as u64 == 0 then return 0 as *const u8, 0 end
+	local name, len = basename(ev, found)
+	return name, len
+end
+
 export function emit_location(ev: *const Evidence, out: *wb.DynBuf, base: u64, pc: u64): bool
 	local idx = _module_for(ev, base, pc, pc + 1)
 	if idx < 0 then return true end
 	local mods = ev.modules.ptr as *const Module
-	local m = mods[idx as u64]
-	local start = m.name_off + m.name_len
-	while start > m.name_off and ev.names.ptr[start - 1] ~= 92 and ev.names.ptr[start - 1] ~= 47 do start -= 1 end
-	local len = m.name_off + m.name_len - start
+	local name, len = basename(ev, &mods[idx as u64])
 	if len == 0 then return true end
-	return wb.db_push_u8(out, 32) and wb.db_push_bytes(out, &ev.names.ptr[start], len) and wb.db_push_cstr(out, "+0x") and wb.db_push_hex(out, pc - base, 1)
+	return wb.db_push_u8(out, 32) and wb.db_push_bytes(out, name, len) and wb.db_push_cstr(out, "+0x") and wb.db_push_hex(out, pc - base, 1)
 end
 
 function _stack_state(ev: *const Evidence, start: u64, stop: u64): u32

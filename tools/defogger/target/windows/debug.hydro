@@ -433,7 +433,10 @@ function pump(s: *Session, ms: u32): bool
 		end
 		if s.stepping == s.event.tid then return false end
 	elseif kind == 5 then s.exited = true
-	elseif kind == 6 and s.event.body[0] ~= 0 then proc.detach(s.event.body[0]) end
+	elseif kind == 6 or kind == 7 then
+		if kind == 6 and s.event.body[0] ~= 0 then proc.detach(s.event.body[0]) end
+		if s.tracker.active then s.tracker.refresh = true end
+	end
 	if s.stop ~= 0 then return true end
 	return acknowledge(s)
 end
@@ -737,6 +740,7 @@ function profile_start(s: *Session, heap: bool): bool
 	s.slots[s.return_slot].mode = 0
 	if not apply(s, false) then return false end
 	alloc.reset(a)
+	a.refresh = true
 	a.active = true
 	return resume_all(s)
 end
@@ -763,10 +767,17 @@ function profile_command(s: *Session, w: *obs.Words): bool
 	if wb.span_eq_cstr(action, n, "reset") and obs.done(w) then
 		if a.active and not profile_stop(s) then return false end
 		alloc.reset(a)
+		wb.db_free(&a.skipped)
 		a.minimum = 0
 		a.depth = 1
 		a.log = false
 		return true
+	end
+	if wb.span_eq_cstr(action, n, "skip") then
+		local name, len = obs.next_word(w)
+		if a.active or len == 0 or not obs.done(w) then return reject() end
+		if not wb.db_ensure(&a.skipped, len + 1) then return false end
+		return wb.db_push_bytes(&a.skipped, name, len) and wb.db_push_u8(&a.skipped, 0)
 	end
 	if wb.span_eq_cstr(action, n, "start") then
 		local target, len = obs.next_word(w)
@@ -793,7 +804,7 @@ function execute(s: *Session, w: *obs.Words, cmd: *const u8, n: u64): bool
 	if wb.span_eq_cstr(cmd, n, "allocation") then return profile_command(s, w) end
 	if wb.span_eq_cstr(cmd, n, "help") then
 		if not obs.done(w) then return reject() end
-		return append_text(&s.out, "threads | thread TID | bt | break ADDRESS | hbreak ADDRESS | watch ADDRESS 1|2|4\ndelete ADDRESS | delete-watch ADDRESS 1 | wait MS | continue | detach | quit\nallocation start vm|heap | stop | report | reset | min BYTES | depth N | fail stop|log\n") and obs.flush(&s.out)
+		return append_text(&s.out, "threads | thread TID | bt | break ADDRESS | hbreak ADDRESS | watch ADDRESS 1|2|4\ndelete ADDRESS | delete-watch ADDRESS 1 | wait MS | continue | detach | quit\nallocation start vm|heap | stop | report | reset | min BYTES | depth N | skip MODULE.dll | fail stop|log\nTry depth 8 in vm mode to reach callers outside system DLLs.\n") and obs.flush(&s.out)
 	end
 	if wb.span_eq_cstr(cmd, n, "detach") or wb.span_eq_cstr(cmd, n, "quit") then
 		if not obs.done(w) then return reject() end
@@ -916,6 +927,7 @@ export function run(argc: u64, argv: **const u8): u64
 	defer wb.db_free(&s.points)
 	defer wb.db_free(&s.threads)
 	defer alloc.reset(&s.tracker)
+	defer wb.db_free(&s.tracker.skipped)
 	s.tracker.depth = 1
 	s.pid = pid as u32
 	s.process = api.open_process(s.pid)

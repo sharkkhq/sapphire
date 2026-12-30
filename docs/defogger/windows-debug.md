@@ -63,9 +63,15 @@ allocation stop
 ```
 
 The calls run while the debugger waits for commands. `allocation report`
-prints the outstanding count and requested bytes grouped by caller PC and
-additional `via` frames. Module offsets use the current WOW64 image list.
-The default depth is one. Greater depths follow validated frame pointers;
+sorts live groups by requested bytes descending (ties in first-seen order).
+The key is the first caller PC outside Windows runtime DLLs (ntdll, kernel32,
+kernelbase, CRT and vcruntime). Repeat `allocation skip MODULE.dll` before
+starting to exclude additional basenames, case-insensitively. Reset clears
+the list. `via` shows a representative path, not part of the key. Unresolved
+PCs retain raw addresses; all-skipped paths share `unknown`. Offsets use the
+current WOW64 image list. `NtAllocateVirtualMemoryEx` and mapped files are
+not tracked, so totals need not match virtual size.
+The default depth is one; try `allocation depth 8` for VM wrappers. Greater depths follow validated frame pointers;
 optimized code can truncate a path. `pending` counts calls still executing,
 `failures` counts failed allocation requests, and `dropped` flags incomplete
 observations. The default minimum is zero. Configure minimum size and depth

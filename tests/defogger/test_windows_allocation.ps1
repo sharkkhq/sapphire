@@ -65,6 +65,7 @@ function Sync-Debugger([string[]]$commands) {
 function Assert-Report([string[]]$groups = @(), [uint32]$via = 0, [int]$failures = 0) {
     Send-Line $debugger 'allocation report'
     $callers = @{}
+    $previous = [uint64]::MaxValue
     $live = $bytes = 0
     while (($line = Read-Line $debugger 'allocation report') -like 'caller=*') {
         if ($line -notmatch '^caller=(0x[0-9a-f]{8}) alloc32\.exe\+0x([0-9a-f]{1,8}) count=(\d+) bytes=(\d+)(?: via=0x([0-9a-f]{1,8})(?: .*)?)?$') {
@@ -80,11 +81,14 @@ function Assert-Report([string[]]$groups = @(), [uint32]$via = 0, [int]$failures
         if ($group -notin $groups -or $callers.ContainsValue($Matches[1])) { throw "Unexpected group: $line" }
         $callers.Add($group, $Matches[1])
         $live += [int]$Matches[3]
+        if ([uint64]$Matches[4] -gt $previous) { throw "Unsorted report: $line" }
+        $previous = [uint64]$Matches[4]
         $bytes += [int]$Matches[4]
     }
     if ($callers.Count -ne $groups.Count) { throw "Expected groups [$groups], got [$($callers.Keys)]" }
     $summary = "live=$live bytes=$bytes pending=0 dropped=0 failures=$failures"
     if ($line -ne $summary) { throw "Expected '$summary', got '$line'" }
+    if ((Read-Line $debugger 'coverage') -notlike '*NtAllocateVirtualMemoryEx and mapped files are not tracked*') { throw 'Missing coverage note' }
     if ((Read-Line $debugger 'report terminator') -ne 'end') { throw 'Missing report terminator' }
     return $callers
 }
@@ -129,6 +133,18 @@ try {
     $debugger = Start-Owned 'defogger.exe' "attach --debug $($child.Id)"
     $stderr = $debugger.StandardError.ReadToEndAsync()
     Sync-Debugger
+
+    # At depth one the only caller is the fixture itself. Reset must remove
+    # the case-insensitive exclusion before the normal attribution checks.
+    Sync-Debugger @('allocation skip ALLOC32.EXE', 'allocation min 1024', 'allocation start heap')
+    Invoke-Child 'h'
+    Send-Line $debugger 'allocation report'
+    if ((Read-Line $debugger 'skipped caller') -ne 'caller=unknown count=2 bytes=3072') { throw 'Unexpected skipped caller' }
+    if ((Read-Line $debugger 'summary') -ne 'live=2 bytes=3072 pending=0 dropped=0 failures=0') { throw 'Wrong skipped totals' }
+    if ((Read-Line $debugger 'coverage') -notlike '*NtAllocateVirtualMemoryEx and mapped files are not tracked*') { throw 'Missing coverage note' }
+    if ((Read-Line $debugger 'report terminator') -ne 'end') { throw 'Missing report terminator' }
+    Invoke-Child 'f'
+    Sync-Debugger @('allocation reset')
 
     # Exactly the 1024 and 2048 byte requests survive the inclusive threshold.
     Sync-Debugger @('allocation min 1024', 'allocation start heap')

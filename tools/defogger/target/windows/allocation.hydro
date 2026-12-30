@@ -58,6 +58,8 @@ export struct Tracker
 	live: hm.HashMap
 	groups: hm.HashMap
 	images: maps.Evidence
+	refresh: bool
+	skipped: wb.DynBuf
 	entry: [6]u32
 end
 region text
@@ -179,11 +181,32 @@ export function prepare(a: *Tracker, process: u64, heap: bool): bool
 	return true
 end
 
-// Intern the caller path once. The common depth-one case needs no frame
-// reads. Full path equality disambiguates hash collisions at deeper levels.
+function same(name: *const u8, len: u64, expected: *const u8): bool
+	return len == wb.cstr_len(expected) and wb.span_has_substr_ci(name, len, expected, len)
+end
+function skipped(a: *Tracker, pc: u32): bool
+	local name, len = maps.module_name(&a.images, pc as u64)
+	if len == 0 then return false end
+	if same(name, len, "ntdll.dll") or same(name, len, "kernelbase.dll") or same(name, len, "kernel32.dll") or same(name, len, "ucrtbase.dll") or same(name, len, "msvcrt.dll") then return true end
+	if len >= 12 and same(&name[len - 4], 4, ".dll") and (same(name, 8, "msvcp140") or same(name, 8, "msvcr120") or (len >= 13 and same(name, 9, "vcruntime"))) then return true end
+	local pos: u64 = 0
+	while pos < a.skipped.len do
+		local item = &a.skipped.ptr[pos]
+		if same(name, len, item) then return true end
+		pos += wb.cstr_len(item) + 1
+	end
+	return false
+end
+
+// Keep one representative path per caller. Never change the return probe PC.
 function site_id(a: *Tracker, process: u64, pc: u32, bp: u32, sp: u32): u64
+	if a.refresh then
+		maps.free(&a.images)
+		maps.collect_images(&a.images, process)
+		a.refresh = false
+	end
 	wb.db_reset(&a.scratch)
-	if not wb.db_push_bytes(&a.scratch, &pc as *const u8, 4) then return INVALID end
+	if not skipped(a, pc) and not wb.db_push_bytes(&a.scratch, &pc as *const u8, 4) then return INVALID end
 	local cursor = bp as u64
 	local stop: u64 = 0
 	if a.depth > 1 then
@@ -198,19 +221,16 @@ function site_id(a: *Tracker, process: u64, pc: u32, bp: u32, sp: u32): u64
 		if proc.read(process, cursor, &record[0] as *u8, 8) ~= 8 or record[1] == 0 then break end
 		local code: proc.MemoryRegion
 		if proc.query(process, record[1] as u64, &code) ~= (sizeof(proc.MemoryRegion) as u64) or code.state ~= win.MEM_COMMIT or (code.protect & 0xf0) == 0 or (code.protect & win.PAGE_GUARD) ~= 0 then break end
-		if not wb.db_push_bytes(&a.scratch, &record[1] as *const u8, 4) then return INVALID end
+		if not skipped(a, record[1]) and not wb.db_push_bytes(&a.scratch, &record[1] as *const u8, 4) then return INVALID end
 		depth += 1
 		if (record[0] as u64) <= cursor then break end
 		cursor = record[0] as u64
 	end
-	local key = pc as u64
-	if depth > 1 then key = hm.hash_bytes(a.scratch.ptr, a.scratch.len as usize) end
-	while a.groups.entries ~= 0 do
-		local off, present = hm.get(&a.groups, key)
-		if not present then break end
-		local site = &a.sites.ptr[off] as *Site
-		if wb.mem_eq(&a.paths.ptr[site.path], site.len, a.scratch.ptr, a.scratch.len) then return off end
-		key += 1
+	local key: u64 = 0
+	if a.scratch.len ~= 0 then key = wb.rd_u32(a.scratch.ptr, 0) as u64 end
+	if a.groups.entries ~= 0 then
+		local existing, found = hm.get(&a.groups, key)
+		if found then return existing end
 	end
 	local site: Site
 	site.path = a.paths.len
@@ -218,7 +238,7 @@ function site_id(a: *Tracker, process: u64, pc: u32, bp: u32, sp: u32): u64
 	site.bytes = 0
 	site.count = 0
 	local off = a.sites.len
-	if not wb.db_push_bytes(&a.paths, a.scratch.ptr, site.len) then return INVALID end
+	if site.len ~= 0 and not wb.db_push_bytes(&a.paths, a.scratch.ptr, site.len) then return INVALID end
 	if not wb.db_push_bytes(&a.sites, &site as *const u8, sizeof(Site) as u64) or not insert(&a.groups, key, off) then
 		a.paths.len = site.path
 		a.sites.len = off
@@ -372,17 +392,54 @@ function location(a: *Tracker, process: u64, out: *wb.DynBuf, pc: u32): bool
 	if proc.query(process, pc as u64, &r) ~= (sizeof(proc.MemoryRegion) as u64) then return true end
 	return maps.emit_location(&a.images, out, r.allocation_base, pc as u64)
 end
+// Min-heap on live indices; ties retain first-observed order.
+function later(sites: *Site, left: u64, right: u64): bool
+	if sites[left].bytes == sites[right].bytes then return left > right end
+	return sites[left].bytes < sites[right].bytes
+end
+function sift(sites: *Site, order: *u64, root: u64, n: u64)
+	local pos = root
+	local item = order[pos]
+	while pos < n / 2 do
+		local child = 2 * pos + 1
+		if child + 1 < n and later(sites, order[child + 1], order[child]) then child += 1 end
+		if not later(sites, order[child], item) then break end
+		order[pos] = order[child]
+		pos = child
+	end
+	order[pos] = item
+end
 export function report(a: *Tracker, process: u64, out: *wb.DynBuf): bool
+	maps.free(&a.images)
 	maps.collect_images(&a.images, process)
-	defer maps.free(&a.images)
+	a.refresh = false
 	local sites = a.sites.ptr as *Site
+	wb.db_reset(&a.scratch)
 	for i in 0 ..< a.sites.len / (sizeof(Site) as u64) do
-		local site = &sites[i]
-		if site.count == 0 then continue end
+		if sites[i].count == 0 then continue end
+		local index = i as u64
+		if not wb.db_push_bytes(&a.scratch, &index as *const u8, 8) then return false end
+	end
+	local order = a.scratch.ptr as *u64
+	local count = a.scratch.len / 8
+	local n = count / 2
+	while n > 0 do n -= 1; sift(sites, order, n, count) end
+	n = count
+	while n > 1 do
+		n -= 1
+		local last = order[n]
+		order[n] = order[0]
+		order[0] = last
+		sift(sites, order, 0, n)
+	end
+	for i in 0 ..< count do
+		local site = &sites[order[i]]
 		if not wb.db_ensure(out, 128) then return false end
 		local path = &a.paths.ptr[site.path] as *const u32
 		wb.db_push_cstr(out, "caller=")
-		if not location(a, process, out, path[0]) then return false end
+		if site.len == 0 then wb.db_push_cstr(out, "unknown")
+		elseif not location(a, process, out, path[0]) then return false end
+		if not wb.db_ensure(out, 64) then return false end
 		wb.db_push_cstr(out, " count="); wb.db_push_u64(out, site.count)
 		wb.db_push_cstr(out, " bytes="); wb.db_push_u64(out, site.bytes)
 		for j in 1 ..< site.len / 4 do
@@ -396,6 +453,6 @@ export function report(a: *Tracker, process: u64, out: *wb.DynBuf): bool
 	wb.db_push_cstr(out, " pending="); wb.db_push_u64(out, a.pending)
 	wb.db_push_cstr(out, " dropped="); wb.db_push_u64(out, a.dropped)
 	wb.db_push_cstr(out, " failures="); wb.db_push_u64(out, a.failures)
-	return wb.db_push_cstr(out, "\nend\n")
+	return wb.db_push_cstr(out, "\nNote: NtAllocateVirtualMemoryEx and mapped files are not tracked.\nend\n")
 end
 end
