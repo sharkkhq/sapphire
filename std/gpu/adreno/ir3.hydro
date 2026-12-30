@@ -5,6 +5,8 @@
 
 module_version 1, 0, 0
 
+export const TEX_MAX: u32 = 16
+
 import "std/gpu/shader_ir.hydro" as shir
 
 // ---- Hardware Register IDs & Constants ----
@@ -865,7 +867,7 @@ export function lower_ext_op(out_p: *Ir3Out, op_p: *const shir.ShaderIrOp, scr0_
 	if op_c == (shir.SH_OP_SAMPLE_TEX2D as u32) then
 		local src1_v: u32 = op_p.src1 as u32
 		local tex_idx: u32 = op_p.imm32
-		if dst_v >= ((shir.VREG_MAX as u32) - 3) or src1_v >= (shir.VREG_MAX as u32) or tex_idx >= (shir.TEX_MAX as u32) then
+		if dst_v >= ((shir.VREG_MAX as u32) - 3) or src1_v >= (shir.VREG_MAX as u32) or tex_idx >= TEX_MAX then
 			return 0
 		end
 		local s1g: u32 = src1_v + v0
@@ -899,7 +901,7 @@ export function lower_ext_op(out_p: *Ir3Out, op_p: *const shir.ShaderIrOp, scr0_
 			return 0
 		end
 		if stage_v ~= (shir.SH_STAGE_FRAGMENT as u32) then
-			local idx64: u64 = (tex_idx & 0xf) as u64
+			local idx64: u64 = tex_idx as u64
 			local insn: u64 = ((5 as u64) << 61) | ((5 as u64) << 54) | ((1 as u64) << 44) | ((0xf as u64) << 40) | 1
 				| (((dg & 0xff) as u64) << 32)
 				| (idx64 << 21) | (idx64 << 25)
@@ -1160,6 +1162,27 @@ end
 // Portable ShaderIr -> Native Adreno A7xx `ir3` Compiler
 // ============================================================================
 
+function _check_tex_slots(ops: *const shir.ShaderIrOp, op_cnt: u64): bool
+	for i in 0 ..< op_cnt do
+		local op = ops[i].op as u32
+		local imm = ops[i].imm32
+		if op == shir.SH_OP_GATHER_TEX2D or op == shir.SH_OP_GATHER_TEX2D_LZ then
+			local slot = imm & 15
+			if imm >= 64 then slot = imm end
+			if slot >= TEX_MAX then return false end
+		elseif op == shir.SH_OP_SAMPLE_BINDLESS_2D or op == shir.SH_OP_GATHER_BINDLESS_2D or op == shir.SH_OP_SAMPLE_C_BINDLESS_2D or op == shir.SH_OP_GATHER_C_BINDLESS_2D then
+			local slot = imm
+			if op == shir.SH_OP_SAMPLE_BINDLESS_2D then slot = imm & 15 end
+			if slot >= TEX_MAX then return false end
+		elseif op == shir.SH_OP_SAMPLE_TEX2D or op == shir.SH_OP_SAMPLE_TEX2D_LZ or op == shir.SH_OP_IMAGE2D_LOAD or op == shir.SH_OP_IMAGE2D_STORE then
+			if imm >= TEX_MAX then return false end
+		elseif op == shir.SH_OP_IMAGE2D_ATOMIC_ADD or op == shir.SH_OP_SAMPLE_C_TEX2D or op == shir.SH_OP_SAMPLE_C_TEX2D_LZ or op == shir.SH_OP_GATHER_C_TEX2D or op == shir.SH_OP_GATHER_C_TEX2D_LZ then
+			if (imm & 255) >= TEX_MAX then return false end
+		end
+	end
+	return true
+end
+
 export function lower_with_prov(ir_p: *const shir.ShaderIr, out_u64_buf: *u64, cap_qwords: u64, art_p: *shir.ShaderArtifact, prov_p: *shir.ShaderProvSink): u64
 	local out: Ir3Out
 	out.base = out_u64_buf as u64
@@ -1199,6 +1222,7 @@ export function lower_with_prov(ir_p: *const shir.ShaderIr, out_u64_buf: *u64, c
 
 	local ops: *const shir.ShaderIrOp = ir_p.ops as *const shir.ShaderIrOp
 	local op_cnt: u64 = ir_p.count
+	if not _check_tex_slots(ops, op_cnt) then return 0 end
 
 	// Pre-scan referenced virtual registers & declarative ops
 	local max_vreg: u32 = 0

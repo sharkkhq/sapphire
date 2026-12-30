@@ -478,6 +478,7 @@ end
 function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *shir.ShaderArtifact, win64: u32): i32
 	if (ir as u64) == 0 or (out_buf as u64) == 0 or ir.ops == 0 then return -1 end
 	local ops = ir.ops as *const shir.ShaderIrOp
+	if not shir.texture_slot_valid(ops, ir.count) then return -1 end
 	local branches: [CF_MAX]CfSlot
 	local branch: *CfSlot
 	local storage: AvxCtx
@@ -1322,7 +1323,7 @@ function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *
 				_patch_rel32(state, ((state.pos as u32) - 4), branch.hdr_off)
 				_restore_mask(state, branch.patch_off)
 
-			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
+			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_SAMPLE_BINDLESS_2D then
 				// Track dst+3 in max_vreg (writes 4 channels dst..dst+3)
 				bits = dst + 3
 				field = state.max_vreg
@@ -1344,6 +1345,16 @@ function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *
 				_gradient(state, (src1 << 5) + 16, 4, 108)
 				_gradient(state, (src0 << 5) + 16, 8, 112)
 				_gradient(state, (src1 << 5) + 16, 8, 116)
+				if op == shir.SH_OP_SAMPLE_TEX2D_LZ then
+					_word(state, 0x2444C741); _byte(state, 72); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 76); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 80); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 84); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 104); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 108); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 112); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 116); _word(state, 0)
+				end
 				// 8-lane masked call to [helpers + fn_sample2d_lod](rbx, slot, rsp+64, rsp+88)
 				// Skip inactive lanes via `test r13d, (1 << lane)` so 4-wide FS waves only sample lanes 0..3!
 				lane = 0
@@ -1375,7 +1386,7 @@ function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *
 					if state.is_win64 ~= 0 then
 						_opcode(state, 0xD98948)
 						_byte(state, 0xBA)
-						_word(state, (immediate & 15))
+						_word(state, shir.texture_slot(op, immediate))
 						// lea r8, [rsp+64]
 						_word(state, 0x24448D4C)
 						_byte(state, 64)
@@ -1385,7 +1396,7 @@ function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *
 					else
 						_opcode(state, 0xDF8948)
 						_byte(state, 0xBE)
-						_word(state, (immediate & 15))
+						_word(state, shir.texture_slot(op, immediate))
 						// lea rdx, [rsp+64]
 						_word(state, 0x24548D48)
 						_byte(state, 64)

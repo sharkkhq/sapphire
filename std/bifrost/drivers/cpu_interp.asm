@@ -7,6 +7,7 @@
 module_version 1, 0, 0
 
 import "std/gpu/shader_ir.hydro" as shir
+import "std/bifrost/core.asm" as core
 import "std/gpu/cpu/abi.hydro" as cabi
 
 CF_STACK_MAX = 32
@@ -19,6 +20,24 @@ contract exec_wave
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 2048
+	stack_net 0
+end
+
+// hydro: function sample_slot(ctx: *cabi.CpuWaveCtx, slot: u32, uv: *const u32, out: *u32)
+contract sample_slot
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 256
+	stack_net 0
+end
+
+// hydro: function sample_slot_lod(ctx: *cabi.CpuWaveCtx, slot: u32, uv_grad: *const u32, out: *u32)
+contract sample_slot_lod
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 256
 	stack_net 0
 end
 
@@ -61,6 +80,101 @@ contract _barrier_cb
 
 	region text, align=16
 		emit_once shir.packed_math
+
+	// The CPU ABI helper accepts slot 0..15. Remap an explicitly bounded descriptor to slot 0.
+	align 4
+	sample_slot:
+		do
+			let ctx @ abi.arg0, slot @ abi.arg1, uv @ abi.arg2, out @ abi.arg3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0, t1 @ abi.t1
+			frame save abi.lr, locals(mapped: cabi.CpuWaveCtx, original: u64, target: u64, uv_ptr: u64, out_ptr: u64), align 16
+				if slot:32 >=u shir.TEX_MAX then
+					t0 = 0
+					mem64[out] = t0
+					mem64[out + 8] = t0
+					goto .done
+				end
+				if slot:32 >=u 16 then
+					t0 = mem64[ctx + cabi.CpuWaveCtx.tex_descs]
+					if t0 == 0 then
+						goto .call
+					end
+					t1:32 = slot:32
+					movi @t0, cabi.CpuTexDesc.SIZE
+					t1 *= t0
+					t0 = mem64[ctx + cabi.CpuWaveCtx.tex_descs]
+					t0 += t1
+					mem64[stack + frame.original] = ctx
+					mem64[stack + frame.target] = t0
+					mem64[stack + frame.uv_ptr] = uv
+					mem64[stack + frame.out_ptr] = out
+					addr_stack @a0, frame.mapped
+					a1 = mem64[stack + frame.original]
+					a2 = cabi.CpuWaveCtx.SIZE
+					invoke core._copy
+					ctx = mem64[stack + frame.original]
+					uv = mem64[stack + frame.uv_ptr]
+					out = mem64[stack + frame.out_ptr]
+					t0 = mem64[stack + frame.target]
+					addr_stack @t1, frame.mapped
+					mem64[t1 + cabi.CpuWaveCtx.tex_descs] = t0
+					ctx := t1
+					slot = 0
+				end
+				.call:
+				invoke cabi.sample2d_helper
+				.done:
+			end
+			ret
+		end
+
+	align 4
+	sample_slot_lod:
+		do
+			let ctx @ abi.arg0, slot @ abi.arg1, uv @ abi.arg2, out @ abi.arg3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0, t1 @ abi.t1
+			frame save abi.lr, locals(mapped: cabi.CpuWaveCtx, original: u64, target: u64, uv_ptr: u64, out_ptr: u64), align 16
+				if slot:32 >=u shir.TEX_MAX then
+					t0 = 0
+					mem64[out] = t0
+					mem64[out + 8] = t0
+					goto .done
+				end
+				if slot:32 >=u 16 then
+					t0 = mem64[ctx + cabi.CpuWaveCtx.tex_descs]
+					if t0 == 0 then
+						goto .call
+					end
+					t1:32 = slot:32
+					movi @t0, cabi.CpuTexDesc.SIZE
+					t1 *= t0
+					t0 = mem64[ctx + cabi.CpuWaveCtx.tex_descs]
+					t0 += t1
+					mem64[stack + frame.original] = ctx
+					mem64[stack + frame.target] = t0
+					mem64[stack + frame.uv_ptr] = uv
+					mem64[stack + frame.out_ptr] = out
+					addr_stack @a0, frame.mapped
+					a1 = mem64[stack + frame.original]
+					a2 = cabi.CpuWaveCtx.SIZE
+					invoke core._copy
+					ctx = mem64[stack + frame.original]
+					uv = mem64[stack + frame.uv_ptr]
+					out = mem64[stack + frame.out_ptr]
+					t0 = mem64[stack + frame.target]
+					addr_stack @t1, frame.mapped
+					mem64[t1 + cabi.CpuWaveCtx.tex_descs] = t0
+					ctx := t1
+					slot = 0
+				end
+				.call:
+				invoke cabi.sample2d_lod_helper
+				.done:
+			end
+			ret
+		end
 
 	// _cmp_lane(cond_type: arg0, a: arg1, b: arg2) -> 1 or 0
 	align 4
@@ -950,6 +1064,11 @@ contract _barrier_cb
 				end
 
 				// Precompute 2x2 quad UV derivatives BEFORE lane loop so dst aliasing s0/s1 cannot corrupt them!
+				if t1:32 == shir.SH_OP_SAMPLE_TEX2D_LZ then
+					t0 = 0
+					mem64[stack + frame.uv_tmp + 8] = t0
+					mem64[stack + frame.uv_tmp + 16] = t0
+				end
 				if t1:32 == shir.SH_OP_SAMPLE_TEX2D then
 					goto .precomp_uvg
 				end
@@ -1424,7 +1543,7 @@ contract _barrier_cb
 							goto .af32_lp
 						end
 						goto .store_dst
-					when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
+					when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_SAMPLE_BINDLESS_2D then
 						a0:32 = mem32[stack + frame.s0_v]
 						a0 <<= 4
 						a0 += vregs
@@ -1437,10 +1556,9 @@ contract _barrier_cb
 						mem32[stack + frame.uv_tmp + 4] = t0:32
 						a0 := ctx
 						a1:32 = mem32[stack + frame.imm_v]
-						a1:32 &= 0xFFFF
 						addr_stack @a2, frame.uv_tmp
 						addr_stack @a3, frame.rgba_tmp
-						invoke cabi.sample2d_lod_helper
+						invoke sample_slot_lod
 						// Scatter RGBA f32 into dst..dst+3 at current lane
 						a3 = mem64[stack + frame.lane]
 						a0:32 = mem32[stack + frame.dst_v]

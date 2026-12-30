@@ -5,6 +5,7 @@ import "std/bifrost/resources.hydro" as res
 import "amd_layout.asm" as tiled
 import "std/gpu/amd/gfx.hydro" as agfx
 import "std/gpu/cpu/abi.hydro" as cabi
+import "cpu_tex_tables.asm" as tables
 
 assert bt.Wrap.REPEAT == agfx.AMD_TEX_CLAMP_REPEAT
 assert bt.Wrap.CLAMP == agfx.AMD_TEX_CLAMP_EDGE
@@ -96,7 +97,7 @@ contract write_tex_table
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 128
+	stack_max 448
 	stack_net 0
 end
 
@@ -106,6 +107,7 @@ assert bt.Format.RGB10A2 == bt.Format.BC6H_SF16 + 1
 assert bt.Format.R11G11B10F == bt.Format.BC2 + _AMD_ONLY_COUNT - 1
 
 region text, align=16
+	emit_once tables.text
 
 // GFX10 FORMAT, byte-pitch shift, DST_SEL. BC pitch is in texels (four per block).
 align 4
@@ -984,7 +986,7 @@ write_tex_table:
 		let kind @ abi.s0, dst @ abi.s1, binds @ abi.s2, cnt @ abi.s3, idx @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32, lod: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, dev: u64, gpu: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32, lod: u32), align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
@@ -1001,12 +1003,15 @@ write_tex_table:
 				r0 = bt.Status.INVALID
 				goto .done
 			end
+			mem64[stack + frame.dev] = a0
 			kind:32 = mem32[a0 + bt.Device.kind]
 			if kind:32 == bt.BackendKind.AMD then
 				t0:32 = mem32[a0 + bt.Device.flags]
 				t0:32 &= bt.CAP_SAMPLER_STATE
 				kind:32 |= t0:32
 			end
+			t0 = mem64[a1 + bt.Buffer.gpu_va]
+			mem64[stack + frame.gpu] = t0
 			dst = mem64[a1 + bt.Buffer.cpu_va]
 			if dst == 0 then
 				r0 = bt.Status.INVALID
@@ -1045,6 +1050,10 @@ write_tex_table:
 				t0 += binds
 				t1 = mem64[t0 + bt.TexBinding.tex]
 				if t1 == 0 then
+					if kind:32 == bt.BackendKind.CPU then
+						idx += 1
+						continue
+					end
 					goto .invalid_binding
 				end
 				a0:32 = mem32[t0 + bt.TexBinding.wrap]
@@ -1068,6 +1077,15 @@ write_tex_table:
 				t0 <<= 4
 				t0 += binds
 				a0 = mem64[t0 + bt.TexBinding.tex]
+				if a0 == 0 then
+					a1 = mem64[stack + frame.stride]
+					a1 *= idx
+					a1 += dst
+					t0 = 0
+					mem64[a1] = t0
+					idx += 1
+					continue
+				end
 				if kind:32 ~= bt.BackendKind.AMD then
 					t1:32 = mem32[a0 + bt.Texture.format]
 					t1:32 -= bt.Format.BC2
@@ -1404,6 +1422,16 @@ write_tex_table:
 					mem32[a1 + 44] = t0:32
 				end
 				idx += 1
+			end
+			if kind:32 == bt.BackendKind.CPU then
+				a0 = mem64[stack + frame.dev]
+				a1 = mem64[stack + frame.gpu]
+				a2 := dst
+				a3:32 = cnt:32
+				invoke tables.register
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
 			end
 			r0 = bt.Status.OK
 			goto .done

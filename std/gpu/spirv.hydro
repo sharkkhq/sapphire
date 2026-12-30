@@ -11,6 +11,8 @@
 
 module_version 1, 0, 0
 
+export const TEX_MAX: u32 = 4
+
 import "std/gpu/spirv_spec.asm" as spv
 import "std/gpu/shader_ir.hydro" as shir
 
@@ -201,7 +203,7 @@ export const ID_V_VAR0: u32 = 54 // FS Input Location 0
 export const ID_V_VAR1: u32 = 55 // FS Input Location 1
 export const ID_V_VAR2: u32 = 56 // FS Input Location 2
 export const ID_V_VAR3: u32 = 57 // FS Input Location 3
-export const ID_V_TEX0: u32 = 58 // UniformConstant Sampler2D Set 0 Binding 4..19 (58..73)
+export const ID_V_TEX0: u32 = 58 // UniformConstant Sampler2D Set 0 Binding 4..7 (58..61)
 // FS-only reused IDs (VS-only IDs 39,40,46 are never emitted in FS)
 export const ID_PTR_IN_U32: u32 = 39 // FS OpTypePointer Input %u32 (for BuiltIn PrimitiveId)
 export const ID_PTR_OUT_U32: u32 = 40 // FS OpTypePointer Output %u32 (for R32U MRTs)
@@ -891,7 +893,7 @@ export function pass0(state: *SpvCtx, ir: *const shir.ShaderIr, buffers: u32): u
 				if src1 >= shir.VREG_MAX then
 					return 0
 				end
-				if literal >= shir.TEX_MAX then
+				if literal >= TEX_MAX then
 					return 0
 				end
 				bits = dst + 3
@@ -1438,9 +1440,9 @@ export function emit_preamble(state: *SpvCtx, ir: *const shir.ShaderIr, buffers:
 			write_word(state, SPV_DEC_FLAT)
 		end
 	end
-	limit = state.tex_mask
+	limit = state.tex_mask & 15
 	position = 0
-	while position < shir.TEX_MAX do
+	while position < TEX_MAX do
 		if (limit & 1) ~= 0 then
 			hdr(state, spv.OP_DECORATE, 4)
 			write_word(state, position + ID_V_TEX0)
@@ -1882,9 +1884,9 @@ export function emit_preamble(state: *SpvCtx, ir: *const shir.ShaderIr, buffers:
 			write_word(state, spv.SPV_SC_INPUT)
 		end
 	end
-	limit = state.tex_mask
+	limit = state.tex_mask & 15
 	position = 0
-	while position < shir.TEX_MAX do
+	while position < TEX_MAX do
 		if (limit & 1) ~= 0 then
 			hdr(state, spv.OP_VARIABLE, 4)
 			write_word(state, ID_PTR_UC_SIMG)
@@ -1920,6 +1922,27 @@ end
 
 export function lower_with_prov(ir: *const shir.ShaderIr, output: *u32, capacity: u64, artifact: *shir.ShaderArtifact, sink: *shir.ShaderProvSink): u64
 	return lower_ext(ir, output, capacity, artifact, sink, 0)
+end
+
+function _check_tex_slots(operations: *const shir.ShaderIrOp, op_count: u64): bool
+	for i in 0 ..< op_count do
+		local op = operations[i].op as u32
+		local imm = operations[i].imm32
+		if op == shir.SH_OP_GATHER_TEX2D or op == shir.SH_OP_GATHER_TEX2D_LZ then
+			local slot = imm & 15
+			if imm >= 64 then slot = imm end
+			if slot >= TEX_MAX then return false end
+		elseif op == shir.SH_OP_SAMPLE_BINDLESS_2D or op == shir.SH_OP_GATHER_BINDLESS_2D or op == shir.SH_OP_SAMPLE_C_BINDLESS_2D or op == shir.SH_OP_GATHER_C_BINDLESS_2D then
+			local slot = imm
+			if op == shir.SH_OP_SAMPLE_BINDLESS_2D then slot = imm & 15 end
+			if slot >= TEX_MAX then return false end
+		elseif op == shir.SH_OP_SAMPLE_TEX2D or op == shir.SH_OP_SAMPLE_TEX2D_LZ or op == shir.SH_OP_IMAGE2D_LOAD or op == shir.SH_OP_IMAGE2D_STORE then
+			if imm >= TEX_MAX then return false end
+		elseif op == shir.SH_OP_IMAGE2D_ATOMIC_ADD or op == shir.SH_OP_SAMPLE_C_TEX2D or op == shir.SH_OP_SAMPLE_C_TEX2D_LZ or op == shir.SH_OP_GATHER_C_TEX2D or op == shir.SH_OP_GATHER_C_TEX2D_LZ then
+			if (imm & 255) >= TEX_MAX then return false end
+		end
+	end
+	return true
 end
 
 export function lower_ext(ir: *const shir.ShaderIr, output: *u32, capacity: u64, artifact: *shir.ShaderArtifact, sink: *shir.ShaderProvSink, options: u64): u64
@@ -1960,6 +1983,7 @@ export function lower_ext(ir: *const shir.ShaderIr, output: *u32, capacity: u64,
 	state.cur_flags = shir.SHPROV_FLG_GENERATED
 	local operations = ir.ops as *const shir.ShaderIrOp
 	op_count = ir.count
+	if not _check_tex_slots(operations, op_count) then return 0 end
 	state.stage = ir.num_bufs >> 8
 	buffer_count = ir.num_bufs & 0xff
 	if state.stage >= shir.SH_STAGE_COUNT or buffer_count > shir.BUF_MAX then

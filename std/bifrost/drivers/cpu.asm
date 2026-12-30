@@ -15,6 +15,7 @@ import "std/gpu/shader_ir.hydro" as shir
 import "std/gpu/cpu/abi.hydro" as cabi
 import "cpu_interp.asm" as interp
 import "textures.asm" as textures
+import "cpu_tex_tables.asm" as tables
 import "std/os/vm.asm" as vm
 import "std/os/pool.asm" as pool
 import "cpu_pixel.hydro" as px
@@ -25,6 +26,8 @@ VA_BASE      = 0x200000000
 INITIAL_SLABS    = 64
 INITIAL_TEXS     = 128
 INITIAL_PIPES    = 128
+TEX_SLOTS = shir.TEX_MAX
+TEX_BYTES = TEX_SLOTS * cabi.CpuTexDesc.SIZE
 TILE_SZ             = 64
 TILE_SHIFT          = 6
 GEOM_CHUNK_TRIS     = 64
@@ -95,8 +98,9 @@ struct CpuExecProg, layout=c
 	local_y:    u32
 	local_z:    u32
 	num_bufs:   u32
+	tex_extent: u32
 end
-assert CpuExecProg.SIZE == 40
+assert CpuExecProg.SIZE == 48
 
 struct CpuPipeRec, layout=c
 	kind:        u32 // 1 = compute, 2 = gfx
@@ -116,7 +120,7 @@ struct CpuPipeRec, layout=c
 	depth_bias_const: f32
 	depth_bias_slope: f32
 end
-assert CpuPipeRec.SIZE == 152
+assert CpuPipeRec.SIZE == 168
 
 // Screen-space prepared triangle for tiled 2x2-quad rasterization (304 bytes)
 struct TriSetup, layout=c
@@ -138,25 +142,25 @@ struct TriSetup, layout=c
 end
 assert TriSetup.SIZE == 304
 
-// Per-draw VS+FS+viewport+scissor state snapshot for whole-pass parallel geometry & 64x64 tile-binned rasterization (1392 bytes)
+// Per-draw VS+FS+viewport+scissor state snapshot for whole-pass parallel geometry & 64x64 tile-binned rasterization.
 struct PassDrawState, layout=c
 	pipe:         u64                 // +0:   *CpuPipeRec
 	vs_unifs:     u32[64]             // +8:   256B snapshot of CpuCmdState.vs_unifs
 	fs_unifs:     u32[64]             // +264: 256B snapshot of CpuCmdState.fs_unifs
-	tex_descs:    cabi.CpuTexDesc[16] // +520: 768B snapshot of CpuCmdState.tex_descs
-	vs_buf_ptrs:  u64[4]              // +1288: 32B snapshot of CpuCmdState.vs_buf_ptrs
-	vs_buf_sizes: u64[4]              // +1320: 32B snapshot of CpuCmdState.vs_buf_sizes
-	vp_x:         u32                 // +1352
-	vp_y:         u32                 // +1356
-	vp_w:         u32                 // +1360
-	vp_h:         u32                 // +1364
-	sc_x:         i32                 // +1368
-	sc_y:         i32                 // +1372
-	sc_w:         u32                 // +1376
-	sc_h:         u32                 // +1380
-	_pad0:        u64                 // +1384
+	tex_descs:    cabi.CpuTexDesc[TEX_SLOTS]
+	vs_buf_ptrs:  u64[4]
+	vs_buf_sizes: u64[4]
+	vp_x:         u32
+	vp_y:         u32
+	vp_w:         u32
+	vp_h:         u32
+	sc_x:         i32
+	sc_y:         i32
+	sc_w:         u32
+	sc_h:         u32
+	_pad0:        u64
 end
-assert PassDrawState.SIZE == 1392
+assert PassDrawState.SIZE == 624 + TEX_BYTES
 
 // Per-draw/instance deferred triangle draw descriptor (64 bytes)
 struct PassDrawRec, layout=c
@@ -191,7 +195,7 @@ struct CpuPassBin, layout=c
 	tris_bytes:   u64
 	tris_slots:   u32 // total reserved TriSetup slots across all queued chunks
 	states_len:   u32
-	states_ptr:   u64 // *PassDrawState (1392B each)
+	states_ptr:   u64 // *PassDrawState
 	states_bytes: u64
 	draws_ptr:    u64 // *PassDrawRec (64B each)
 	draws_bytes:  u64
@@ -236,7 +240,7 @@ struct CpuCmdState, layout=c
 	_pad_cmd:        u32
 	vs_unifs:        u32[64]
 	fs_unifs:        u32[64]
-	tex_descs:       cabi.CpuTexDesc[16]
+	tex_descs:       cabi.CpuTexDesc[TEX_SLOTS]
 	vs_buf_ptrs:     u64[4]
 	vs_buf_sizes:    u64[4]
 end
@@ -266,7 +270,8 @@ assert CpuFaults.SIZE == 32
 
 // Driver state carved in caller DeviceDesc.mem (after 256B DriverOps)
 struct CpuDev, layout=c
-	hlp:         cabi.CpuShaderHelpers // +0..63
+	hlp:         cabi.CpuShaderHelpers // +0..103
+	tables:      tables.State
 	wpool:       pool.Pool             // +64..191
 	pool_mem:    u64
 	pool_bytes:  u64
@@ -659,7 +664,7 @@ contract _cpu_bda_store
 end
 
 contract _resolve_prog
-	inputs    abi.arg0, abi.arg1, abi.arg2
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 384
@@ -763,7 +768,7 @@ contract _clip_and_setup_tri
 end
 
 contract _bind_draw_textures
-	inputs    abi.arg0, abi.arg1
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 256
@@ -1120,17 +1125,18 @@ _cpu_bda_store:
 		ret
 	end
 
-// _resolve_prog(cdev: arg0, prog: arg1, out_exec: arg2) -> Status.OK / -err
+// _resolve_prog(cdev: arg0, prog: arg1, out_exec: arg2, stage: arg3) -> Status.OK / -err
 align 4
 _resolve_prog:
 	do
 		let cdev @ abi.s0, prog @ abi.s1, out @ abi.s2, i @ abi.s3, best @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			cdev := a0
 			prog := a1
 			out := a2
+			i:32 = a3:32
 			a0 := out
 			a1 = CpuExecProg.SIZE
 			invoke core._zero
@@ -1151,6 +1157,18 @@ _resolve_prog:
 				t1 = mem64[prog + bt.Program.code_bytes]
 				t1 >>= 3
 				mem64[out + CpuExecProg.op_count] = t1
+				a0 = mem64[prog + bt.Program.code_ptr]
+				a1 := t1
+				a2:32 = i:32
+				invoke shir.cpu_texture_valid
+				if r0 == 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				a0 = mem64[prog + bt.Program.code_ptr]
+				a1 = mem64[out + CpuExecProg.op_count]
+				invoke shir.texture_slot_extent
+				mem32[out + CpuExecProg.tex_extent] = r0:32
 				goto .copy_meta
 			elseif t0:32 == bt.ProgramKind.NATIVE then
 				t1 = mem64[prog + bt.Program.code_ptr]
@@ -1575,6 +1593,10 @@ open:
 			mem64[cdev + CpuDev.hlp + cabi.CpuShaderHelpers.fn_bda_load] = t0
 			addr.near @t0, _cpu_bda_store
 			mem64[cdev + CpuDev.hlp + cabi.CpuShaderHelpers.fn_bda_store] = t0
+			addr.near @t0, interp.sample_slot
+			mem64[cdev + CpuDev.hlp + cabi.CpuShaderHelpers.fn_sample2d] = t0
+			addr.near @t0, interp.sample_slot_lod
+			mem64[cdev + CpuDev.hlp + cabi.CpuShaderHelpers.fn_sample2d_lod] = t0
 
 			// Populate bt.Device
 			t0:32 = bt.BackendKind.CPU
@@ -1688,6 +1710,8 @@ close:
 				t0 = 0
 				mem64[cdev + CpuDev.lds_mem] = t0
 			end
+			a0 := cdev
+			invoke tables.free
 			// Free any leaked slabs
 			slabs = mem64[cdev + CpuDev.slabs_ptr]
 			i = 0
@@ -1991,7 +2015,7 @@ free_slab:
 						a3 := cdev
 						a3 += CpuDev.cmd + CpuCmdState.tex_descs
 						t0 = 0
-						while t0 <u 16 do
+						while t0 <u TEX_SLOTS do
 							t1 = mem64[a3 + cabi.CpuTexDesc.data_ptr]
 							if t1 >=u a0 then
 								if t1 <u a2 then
@@ -2580,6 +2604,7 @@ new_compute:
 			a1 += bt.ComputeDesc.prog
 			a2 := pr
 			a2 += CpuPipeRec.vs
+			a3 = shir.SH_STAGE_COMPUTE
 			invoke _resolve_prog
 			if r0 ~= bt.Status.OK then
 				goto .done
@@ -2703,6 +2728,7 @@ new_gfx:
 			a1 += bt.GfxDesc.vs
 			a2 := pr
 			a2 += CpuPipeRec.vs
+			a3 = shir.SH_STAGE_VERTEX
 			invoke _resolve_prog
 			if r0 ~= bt.Status.OK then
 				goto .done
@@ -2712,6 +2738,7 @@ new_gfx:
 			a1 += bt.GfxDesc.fs
 			a2 := pr
 			a2 += CpuPipeRec.fs
+			a3 = shir.SH_STAGE_FRAGMENT
 			invoke _resolve_prog
 			if r0 ~= bt.Status.OK then
 				goto .done
@@ -8035,22 +8062,26 @@ _raster_line:
 		ret
 	end
 
-// _bind_draw_textures(cdev: arg0, tex_table_va: arg1)
+// _bind_draw_textures(cdev: arg0, tex_table_va: arg1, pipe: arg2)
 // Supports BOTH direct bt.Texture.gpu_va (single texture bound to slot 0)
-// AND a pointer/GPU-VA to cabi.CpuTexDesc[16] (up to 16 texture slots)!
+// AND a pointer/GPU-VA to a CpuTexDesc[] table (up to TEX_SLOTS entries).
 align 4
 _bind_draw_textures:
 	do
-		let cdev @ abi.s0, tva @ abi.s1, i @ abi.s2, dst @ abi.s3
-		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let cdev @ abi.s0, tva @ abi.s1, i @ abi.s2, dst @ abi.s3, count @ abi.s4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pipe: u64), align 16
 			cdev := a0
 			tva := a1
+			mem64[stack + frame.pipe] = a2
 			if tva == 0 then
 				goto .done
 			end
 			dst := cdev
 			dst += CpuDev.cmd + CpuCmdState.tex_descs
+			a0 := dst
+			a1 = TEX_BYTES
+			invoke core._zero
 
 			// 1. Check if tva matches an active CpuTexRec.gpu_va directly
 			i = 0
@@ -8067,6 +8098,17 @@ _bind_draw_textures:
 			if t0:32 ~= 0 then
 				t1 = mem64[a0 + CpuTexRec.gpu_va]
 				if t1 == tva then
+					a2 = mem64[stack + frame.pipe]
+					t0:32 = mem32[a2 + CpuPipeRec.vs + CpuExecProg.tex_extent]
+					if t0:32 >u 1 then
+						r0 = bt.Status.INVALID
+						goto .failed
+					end
+					t0:32 = mem32[a2 + CpuPipeRec.fs + CpuExecProg.tex_extent]
+					if t0:32 >u 1 then
+						r0 = bt.Status.INVALID
+						goto .failed
+					end
 					t0 = mem64[a0 + CpuTexRec.cpu_va]
 					mem64[dst + cabi.CpuTexDesc.data_ptr] = t0
 					t0:32 = mem32[a0 + CpuTexRec.width]
@@ -8116,23 +8158,47 @@ _bind_draw_textures:
 			goto .bdt_lp
 
 			.bdt_tbl:
-			// 2. Otherwise treat tva as pointer/GPU-VA to CpuTexDesc[16] table
+			// 2. The descriptor writer records the exact caller-owned extent.
+			a0 := cdev
+			a1 := tva
+			invoke tables.extent
+			count:32 = r0:32
+			a2 = mem64[stack + frame.pipe]
+			t0:32 = mem32[a2 + CpuPipeRec.vs + CpuExecProg.tex_extent]
+			if t0:32 >u count:32 then
+				r0 = bt.Status.INVALID
+				goto .failed
+			end
+			t0:32 = mem32[a2 + CpuPipeRec.fs + CpuExecProg.tex_extent]
+			if t0:32 >u count:32 then
+				r0 = bt.Status.INVALID
+				goto .failed
+			end
+			if count:32 == 0 then
+				r0 = bt.Status.INVALID
+				goto .failed
+			end
+			if count:32 >u TEX_SLOTS then
+				count = TEX_SLOTS
+			end
 			a0 := cdev
 			a1 := tva
 			invoke _va_to_host
 			if r0 == 0 then
-				goto .done
+				r0 = bt.Status.INVALID
+				goto .failed
 			end
 			tva := r0
 			i = 0
-			while i <u 16 do
+			while i <u count do
 				movi @t0, cabi.CpuTexDesc.SIZE
 				t0 *= i
 				a0 := tva
 				a0 += t0
 				a1 = mem64[a0 + cabi.CpuTexDesc.data_ptr]
 				if a1 == 0 then
-					break
+					i += 1
+					continue
 				end
 				a0 := cdev
 				invoke _va_to_host
@@ -8734,10 +8800,12 @@ _geom_chunk_task:
 			t0 += PassDrawState.tex_descs
 			mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
 			t0 := st
-			t0 += PassDrawState.vs_buf_ptrs
+			movi @t1, PassDrawState.vs_buf_ptrs
+			t0 += t1
 			mem64[stack + frame.wctx + cabi.CpuWaveCtx.buf_ptrs] = t0
 			t0 := st
-			t0 += PassDrawState.vs_buf_sizes
+			movi @t1, PassDrawState.vs_buf_sizes
+			t0 += t1
 			mem64[stack + frame.wctx + cabi.CpuWaveCtx.buf_sizes] = t0
 			t0:32 = shir.SH_STAGE_VERTEX
 			mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
@@ -9235,11 +9303,12 @@ draw:
 				end
 			end
 
-			// Optional texture binding (direct bt.Texture.gpu_va or CpuTexDesc[16] table)
+			// Optional texture binding (direct bt.Texture.gpu_va or CpuTexDesc[] table).
 			a1 = mem64[desc + bt.Draw.tex_table_va]
 			if a1 ~= 0 then
 				mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va] = a1
 				a0 := cdev
+				a2 := pipe
 				invoke _bind_draw_textures
 				if r0 ~= bt.Status.OK then
 					goto .done
@@ -9362,12 +9431,12 @@ draw:
 			t1 *= t0
 			r0 += t1
 			mem64[r0 + PassDrawState.pipe] = pipe
-			// Copy vs_unifs(256) + fs_unifs(256) + tex_descs(768) + vs_buf_ptrs(32) + vs_buf_sizes(32) = 1344 contiguous bytes!
+			// Copy uniforms, texture descriptors and buffer pointers contiguously.
 			a0 := r0
 			a0 += PassDrawState.vs_unifs
 			a1 := cdev
 			a1 += CpuDev.cmd + CpuCmdState.vs_unifs
-			a2 = 1344
+			a2 = 576 + TEX_BYTES
 			invoke core._copy
 			// Copy snapshotted vp_x/y/w/h + sc_x/y/w/h (32 contiguous bytes from CpuCmdState.vp_x!)
 			t0:32 = mem32[stack + frame.drec + PassDrawRec.state_id]
@@ -9375,7 +9444,8 @@ draw:
 			t1 *= t0
 			a0 = mem64[cdev + CpuDev.bin + CpuPassBin.states_ptr]
 			a0 += t1
-			a0 += PassDrawState.vp_x
+			movi @t1, PassDrawState.vp_x
+			a0 += t1
 			a1 := cdev
 			a1 += CpuDev.cmd + CpuCmdState.vp_x
 			a2 = 32
@@ -9527,10 +9597,12 @@ draw:
 			t0 += CpuDev.cmd + CpuCmdState.tex_descs
 			mem64[stack + frame.wctx + cabi.CpuWaveCtx.tex_descs] = t0
 			t0 := cdev
-			t0 += CpuDev.cmd + CpuCmdState.vs_buf_ptrs
+			movi @t1, CpuDev.cmd + CpuCmdState.vs_buf_ptrs
+			t0 += t1
 			mem64[stack + frame.wctx + cabi.CpuWaveCtx.buf_ptrs] = t0
 			t0 := cdev
-			t0 += CpuDev.cmd + CpuCmdState.vs_buf_sizes
+			movi @t1, CpuDev.cmd + CpuCmdState.vs_buf_sizes
+			t0 += t1
 			mem64[stack + frame.wctx + cabi.CpuWaveCtx.buf_sizes] = t0
 			t0:32 = shir.SH_STAGE_VERTEX
 			mem32[stack + frame.wctx + cabi.CpuWaveCtx.stage] = t0:32
@@ -10562,6 +10634,8 @@ region core, exec, align=16
 	emit_once vm.text
 	emit pool.all_text
 	emit cabi.helpers
+	emit tables.text
+	emit_once shir.text
 	emit interp.text
 	emit text
 end

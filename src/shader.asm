@@ -9,7 +9,7 @@ SH_ALIAS_INIT = 32
 SH_VREG_MAX     = 128
 SH_BUF_MAX      = 4
 SH_UNIF_MAX     = 64
-SH_TEX_MAX      = 16
+SH_TEX_MAX      = shir.TEX_MAX
 SH_CF_MAX_DEPTH = 32
 
 SH_CMP_LT    = 0
@@ -1976,7 +1976,7 @@ parse_decl:
 				goto .pd_body
 			end
 
-			// Check `texture <alias> @ <slot>` (compute, vertex, or fragment stage, slot 0..15)
+			// Check `texture <alias> @ <slot>` (portable IR field: 0..255).
 			a0 = sv3
 			addr.near @a1, sh_s_texture
 			invoke sys.strcaseeq
@@ -2036,7 +2036,8 @@ parse_decl:
 					goto .pd_line_err
 				end
 				if r0 >=u SH_TEX_MAX then
-					goto .pd_line_err
+					addr.near @a2, sh_m_tex_slot
+					goto .pd_line_diag
 				end
 				mem64[stack + frame.tmp0] = r0
 				a0 = toks
@@ -5539,8 +5540,12 @@ parse_decl:
 					if r0 >u 3 then
 						goto .pd_line_err
 					end
-					r0 <<= 4
 					t0 = mem64[stack + frame.tmp1]
+					if t0 >=u shir.TEX_GATHER_MAX then
+						addr.near @a2, sh_m_gather_tex
+						goto .pd_line_diag
+					end
+					r0 <<= 4
 					t0 |= r0
 					mem64[stack + frame.tmp1] = t0
 					a1 = mem64[pos_p]
@@ -5575,6 +5580,20 @@ parse_decl:
 			a4 = mem64[stack + frame.tmp3]
 			a5 = mem64[stack + frame.tmp1]
 			invoke push_op
+			goto .pd_body
+
+			.pd_line_diag:
+			mem64[stack + frame.tmp0] = a2
+			a0 = toks
+			a1 = ntoks
+			a2 = pos_p
+			invoke skip_line
+			t0 = 1
+			mem64[stack + frame.had_err] = t0
+			a0 = mem64[stack + frame.file]
+			a1 = mem64[stack + frame.lline]
+			a2 = mem64[stack + frame.tmp0]
+			invoke sys.diag_err
 			goto .pd_body
 
 			.pd_line_err:
@@ -6039,6 +6058,13 @@ lower_target:
 			addr.near @a1, sh_s_tgt_a7
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				a0 = mem64[sd + SD_OPS]
+				a1 = mem64[sd + SD_OP_LEN]
+				a2 = 16
+				invoke shir.native_texture_slot
+				if r0 ~= 0 then
+					goto .lt_texture_limit
+				end
 				slen = mem64[sd + SD_OP_LEN]
 				t0 = slen
 				t0 <<= 4
@@ -6115,6 +6141,13 @@ lower_target:
 			addr.near @a1, sh_s_tgt_spv
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				a0 = mem64[sd + SD_OPS]
+				a1 = mem64[sd + SD_OP_LEN]
+				a2 = 4
+				invoke shir.native_texture_slot
+				if r0 ~= 0 then
+					goto .lt_texture_limit4
+				end
 				slen = mem64[sd + SD_OP_LEN]
 				t0 = slen
 				t0 <<= 7
@@ -6181,6 +6214,13 @@ lower_target:
 			addr.near @a1, sh_s_tgt_msl
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				a0 = mem64[sd + SD_OPS]
+				a1 = mem64[sd + SD_OP_LEN]
+				a2 = 16
+				invoke shir.native_texture_slot
+				if r0 ~= 0 then
+					goto .lt_texture_limit
+				end
 				slen = mem64[sd + SD_OP_LEN]
 				t0 = slen
 				t0 <<= 8
@@ -6667,6 +6707,13 @@ lower_target:
 			end
 			mem64[stack + frame.is_r3] = t0
 
+			a0 = mem64[sd + SD_OPS]
+			a1 = mem64[sd + SD_OP_LEN]
+			a2 = 16
+			invoke shir.native_texture_slot
+			if r0 ~= 0 then
+				goto .lt_texture_limit
+			end
 			slen = mem64[sd + SD_OP_LEN]
 			t0 = slen
 			t0 <<= 5                // 27 dwords for exclusive f32 extrema + 3 for reload + 2 for spill
@@ -6748,6 +6795,16 @@ lower_target:
 			end
 			goto .lt_ret
 
+			.lt_texture_limit4:
+			r0 = 0
+			a1 = 0
+			a2 = 5
+			goto .lt_ret
+			.lt_texture_limit:
+			r0 = 0
+			a1 = 0
+			a2 = 4
+			goto .lt_ret
 			.lt_fail:
 			a2 = 1
 			movi @t0, -8
@@ -6983,6 +7040,18 @@ emit_as:
 					a0 = mem64[eaa + EAA_FILE]
 					a1 = mem64[eaa + EAA_LINE]
 					addr.near @a2, sh_m_rdna2_target
+					invoke sys.diag_err
+					goto .ea_ret
+				elseif a2 == 5 then
+					a0 = mem64[eaa + EAA_FILE]
+					a1 = mem64[eaa + EAA_LINE]
+					addr.near @a2, sh_m_spv_tex
+					invoke sys.diag_err
+					goto .ea_ret
+				elseif a2 == 4 then
+					a0 = mem64[eaa + EAA_FILE]
+					a1 = mem64[eaa + EAA_LINE]
+					addr.near @a2, sh_m_native_tex
 					invoke sys.diag_err
 					goto .ea_ret
 				elseif a2 == 3 then
@@ -7318,6 +7387,10 @@ sh_mf_bstack:    byte "BRANCHSTACK", 0
 
 sh_m_sh_hdr:     byte "malformed 'shader compute <name>, local=(lx, ly, lz)' header", 0
 sh_m_sh_stmt:    byte "invalid statement inside 'shader' block", 0
+sh_m_tex_slot:   byte "shader texture slot outside source/IR range (effective limit 256; maximum index 255)", 0
+sh_m_spv_tex: byte "SPIR-V shader texture slot >= effective limit 4 (maximum index 3); requested slot outside implemented texture resources", 0
+sh_m_gather_tex: byte "gather2d shader texture slot outside packed range (effective limit 16; maximum index 15)", 0
+sh_m_native_tex: byte "shader texture slot >= native GPU effective limit 16 (maximum index 15); use shader_ir or CPU, or query texture_slot_check for the requested slot and backend", 0
 sh_m_sh_eof:     byte "unterminated 'shader' block (missing 'end')", 0
 sh_m_sh_dup:     byte "duplicate shader declaration in module", 0
 sh_m_sh_lim:     byte "exceeded maximum shader declarations", 0

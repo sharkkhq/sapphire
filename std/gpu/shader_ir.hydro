@@ -12,7 +12,9 @@ module_version 1, 0, 0
 export const VREG_MAX: u32 = 128
 export const BUF_MAX: u32 = 4
 export const UNIF_MAX: u32 = 64
-export const TEX_MAX: u32 = 16
+// The packed comparison/atomic texture field is 8 bits; gathers also pack a 2-bit component in that byte.
+export const TEX_MAX: u32 = 256
+export const TEX_GATHER_MAX: u32 = 16
 export const SH_CF_MAX_DEPTH: u32 = 32
 
 // ---- Portable Shader Stages (packed into ShaderIr.num_bufs bits[15:8]) ----
@@ -402,6 +404,80 @@ end
 // ============================================================================
 region text, align=4
 
+// 0 means this opcode does not address a texture; all limits are exclusive.
+export function texture_slot_limit(op: u32): u32
+	if op == SH_OP_GATHER_TEX2D or op == SH_OP_GATHER_TEX2D_LZ or op == SH_OP_SAMPLE_BINDLESS_2D or op == SH_OP_GATHER_BINDLESS_2D or op == SH_OP_SAMPLE_C_BINDLESS_2D or op == SH_OP_GATHER_C_BINDLESS_2D then return TEX_GATHER_MAX end
+	if op == SH_OP_SAMPLE_TEX2D or op == SH_OP_SAMPLE_TEX2D_LZ or op == SH_OP_IMAGE2D_LOAD or op == SH_OP_IMAGE2D_STORE or op == SH_OP_IMAGE2D_ATOMIC_ADD or op == SH_OP_SAMPLE_C_TEX2D or op == SH_OP_SAMPLE_C_TEX2D_LZ or op == SH_OP_GATHER_C_TEX2D or op == SH_OP_GATHER_C_TEX2D_LZ then return TEX_MAX end
+	return 0
+end
+
+export function texture_slot(op: u32, immediate: u32): u32
+	if op == SH_OP_GATHER_TEX2D or op == SH_OP_GATHER_TEX2D_LZ then
+		if immediate >= 64 then return immediate end
+		return immediate & 15
+	end
+	if op == SH_OP_SAMPLE_BINDLESS_2D then return immediate & 15 end
+	if op == SH_OP_IMAGE2D_ATOMIC_ADD or op == SH_OP_SAMPLE_C_TEX2D or op == SH_OP_SAMPLE_C_TEX2D_LZ or op == SH_OP_GATHER_C_TEX2D or op == SH_OP_GATHER_C_TEX2D_LZ then return immediate & 255 end
+	return immediate
+end
+
+export function texture_slot_valid(ops: *const ShaderIrOp, count: u64): bool
+	for i in 0 ..< count do
+		local op = ops[i].op as u32
+		local limit = texture_slot_limit(op)
+		if limit ~= 0 and texture_slot(op, ops[i].imm32) >= limit then return false end
+	end
+	return true
+end
+
+// Separate failure status from the offending slot; zero is also a valid texture index.
+export function native_texture_slot(ops: *const ShaderIrOp, count: u64, limit: u32): (u32, u32)
+	for i in 0 ..< count do
+		local op = ops[i].op as u32
+		if texture_slot_limit(op) == 0 then continue end
+		local slot = texture_slot(op, ops[i].imm32)
+		if slot >= limit then return 1, slot end
+	end
+	return 0, 0
+end
+
+export function native_texture_op(ops: *const ShaderIrOp, count: u64, limit: u32): u32
+	for i in 0 ..< count do
+		local op = ops[i].op as u32
+		if texture_slot_limit(op) ~= 0 and texture_slot(op, ops[i].imm32) >= limit then return op end
+	end
+	return 0
+end
+
+export function texture_slot_extent(ops: *const ShaderIrOp, count: u64): u32
+	local extent: u32 = 0
+	for i in 0 ..< count do
+		local op = ops[i].op as u32
+		if texture_slot_limit(op) == 0 then continue end
+		local slot = texture_slot(op, ops[i].imm32)
+		if slot >= TEX_MAX then return TEX_MAX end
+		if slot >= extent then extent = slot + 1 end
+	end
+	return extent
+end
+
+export function cpu_texture_op(op: u32): bool
+	return op == SH_OP_SAMPLE_TEX2D or op == SH_OP_SAMPLE_TEX2D_LZ or op == SH_OP_SAMPLE_BINDLESS_2D
+end
+
+export function cpu_texture_valid(ops: *const ShaderIrOp, count: u64, stage: u32): bool
+	for i in 0 ..< count do
+		local op = ops[i].op as u32
+		if op == SH_OP_SAMPLE_BINDLESS_2D then
+			if stage == SH_STAGE_COMPUTE then return false end
+		elseif texture_slot_limit(op) ~= 0 then
+			if stage == SH_STAGE_COMPUTE or not cpu_texture_op(op) then return false end
+			if texture_slot(op, ops[i].imm32) >= texture_slot_limit(op) then return false end
+		end
+	end
+	return true
+end
+
 // ---- v1 Builder API ----
 
 export function init(ir: *ShaderIr, ops_buf: *ShaderIrOp, cap: u32, local_x: u32, local_y: u32, local_z: u32): bool
@@ -479,24 +555,22 @@ export function emit_op(ir: *ShaderIr, op: u32, dst: u32, src0: u32, src1: u32, 
 			return false
 		end
 	elseif op == SH_OP_SAMPLE_TEX2D then
-		if dst >= VREG_MAX - 3 then
+		if dst >= VREG_MAX - 3 or src0 >= VREG_MAX or src1 >= VREG_MAX or imm32 >= TEX_MAX then
 			return false
 		end
 	elseif (op >= SH_OP_GATHER_TEX2D and op <= SH_OP_GATHER_C_TEX2D_LZ) or op == SH_OP_IMAGE2D_LOAD or op == SH_OP_IMAGE2D_STORE then
 		if dst >= VREG_MAX - 3 or src0 >= VREG_MAX or src1 >= VREG_MAX then
 			return false
 		end
-		local lim: u32 = TEX_MAX * 4
-		if op == SH_OP_IMAGE2D_LOAD or op == SH_OP_IMAGE2D_STORE or op == SH_OP_SAMPLE_TEX2D_LZ then
-			lim = TEX_MAX
-		elseif op >= SH_OP_SAMPLE_C_TEX2D then
-			if (imm32 & 255) >= TEX_MAX then
-				return false
-			end
-			lim = VREG_MAX << 8
-		end
-		if imm32 >= lim then
+		if texture_slot(op, imm32) >= texture_slot_limit(op) then
 			return false
+		end
+		if op == SH_OP_GATHER_TEX2D or op == SH_OP_GATHER_TEX2D_LZ then
+			if imm32 >= TEX_GATHER_MAX * 4 then return false end
+		elseif op >= SH_OP_SAMPLE_C_TEX2D and op <= SH_OP_GATHER_C_TEX2D_LZ then
+			if imm32 >= (VREG_MAX << 8) then return false end
+		elseif op == SH_OP_IMAGE2D_LOAD or op == SH_OP_IMAGE2D_STORE or op == SH_OP_SAMPLE_TEX2D_LZ then
+			if imm32 >= TEX_MAX then return false end
 		end
 	elseif op == SH_OP_IMAGE2D_ATOMIC_ADD then
 		if dst >= VREG_MAX or src0 >= VREG_MAX or src1 >= VREG_MAX then
@@ -815,14 +889,14 @@ export function sample_tex2d_lz(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vre
 end
 
 export function gather_tex2d(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32, component: u32): bool
-	if tex_idx >= TEX_MAX or component >= 4 then
+	if tex_idx >= TEX_GATHER_MAX or component >= 4 then
 		return false
 	end
 	return emit_op(ir, SH_OP_GATHER_TEX2D, dst_base, u_vreg, v_vreg, (component << 4) | tex_idx)
 end
 
 export function gather_tex2d_lz(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32, component: u32): bool
-	if tex_idx >= TEX_MAX or component >= 4 then
+	if tex_idx >= TEX_GATHER_MAX or component >= 4 then
 		return false
 	end
 	return emit_op(ir, SH_OP_GATHER_TEX2D_LZ, dst_base, u_vreg, v_vreg, (component << 4) | tex_idx)
@@ -1042,6 +1116,7 @@ export function emit_v2(ir2: *ShaderIr2, op_ptr: *const ShaderIrOp2): bool
 		end
 	end
 	if op_v == SH_OP_SAMPLE_TEX2D or op_v == SH_OP_SAMPLE_BINDLESS_2D then
+		if op_v == SH_OP_SAMPLE_TEX2D and op_ptr.imm32 >= TEX_MAX then return false end
 		if (op_ptr.dst + 4) < 4 then
 			return false
 		end

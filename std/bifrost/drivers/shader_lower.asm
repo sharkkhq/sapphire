@@ -32,8 +32,9 @@ struct ResolveDesc, layout=c
 	target_subrev: u32 // 0=default; AMD: 3=RDNA3; Intel: 1..4=Gen9/Gen12/Xe/Xe2; NVIDIA: 30/35/50=SM30/35/50; Win64: 12=DXIL
 	stage:         u32 // 0=SH_STAGE_COMPUTE, 1=SH_STAGE_VERTEX, 2=SH_STAGE_FRAGMENT
 	_pad0:         u32
+	slot_info:     u64 // optional 20-byte TextureSlotLimit (slot, limit, stage, backend, op)
 end
-assert ResolveDesc.SIZE == 40
+assert ResolveDesc.SIZE == 48
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
 
@@ -59,6 +60,7 @@ end
 // ============================================================================
 
 region text, align=16
+	emit_once shir.text
 
 if_abi win64
 
@@ -189,7 +191,7 @@ resolve_program:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let desc @ abi.s0, out @ abi.s1, prog @ abi.s2, kind @ abi.s3, tgt @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir: shir.ShaderIr, art: shir.ShaderArtifact, ir_fb: u64), align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
@@ -355,6 +357,29 @@ resolve_program:
 			end
 			mem32[stack + frame.ir + shir.ShaderIr.num_bufs] = t0:32
 
+			a0 = mem64[stack + frame.ir + shir.ShaderIr.ops]
+			a1 = mem64[stack + frame.ir + shir.ShaderIr.count]
+			a2 = 16
+			invoke shir.native_texture_slot
+			if r0 ~= 0 then
+				t0 = mem64[desc + ResolveDesc.slot_info]
+				if t0 ~= 0 then
+					mem32[t0] = r1:32
+					t1 = 16
+					mem32[t0 + 4] = t1:32
+					t1:32 = mem32[desc + ResolveDesc.stage]
+					mem32[t0 + 8] = t1:32
+					mem32[t0 + 12] = tgt:32
+					a0 = mem64[stack + frame.ir + shir.ShaderIr.ops]
+					a1 = mem64[stack + frame.ir + shir.ShaderIr.count]
+					a2 = 16
+					invoke shir.native_texture_op
+					t0 = mem64[desc + ResolveDesc.slot_info]
+					mem32[t0 + 16] = r0:32
+				end
+				r0 = bt.Status.UNSUPPORTED
+				goto .done
+			end
 			addr_stack @a0, frame.ir
 			a1 := desc
 			addr_stack @a2, frame.art

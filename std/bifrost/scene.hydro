@@ -13,6 +13,8 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/image/tex.hydro" as tex
 import "std/bifrost/sampler.hydro" as sampler
+import "std/gpu/shader_ir.hydro" as shir
+import "std/bifrost/drivers/cpu_tex_tables.asm" as tex_tables
 
 export const NODE_FREE_NONE: u32 = 0xFFFFFFFF
 
@@ -236,6 +238,7 @@ export struct PsoCache
 	entries: *PsoEntry
 	cap:     u32
 	count:   u32
+	slot_info: TextureSlotLimit
 end
 
 export struct Camera
@@ -306,6 +309,16 @@ export const REPEAT_WRAPPING:               u32 = bt.WRAP_REPEAT
 export const CLAMP_TO_EDGE_WRAPPING:        u32 = bt.WRAP_CLAMP
 export const MIRRORED_REPEAT_WRAPPING:      u32 = bt.WRAP_MIRROR
 export const CLAMP_TO_BORDER_WRAPPING:      u32 = bt.WRAP_BORDER
+
+// Exclusive limit; the first unsupported index equals limit. Limiting stage/backend are explicit.
+export struct TextureSlotLimit
+	slot: u32
+	limit: u32
+	stage: u32
+	backend: u32
+	op: u32
+end
+const assert(sizeof(TextureSlotLimit) == 20)
 
 export struct Texture2D
 	tex:              *const bt.Texture // +0  underlying Bifrost Texture
@@ -1474,8 +1487,81 @@ end
 
 end
 
+region texture_slots, exec
+	asm [=[	emit_once shir.text]=]
+
+// Backend limits describe the current lowering/driver, not the device's theoretical descriptor capacity.
+export function texture_slot_limit(dev: *const bt.Device, stage: u32, op: u32): u32
+	if dev == nil or stage >= shir.SH_STAGE_COUNT then return 0 end
+	if op ~= 0 and shir.texture_slot_limit(op) == 0 then return 0 end
+	local limit: u32 = 0
+	if dev.kind == bt.BackendKind.CPU then
+		if stage == shir.SH_STAGE_COMPUTE then return 0 end
+		if op ~= 0 and not shir.cpu_texture_op(op) then return 0 end
+		limit = shir.TEX_MAX
+	end
+	if dev.kind == bt.BackendKind.AMD or dev.kind == bt.BackendKind.INTEL or dev.kind == bt.BackendKind.NVIDIA or dev.kind == bt.BackendKind.ADRENO or dev.kind == bt.BackendKind.METAL then limit = 16 end
+	if op ~= 0 and shir.texture_slot_limit(op) < limit then limit = shir.texture_slot_limit(op) end
+	return limit
+end
+
+// The output remains meaningful on success and failure; no draw is issued here.
+export function texture_slot_check(dev: *const bt.Device, stage: u32, op: u32, slot: u32, out: *TextureSlotLimit): i32
+	local limit = texture_slot_limit(dev, stage, op)
+	if out ~= nil then
+		out.slot = slot; out.stage = stage; out.op = op; out.backend = 0; out.limit = limit
+		if dev ~= nil then out.backend = dev.kind end
+	end
+	if dev == nil or stage >= shir.SH_STAGE_COUNT or (op ~= 0 and shir.texture_slot_limit(op) == 0) then return bt.ERR_INVALID end
+	if slot >= limit then return bt.ERR_UNSUPPORTED end
+	return bt.OK
+end
+
+// Validate portable IR before drawing; native programs have target-specific metadata and are checked by their lowerer.
+export function texture_slots_check(dev: *const bt.Device, stage: u32, prog: *const bt.Program, out: *TextureSlotLimit): i32
+	if dev == nil or prog == nil then return bt.ERR_INVALID end
+	if stage >= shir.SH_STAGE_COUNT then return bt.ERR_INVALID end
+	if prog.kind == bt.ProgramKind.BUNDLE then
+		if prog.code_ptr == 0 or prog.code_bytes % (sizeof(bt.ProgramEntry) as u64) ~= 0 then return bt.ERR_INVALID end
+		local entries = prog.code_ptr as *const bt.ProgramEntry
+		local count = prog.code_bytes / (sizeof(bt.ProgramEntry) as u64)
+		for i in 0 ..< count do
+			if entries[i].isa_id == bt.IsaId.SHADER_IR then return texture_slots_check(dev, stage, &entries[i].prog, out) end
+		end
+		return bt.OK
+	end
+	if prog.kind ~= bt.ProgramKind.SHADER_IR then return bt.OK end
+	if prog.code_ptr == 0 or prog.code_bytes % (sizeof(shir.ShaderIrOp) as u64) ~= 0 then return bt.ERR_INVALID end
+	local ops = prog.code_ptr as *const shir.ShaderIrOp
+	local count = prog.code_bytes / (sizeof(shir.ShaderIrOp) as u64)
+	local highest: u32 = 0
+	local highest_op: u32 = 0
+	local found = false
+	for i in 0 ..< count do
+		local op = ops[i].op as u32
+		local limit = shir.texture_slot_limit(op)
+		if limit ~= 0 then
+			local slot = shir.texture_slot(op, ops[i].imm32)
+			if not found or slot > highest then highest = slot; highest_op = op; found = true end
+			local rc = texture_slot_check(dev, stage, op, slot, out)
+			if rc ~= bt.OK then return rc end
+		end
+	end
+	if out ~= nil then
+		out.slot = highest
+		out.stage = stage
+		out.op = highest_op
+		out.backend = dev.kind
+		out.limit = texture_slot_limit(dev, stage, highest_op)
+	end
+	return bt.OK
+end
+
+end
+
 region scene, exec
-	asm [=[	emit_once geometry]=]
+	asm [=[	emit_once geometry
+	emit_once texture_slots]=]
 
 function hash_mix(h: u64, v: u64): u64
 	local x = (h ^ v) + 0x9e3779b97f4a7c15
@@ -2684,6 +2770,7 @@ export function pso_cache_init(pc: *PsoCache, dev: *bt.Device, lib: *const Shade
 	pc.entries = entries
 	pc.cap     = cap
 	pc.count   = 0
+	pc.slot_info = { ..0 }
 	return bt.OK
 end
 
@@ -2705,6 +2792,11 @@ export function pso_cache_get_or_create(pc: *PsoCache, desc: *const PsoKeyDesc, 
 			local fs_p: bt.Program
 			if desc.programs ~= nil then
 				if desc.programs.vertex.code_ptr == 0 or desc.programs.fragment.code_ptr == 0 then return bt.ERR_INVALID end
+				local slot_info: TextureSlotLimit
+				local vrc = texture_slots_check(pc.dev, shir.SH_STAGE_VERTEX, &desc.programs.vertex, &slot_info)
+				if vrc ~= bt.OK then pc.slot_info = slot_info; return vrc end
+				local frc = texture_slots_check(pc.dev, shir.SH_STAGE_FRAGMENT, &desc.programs.fragment, &slot_info)
+				if frc ~= bt.OK then pc.slot_info = slot_info; return frc end
 				vs_p = desc.programs.vertex
 				fs_p = desc.programs.fragment
 			else
@@ -4288,7 +4380,9 @@ end
 end
 
 region tex2d, exec
-	asm [=[	emit_once sampler.text]=]
+	asm [=[	emit_once sampler.text
+	emit_once texture_slots
+	emit_once tex_tables.text]=]
 
 export function aniso_to_filter_bits(anisotropy: u32): u32
 	if anisotropy >= 16 then
@@ -4355,11 +4449,12 @@ export function texture2d_to_binding(t: *const Texture2D, out: *bt.TexBinding)
 	}
 end
 
-// Zero-cap Texture2D[] -> hardware descriptor table binder (chunks of 16, works on ALL Bifrost backends!)
+// Zero-cap Texture2D[] -> hardware descriptor table binder (chunks of 16, works on ALL Bifrost backends!).
+// The table's capacity is caller-owned; use texture_slot_check/texture_slots_check for shader addressing.
 export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.Buffer, textures: *const Texture2D, count: u32): i32
 	if dev == nil or dst_buf == nil then return bt.ERR_INVALID end
 	if count == 0 then return bt.OK end
-	if textures == nil or dst_buf.cpu_va == 0 then return bt.ERR_INVALID end
+	if dst_buf.cpu_va == 0 then return bt.ERR_INVALID end
 	local stride = bf.binding_stride(dev)
 	if (count as u64) * stride > dst_buf.size then return bt.ERR_OVERFLOW end
 	local max_aniso: u32 = 0
@@ -4376,8 +4471,14 @@ export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.B
 		local batch: u32 = count - off_idx
 		if batch > 16 then batch = 16 end
 		for i in 0 ..< batch do
+			if textures == nil then
+				binds[i as usize] = { ..0 }
+				continue
+			end
 			local src_t = &textures[(off_idx + i) as usize]
-			if max_aniso > 0 and src_t.anisotropy > max_aniso then
+			if src_t.tex == nil then
+				binds[i as usize] = { ..0 }
+			elseif max_aniso > 0 and src_t.anisotropy > max_aniso then
 				local t_copy: Texture2D = src_t.*
 				t_copy.anisotropy = max_aniso
 				texture2d_to_binding(&t_copy, &binds[i as usize])
@@ -4399,6 +4500,7 @@ export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.B
 		if rc ~= bt.OK then return rc end
 		off_idx = off_idx + batch
 	end
+	if dev.kind == bt.BackendKind.CPU then return tex_tables.register(dev, dst_buf.gpu_va, dst_buf.cpu_va, count) end
 	return bt.OK
 end
 
@@ -4407,6 +4509,7 @@ end
 region text
 	asm [=[	emit_once math
 	emit_once sampler.text
+	emit_once texture_slots
 	emit_once tex2d
 	emit_once scene]=]
 end

@@ -376,6 +376,7 @@ end
 function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *shir.ShaderArtifact, win64: u32): i32
 	if (ir as u64) == 0 or (out_buf as u64) == 0 or ir.ops == 0 then return -1 end
 	local ops = ir.ops as *const shir.ShaderIrOp
+	if not shir.texture_slot_valid(ops, ir.count) then return -1 end
 	local branches: [CF_MAX]CfSlot
 	local branch: *CfSlot
 	local storage: SseCtx
@@ -976,13 +977,20 @@ function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *
 				_word(state, 0x384B8B4C)
 				_scatter(state, src0, src1)
 
-			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
+			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_SAMPLE_BINDLESS_2D then
+				if op == shir.SH_OP_SAMPLE_TEX2D_LZ then
+					_word(state, 0x2444C741); _byte(state, 56); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 60); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 64); _word(state, 0)
+					_word(state, 0x2444C741); _byte(state, 68); _word(state, 0)
+				else
 				// Precompute 2x2 quad UV derivatives [du_dx, dv_dx, du_dy, dv_dy] into [rsp+56..68] BEFORE lane loop
 				// (prevents dst aliasing s0/s1 from corrupting derivatives!)
 				_gradient(state, (src0 << 4), 4, 56)
 				_gradient(state, (src1 << 4), 4, 60)
 				_gradient(state, (src0 << 4), 8, 64)
 				_gradient(state, (src1 << 4), 8, 68)
+				end
 				// 4-lane call to [rbp + fn_sample2d_lod](rbx, slot, rsp+48, rsp+72)
 				lane = 0
 				while lane < 4 do
@@ -1000,7 +1008,7 @@ function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *
 						// mov rcx, rbx; mov edx, slot; lea r8, [rsp+48]; lea r9, [rsp+72]
 						_opcode(state, 0xD98948)
 						_byte(state, 0xBA)
-						_word(state, (immediate & 15))
+						_word(state, shir.texture_slot(op, immediate))
 						_word(state, 0x24448D4C)
 						_byte(state, 48)
 						_word(state, 0x244C8D4C)
@@ -1009,7 +1017,7 @@ function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *
 						// mov rdi, rbx; mov esi, slot; lea rdx, [rsp+48]; lea rcx, [rsp+72]
 						_opcode(state, 0xDF8948)
 						_byte(state, 0xBE)
-						_word(state, (immediate & 15))
+						_word(state, shir.texture_slot(op, immediate))
 						_word(state, 0x24548D48)
 						_byte(state, 48)
 						_word(state, 0x244C8D48)

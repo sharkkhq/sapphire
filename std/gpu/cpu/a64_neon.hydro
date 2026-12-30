@@ -347,6 +347,7 @@ end
 export function lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *shir.ShaderArtifact): i32
 	if (ir as u64) == 0 or (out_buf as u64) == 0 or ir.ops == 0 then return -1 end
 	local ops = ir.ops as *const shir.ShaderIrOp
+	if not shir.texture_slot_valid(ops, ir.count) then return -1 end
 	local branches: [CF_MAX]CfSlot
 	local branch: *CfSlot
 	local storage: NeonCtx
@@ -916,7 +917,7 @@ export function lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_
 				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, shared_size) as u32) >> 3) << 10) | (19 << 5) | 10))
 				_scatter(state, src0, src1)
 
-			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
+			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_SAMPLE_BINDLESS_2D then
 				// 4-lane masked call to [x23 + fn_sample2d_lod](x19, slot, &uv_grad, &rgba)
 				_emit_spill_all16(state)
 				// Precompute 2x2 quad UV derivatives [du_dx, dv_dx, du_dy, dv_dy] into [sp + A64_OFF_SCR + 8..20]
@@ -925,6 +926,12 @@ export function lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_
 				_gradient(state, src1, 1, 12)
 				_gradient(state, src0, 2, 16)
 				_gradient(state, src1, 2, 20)
+				if op == shir.SH_OP_SAMPLE_TEX2D_LZ then
+					_word(state, 0xB90003FF | (((A64_OFF_SCR + 8) >> 2) << 10))
+					_word(state, 0xB90003FF | (((A64_OFF_SCR + 12) >> 2) << 10))
+					_word(state, 0xB90003FF | (((A64_OFF_SCR + 16) >> 2) << 10))
+					_word(state, 0xB90003FF | (((A64_OFF_SCR + 20) >> 2) << 10))
+				end
 				lane = 0
 				while lane < 4 do
 					// tbz x21, #lane, +20 insns (per-lane body stays EXACTLY 20 insns!)
@@ -936,7 +943,7 @@ export function lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_
 					_word(state, (0xB9000000 | (((A64_OFF_SCR + 4) >> 2) << 10) | (31 << 5) | 9))
 					// x0=x19, w1=tex_slot, x2=sp+A64_OFF_SCR, x3=sp+A64_OFF_SCR+24
 					_word(state, 0xAA1303E0)
-					_word(state, ((0x52800000 | 1) | ((immediate & 15) << 5)))
+					_word(state, ((0x52800000 | 1) | (shir.texture_slot(op, immediate) << 5)))
 					_word(state, (0x910003E0 | (A64_OFF_SCR << 10) | 2))
 					_word(state, (0x910003E0 | ((A64_OFF_SCR + 24) << 10) | 3))
 					// ldr x9, [x23, #fn_sample2d_lod]; blr x9
