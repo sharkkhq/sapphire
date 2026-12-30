@@ -478,10 +478,20 @@ print_finding:
 .pf_v_undef_vec:
     cmp eax, ct.VEC_W_A64_V
     je .pf_v_undef_a64v
+    cmp eax, ct.VEC_W_YMM
+    je .pf_v_undef_ymm
+    cmp eax, ct.VEC_W_ZMM
+    je .pf_v_undef_zmm
     lea rdi, [s_xmm]
     jmp .pf_v_undef_vp
 .pf_v_undef_a64v:
     lea rdi, [s_a64_v]
+    jmp .pf_v_undef_vp
+.pf_v_undef_ymm:
+    lea rdi, [s_ymm]
+    jmp .pf_v_undef_vp
+.pf_v_undef_zmm:
+    lea rdi, [s_zmm]
 .pf_v_undef_vp:
     call io.write_cstr
     mov edi, dword [r12 + ct.ContractFinding.reg_id]

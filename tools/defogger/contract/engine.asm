@@ -7,6 +7,7 @@
 import "defogger/contract/types.asm" as ct
 import "defogger/provenance/sidecar.asm" as sidecar
 import "defogger/arch/x86/types.asm" as t
+import "defogger/arch/x86/tables.asm" as tbl
 import "defogger/arch/x86/decode.asm" as x86dec
 import "defogger/arch/a64/types.asm" as a64t
 import "defogger/arch/a64/tables.asm" as a64tbl
@@ -950,6 +951,11 @@ on_step:
 
 .os_defs:
     // 2. Track written GP / VEC registers for output definedness
+    movzx eax, word [rsp + 32 + t.X86Insn.mnemonic]
+    cmp eax, tbl.MN_VZEROUPPER
+    je .os_vzeroupper
+    cmp eax, tbl.MN_VZEROALL
+    je .os_vzeroall
     // In Intel operand order, operand 0 is destination for non-CF, non-CMP/TEST/PUSH instructions.
     movzx ecx, byte [rsp + 32 + t.X86Insn.op_count]
     test ecx, ecx
@@ -999,10 +1005,30 @@ on_step:
     jae .os_done
     bts qword [r13 + ct.ContractActivation.def_gp_mask], rdx
     jmp .os_done
+.os_vzeroupper:
+    mov rax, 0x0000FFFF00000000
+    jmp .os_vzero_def
+.os_vzeroall:
+    mov rax, 0x0000FFFF0000FFFF
+.os_vzero_def:
+    or qword [r13 + ct.ContractActivation.def_vec_mask], rax
+    jmp .os_done
+
 .os_def_vec:
     cmp edx, 32
     jae .os_done
     bts qword [r13 + ct.ContractActivation.def_vec_mask], rdx
+    cmp edx, 16
+    jae .os_done
+    cmp edi, t.RC_YMM
+    je .os_def_upper
+    cmp edi, t.RC_ZMM
+    je .os_def_upper
+    test dword [rsp + 32 + t.X86Insn.prefixes], t.PFX_VEX2 | t.PFX_VEX3 | t.PFX_EVEX
+    jz .os_done
+.os_def_upper:
+    lea rax, [rdx + 32]
+    bts qword [r13 + ct.ContractActivation.def_vec_mask], rax
     jmp .os_done
 
 .os_a64:
@@ -1291,7 +1317,7 @@ _ct_check_single_exit:
     cmp rcx, 16
     jae .cse_vec16
     bt r15, rcx
-    jc .cse_vec_nx
+    jc .cse_chk_ymm
 
     // Check XMM (16 bytes at +0 + rcx*16)
     mov rdx, rcx
@@ -1345,12 +1371,15 @@ _ct_check_single_exit:
     mov rdi, rbx
     mov rsi, rsp
     call add_finding
-    jmp .cse_vec_nx
+    jmp .cse_chk_ymm
 
 .cse_chk_ymm:
-    test dword [rsp + 112], ct.EVID_XSTATE_YMM
-    jz .cse_vec_nx
     mov rcx, qword [rsp + 128]
+    lea rdx, [rcx + 32]
+    bt r15, rdx
+    jc .cse_vec_nx
+    test dword [rsp + 112], ct.EVID_XSTATE_YMM
+    jz .cse_chk_zmm
     mov rdx, rcx
     shl rdx, 4
     mov rsi, qword [rsp + 104]
@@ -1402,7 +1431,7 @@ _ct_check_single_exit:
     mov rdi, rbx
     mov rsi, rsp
     call add_finding
-    jmp .cse_vec_nx
+    jmp .cse_chk_zmm
 
 .cse_chk_zmm:
     test dword [rsp + 112], ct.EVID_XSTATE_ZMM
@@ -2027,6 +2056,20 @@ _ct_check_single_exit:
     mov esi, ct.ContractFinding.SIZE
     call mem.zero
     pop rcx
+    mov eax, ct.VEC_W_XMM
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
+    je .cse_odv_a64
+    cmp ecx, 32
+    jb .cse_odv_w
+    cmp ecx, 48
+    jae .cse_odv_w
+    sub ecx, 32
+    mov eax, ct.VEC_W_YMM
+    jmp .cse_odv_w
+.cse_odv_a64:
+    mov eax, ct.VEC_W_A64_V
+.cse_odv_w:
+    mov dword [rsp + ct.ContractFinding.vec_width], eax
     mov eax, dword [r12 + ct.ContractActivation.id]
     mov dword [rsp + ct.ContractFinding.act_id], eax
     mov eax, dword [r12 + ct.ContractActivation.sym_id]
@@ -2038,12 +2081,6 @@ _ct_check_single_exit:
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
-    mov eax, ct.VEC_W_XMM
-    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
-    jne .cse_odv_w
-    mov eax, ct.VEC_W_A64_V
-.cse_odv_w:
-    mov dword [rsp + ct.ContractFinding.vec_width], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
     mov qword [rsp + ct.ContractFinding.pc], rax
     mov qword [rsp + ct.ContractFinding.contract_ptr], r14
