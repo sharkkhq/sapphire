@@ -440,6 +440,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-hydro-ffi-surface", "bash tests/test_std_hydro_ffi_surface.sh", 4.0),
         Suite("test-hydro-inline-params", "bash tests/hydro/test_inline_and_params.sh", 3.0),
         Suite("test-hydro-byte-simd", "bash tests/hydro/test_byte_simd_277.sh", 1.0),
+        Suite("test-hydro-reg-local", "bash tests/hydro/test_hydro_reg_local.sh", 1.0),
         Suite("test-hydro-ambiguous-ops", "bash tests/hydro/test_ambiguous_ops_296.sh", 0.3),
         Suite("test-addr-region-emit-hydro-depfile", "bash tests/test_addr_region_emit_and_hydro_depfile.sh", 2.5),
         Suite("test-hydro-opt-m4b", "bash tests/hydro/test_opt_m4b.sh", 2.0),

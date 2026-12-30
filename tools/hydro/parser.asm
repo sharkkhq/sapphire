@@ -283,6 +283,8 @@ s_embed_byte: byte "u8", 0
 s_embed_len: byte "usize", 0
 m_embed: byte "expected top-level embed name \"relative/path\", align=positive-power-of-two", 0
 s_defer_kw:   byte "defer", 0
+s_reg_kw:     byte "reg", 0
+m_reg_pair:   byte "reg local does not support destructuring", 0
 s_s5_reg:     byte "s5", 0
 s_type_kw:    byte "type", 0
 s_link_kw: byte "link", 0
@@ -2843,9 +2845,39 @@ stmt:
                 goto .ret_no_leave
             end
 
+            t0 = 0
+            mem64[stack + frame.flags] = t0
+            invoke peek_kind
+            if r0 == defs.TK_IDENT then
+                invoke cur_tok
+                t0 := r0
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_reg_kw
+                invoke hsys.streq_cstr
+                if r0 ~= 0 then
+                    t0 = mem64[state + defs.State.tok_pos]
+                    t1 = mem64[state + defs.State.tok_cnt]
+                    t0 += 1
+                    if t0 <u t1 then
+                        t0 <<= 6
+                        t1 = mem64[state + defs.State.toks]
+                        t0 += t1
+                        t1 = mem32[t0 + defs.Token.kind]
+                        if t1 == defs.TK_KW then
+                            t1 = mem32[t0 + defs.Token.sub]
+                            if t1 == defs.KW_LOCAL then
+                                invoke advance
+                                movi @t0, defs.NFLG_REG_LOCAL
+                                mem64[stack + frame.flags] = t0
+                            end
+                        end
+                    end
+                end
+            end
             invoke peek_kw
 
-            // local <name> [: <Type>] [= <expr>]
+            // [reg] local <name> [: <Type>] [= <expr>]
             if r0 == defs.KW_LOCAL then
                 invoke advance
                 invoke cur_tok
@@ -2867,8 +2899,6 @@ stmt:
                 end
                 s_a = 0
                 s_b = 0
-                t0 = 0
-                mem64[stack + frame.flags] = t0
                 invoke peek_kind
                 if r0 == defs.TK_COLON then
                     invoke advance
@@ -2878,6 +2908,14 @@ stmt:
                 invoke peek_kind
                 if r0 == defs.TK_COMMA then
                     // 2-value destructuring: local a [: T1], b [: T2] = call(...)
+                    t0 = mem64[stack + frame.flags]
+                    movi @t1, defs.NFLG_REG_LOCAL
+                    t0 &= t1
+                    if t0 ~= 0 then
+                        a0 := s_line
+                        addr.near @a1, m_reg_pair
+                        invoke hsys.diag_err
+                    end
                     invoke advance
                     invoke cur_tok
                     t0 := r0
@@ -2953,7 +2991,8 @@ stmt:
                     a0 = 1
                     invoke expr
                     s_b := r0
-                    t0 = defs.NFLG_HAS_INIT
+                    t0 = mem64[stack + frame.flags]
+                    t0 |= defs.NFLG_HAS_INIT
                     mem64[stack + frame.flags] = t0
                 end
                 a0 = defs.NK_LOCAL

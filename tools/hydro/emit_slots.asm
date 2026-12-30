@@ -3685,6 +3685,13 @@ record_slot_decl:
 			end
 
 			tmp = mem32[s_sym + defs.Sym.flags]
+            movi @tmp2, defs.SFLG_REG_LOCAL
+            tmp2 &= tmp
+            if tmp2 ~= 0 then
+                tmp2 = mem32[s_ent + codegen.SlotInfo.flags]
+                tmp2 |= codegen.SLOT_FLG_REG
+                mem32[s_ent + codegen.SlotInfo.flags] = tmp2
+            end
 			tmp &= defs.SFLG_ADDR_TAKEN
 			if tmp ~= 0 then
 				tmp2 = mem32[s_ent + codegen.SlotInfo.flags]
@@ -3701,6 +3708,89 @@ record_slot_decl:
 			mem32[s_ent + codegen.SlotInfo.score] = tmp
 		.done:
 			r0 := s_ent
+		end
+		ret
+	end
+
+// Reserve explicit locals before ordinary promotion; return the used callee mask, or -1.
+contract reserve_reg_locals
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+reserve_reg_locals:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let table @ abi.s0, count @ abi.s1, pinned @ abi.s2, index @ abi.s3, used @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(candidate: u64, bit: u64), align 16
+			table = a0
+			count = a1
+			pinned = a2
+			used = 0
+			index = 0
+		.scan:
+			if index >=u count then
+				r0 = used
+				goto .done
+			end
+			tmp = index
+			tmp <<= 5
+			tmp += table
+			other = mem32[tmp + codegen.SlotInfo.flags]
+			other &= codegen.SLOT_FLG_REG
+			if other == 0 then
+				goto .next
+			end
+			other = 0
+			mem64[stack + frame.candidate] = other
+			other = 1
+			mem64[stack + frame.bit] = other
+		.try:
+			other = mem64[stack + frame.candidate]
+			if other >=u codegen.GP_CALLEE_CNT then
+				r0 = -1
+				goto .done
+			end
+			tmp = mem64[stack + frame.bit]
+			other = pinned
+			other &= tmp
+			if other ~= 0 then
+				goto .candidate
+			end
+			a0 = mem64[stack + frame.candidate]
+			tmp = index
+			tmp <<= 5
+			tmp += table
+			a1 = mem32[tmp + codegen.SlotInfo.first_pos]
+			a2 = mem32[tmp + codegen.SlotInfo.last_pos]
+			a3 = table
+			a4 = count
+			invoke color_reg_conflicts
+			if r0 ~= 0 then
+				goto .candidate
+			end
+			tmp = index
+			tmp <<= 5
+			tmp += table
+			other = mem64[stack + frame.candidate]
+			mem32[tmp + codegen.SlotInfo.reg] = other
+			other = mem64[stack + frame.bit]
+			used |= other
+			goto .next
+		.candidate:
+			other = mem64[stack + frame.candidate]
+			other += 1
+			mem64[stack + frame.candidate] = other
+			other = mem64[stack + frame.bit]
+			other <<= 1
+			mem64[stack + frame.bit] = other
+			goto .try
+		.next:
+			index += 1
+			goto .scan
+		.done:
 		end
 		ret
 	end

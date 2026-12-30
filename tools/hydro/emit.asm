@@ -42,6 +42,7 @@ SLOT_FLG_NONSCALAR = 1
 SLOT_FLG_ADDR      = 2
 SLOT_FLG_FLOAT     = 4
 SLOT_FLG_SIGNED    = 8
+SLOT_FLG_REG       = 16
 
 // Dense match jump table record (40 bytes)
 struct JtDesc, layout=c
@@ -3002,6 +3003,7 @@ s_spec_ges:         byte " >=s ", 0
 s_limit_stack: byte "stack_max violated: aligned frame including saved registers exceeds byte budget", 0
 s_limit_spills: byte "spills violated: total spills exceed spill budget", 0
 s_limit_calls: byte "calls none violated: function performs a call", 0
+s_reg_budget: byte "reg local exceeds available callee-saved register budget", 0
 s_stack_net_0:          byte "\tstack_net 0", 10, 0
 s_if_arch_x86:         byte "if_arch x86", 10, 0
 s_if_abi_win64:         byte "if_abi win64_x64", 10, 0

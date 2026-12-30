@@ -726,6 +726,9 @@ m_defer_esc:    byte "cannot return, break, or continue out of a defer block", 0
 m_union_multi:  byte "union literal may initialize at most one field", 0
 m_bad_pin_ty:   byte "pin declaration requires scalar or pointer type", 0
 m_addr_pin:     byte "cannot take address of pinned register", 0
+m_addr_reg:     byte "cannot take address of reg local", 0
+m_reg_type:     byte "reg local requires a scalar or pointer type", 0
+m_reg_budget:   byte "reg local exceeds available callee-saved register budget", 0
 m_fnptr_ret2:   byte "cannot take function pointer to 2-return function", 0
 m_fnptr_nosig:  byte "cannot take function pointer to external function without Hydro signature", 0
 m_fnptr_pin:    byte "cannot take function pointer to function that accesses a pinned register", 0
@@ -1948,6 +1951,96 @@ close_scope:
         end
         ret
     end
+
+contract reg_local_type
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+reg_local_type:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, tmp @ abi.t0
+		frame save abi.lr, align 16
+			if a0 == 0 then
+				goto .bad
+			end
+			invoke unwrap_distinct
+			a0 := r0
+			invoke type_ptr
+			if r0 == 0 then
+				goto .bad
+			end
+			tmp = mem32[r0 + defs.TypeDesc.kind]
+			match tmp
+			when defs.TY_BOOL, defs.TY_UINT, defs.TY_INT, defs.TY_FLOAT, defs.TY_PTR, defs.TY_CONST_PTR, defs.TY_FN, defs.TY_ENUM then
+				r0 = 1
+				goto .done
+			end
+		.bad:
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
+contract reg_local_budget
+	inputs state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+reg_local_budget:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let index @ abi.s0, count @ abi.s1, mask @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			invoke codegen.compute_pin_s_mask
+			mask = r0
+			count = 1
+			index = mem64[state + defs.State.reg_local_start]
+		.loop:
+			tmp = mem64[state + defs.State.sym_cnt]
+			if index <u tmp then
+				a0 := index
+				invoke sym_ptr
+				tmp = mem32[r0 + defs.Sym.kind]
+				if tmp == defs.SYMK_LOCAL then
+					other = mem32[r0 + defs.Sym.scope]
+					movi @tmp, defs.SCOPE_CLOSED
+					if other ~= tmp then
+						tmp = mem32[r0 + defs.Sym.flags]
+						movi @other, defs.SFLG_REG_LOCAL
+						tmp &= other
+						if tmp ~= 0 then
+							count += 1
+						end
+					end
+				end
+				index += 1
+				goto .loop
+			end
+			index = 0
+			while index <u 5 do
+				tmp = 1
+				tmp <<= index
+				tmp &= mask
+				if tmp == 0 then
+					count -= 1
+					if count == 0 then
+						r0 = 1
+						goto .done
+					end
+				end
+				index += 1
+			end
+			r0 = 0
+		.done:
+		end
+		ret
+	end
 
 // alloc_fn_slot() -> slot: ret0
 alloc_fn_slot:
@@ -5868,7 +5961,13 @@ mark_lval_addr_taken:
 							goto .ret
 						end
 					end
-					t1:32 = mem32[r0 + defs.Sym.flags]
+					t1 = mem32[r0 + defs.Sym.flags]
+                    movi @t0, defs.SFLG_REG_LOCAL
+                    t0 &= t1
+                    if t0 ~= 0 then
+                        r0 = 3
+                        goto .ret
+                    end
 					t1 |= defs.SFLG_ADDR_TAKEN
 					mem32[r0 + defs.Sym.flags] = t1:32
 					a0:32 = mem32[r0 + defs.Sym.node_id]
@@ -6397,6 +6496,17 @@ check_expr:
                                 goto .store
                             end
                         end
+                        t0 = mem32[r0 + defs.Sym.flags]
+                        movi @t1, defs.SFLG_REG_LOCAL
+                        t0 &= t1
+                        if t0 ~= 0 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_addr_reg
+                            invoke hsys.diag_err
+                            s_res = defs.TY_ID_ERROR
+                            goto .store
+                        end
+                        r0 = mem64[stack + frame.rt]
                         t0:32 = mem32[r0 + defs.Sym.flags]
                         movi @t1, defs.SFLG_ADDR_TAKEN | defs.SFLG_INIT
                         t0 |= t1
@@ -6428,7 +6538,13 @@ check_expr:
                         end
                         a0 = mem64[stack + frame.tmp2]
                         invoke mark_lval_addr_taken
-                        if r0 == 2 then
+                        if r0 == 3 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_addr_reg
+                            invoke hsys.diag_err
+                            s_res = defs.TY_ID_ERROR
+                            goto .store
+                        elseif r0 == 2 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_addr_pin
                             invoke hsys.diag_err
@@ -8774,7 +8890,11 @@ check_expr:
                         // Verify recv is an addressable lvalue and mark base local SFLG_ADDR_TAKEN
                         a0:32 = mem32[s_np + defs.AstNode.a]
                         invoke mark_lval_addr_taken
-                        if r0 == 2 then
+                        if r0 == 3 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_addr_reg
+                            invoke hsys.diag_err
+                        elseif r0 == 2 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_addr_pin
                             invoke hsys.diag_err
@@ -9680,6 +9800,27 @@ check_stmt:
                     end
                 end
 
+                t0 = mem32[s_np + defs.AstNode.flags]
+                movi @t1, defs.NFLG_REG_LOCAL
+                t0 &= t1
+                if t0 ~= 0 then
+                    if s_tid ~= defs.TY_ID_ERROR then
+                        a0 := s_tid
+                        invoke reg_local_type
+                        if r0 == 0 then
+                            a0 := s_line
+                            addr.near @a1, m_reg_type
+                            invoke hsys.diag_err
+                        end
+                    end
+                    invoke reg_local_budget
+                    if r0 == 0 then
+                        a0 := s_line
+                        addr.near @a1, m_reg_budget
+                        invoke hsys.diag_err
+                    end
+                end
+
                 // Check duplicate in current scope
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 = mem64[s_np + defs.AstNode.len]
@@ -9712,9 +9853,17 @@ check_stmt:
                     t0 = mem64[stack + frame.tmp3]
                     mem32[r0 + defs.Sym.slot] = t0:32
                     mem32[r0 + defs.Sym.node_id] = s_nid:32
+                    t0 = mem32[s_np + defs.AstNode.flags]
+                    movi @t1, defs.NFLG_REG_LOCAL
+                    t0 &= t1
+                    if t0 ~= 0 then
+                        movi @t1, defs.SFLG_REG_LOCAL
+                        mem32[r0 + defs.Sym.flags] = t1:32
+                    end
                     t0:32 = mem32[s_np + defs.AstNode.b]
                     if t0 ~= 0 then
-                        t1 = defs.SFLG_INIT
+                        t1 = mem32[r0 + defs.Sym.flags]
+                        t1 |= defs.SFLG_INIT
                         mem32[r0 + defs.Sym.flags] = t1:32
                         a0 = mem64[stack + frame.tmp3]
                         invoke flow_set_init
@@ -13717,6 +13866,8 @@ check_bodies:
             end
 
             mem64[state + defs.State.cur_fn_node] = s_cur
+            t0 = mem64[state + defs.State.sym_cnt]
+            mem64[state + defs.State.reg_local_start] = t0
             t0 = 0
             mem64[state + defs.State.bounds_env_len] = t0
             mem64[state + defs.State.cur_fn_has_stack_max] = t0

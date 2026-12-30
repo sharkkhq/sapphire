@@ -209,6 +209,7 @@ local buf: [256]u8                          // uninitialized stack storage
 ```
 
 - **Definite initialization:** Reading a scalar `local` before it is assigned on every incoming control-flow path is a compile error. Uninitialized aggregates (`local buf: [256]u8` or `local hdr: Header`) are permitted so callers can pass `&buf[0]` or `&hdr` to an initializer without forcing hidden zero-fills.
+- **Register-pinned locals:** `reg local name[: T] = expr` (or `reg local name: T` without an initializer) reserves a callee-saved GP register for a scalar integer, enum, pointer (including function pointers), or scalar float. Floats are held in GP bit representation. Taking the address of the local itself is rejected; taking the address of pointee storage is allowed. At most five explicit locals may be active at once; global pins in `abi.s0..s4` reduce that budget. Disjoint lexical scopes can reuse registers. `reg` remains an ordinary identifier unless followed immediately by `local` at statement start.
 - **No implicit shadowing within the same block;** inner blocks (`if`, `while`, `for`, `do`) open nested lexical scopes.
 - **Constants:** `const EXPR_INT: u64 = 1` (zero bytes emitted; forwards to Sapphire `EXPR_INT = 1`).
 

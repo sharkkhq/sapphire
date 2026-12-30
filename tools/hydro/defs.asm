@@ -301,6 +301,7 @@ struct State, layout=c
     iface_adopted:        u64   // workspace: tables were seeded from the cache
     iface_cfg_set:        u64   // cache: target and resolution settings are fixed for its lifetime
 	iface_tokens:         u64   // lazily allocated chains of immutable token streams
+	reg_local_start:      u64   // first symbol in current function's register-local scope
 end
 
 // ---- In-Process Frontend Request / Result (caller-owned) ----
@@ -493,6 +494,7 @@ NFLG_KEEP_PREFIX    = 67108864 // exported function keeps a legacy module prefix
 NFLG_EMBED          = 536870912 // bodyless accessor; val = path literal node, literal.val = alignment
 NFLG_NATIVE_SEVEN   = 268435456 // native seven-word call, or function containing one
 NFLG_KEEP_C_NAME    = 134217728 // exported function keeps a legacy C spelling
+NFLG_REG_LOCAL      = 2147483648 // explicit register-pinned local
 
 // ---- Region Attribute Flags (stored in NK_REGION_DECL.op) ----
 REG_ATTR_ALLOC      = 1
@@ -880,6 +882,7 @@ SFLG_NOINLINE      = 524288 // explicit `noinline function` modifier (never inli
 SFLG_CLOBBER_PROVEN = 1048576 // imported .asm func/method clobbers proven by local contract or resolved alias target
 SFLG_STATIC_ARRAY   = 4194304 // SYMK_CONST with storage instead of an immediate value
 SFLG_DISTINCT       = 2097152 // SYMK_TYPE_ALIAS is a nominal `distinct` type
+SFLG_REG_LOCAL      = 8388608 // explicit register-pinned local
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.

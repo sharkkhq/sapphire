@@ -1356,6 +1356,17 @@ emit_body:
                 a2 = mem64[stack + frame.n_slots]
                 a3 = 1
                 invoke emit_slots.analyze_slots
+                a0 = mem64[stack + frame.slot_tbl]
+                a1 = mem64[stack + frame.n_slots]
+                a2 = mem64[stack + frame.pin_sm]
+                invoke emit_slots.reserve_reg_locals
+                if r0 <s 0 then
+                    a0 = mem32[s_np + defs.AstNode.line]
+                    addr.near @a1, codegen.s_reg_budget
+                    invoke hsys.diag_err
+                    goto .ret
+                end
+                mem64[stack + frame.used_sm] = r0
 
                 // Opt 3 / M3B: Greedy disjoint-interval coloring; leaf functions try volatile GP regs (r_s5..r_s10) before callee-saved abi.s0..s4
             .color_loop:
@@ -2926,6 +2937,7 @@ emit_body:
                 end
                 invoke emit_jump_tables
             end
+        .ret:
         end
         ret
     end

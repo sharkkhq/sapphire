@@ -1286,6 +1286,18 @@ _analyze:
 			a2 = count
 			a3 = 1
 			invoke emit_slots.analyze_slots
+			invoke codegen.compute_pin_s_mask
+			a2 = r0
+			a0 = slots
+			a1 = count
+			invoke emit_slots.reserve_reg_locals
+			if r0 <s 0 then
+				a0 = mem32[fn + defs.AstNode.line]
+				addr.near @a1, _reg_budget
+				invoke hsys.diag_err
+				r0 = 0
+				goto .restore
+			end
 			r0 = 1
 			.restore:
 			if_arch aarch64
@@ -1706,6 +1718,7 @@ _need:
 _abis: byte 0, 1, 2, 4, 5, 6, 3, 7, 8
 _verify_stage: byte "ir-verify: ", 0
 _alloc_error: byte "ir-regalloc: could not allocate function", 0
+_reg_budget: byte "reg local exceeds available callee-saved register budget", 0
 
 contract _prepare
 	inputs abi.arg0, state
@@ -1802,6 +1815,20 @@ _prepare:
 			a1 = mem32[sym + defs.Sym.type_id]
 			invoke _typed_value
 			mem64[stack + frame.result] = r0
+			other = mem32[slot + codegen.SlotInfo.flags]
+			other &= codegen.SLOT_FLG_REG
+			if other ~= 0 then
+				other = mem32[slot + codegen.SlotInfo.reg]
+				a1 = mem64[f + direct_expr.Function.roles]
+				a1 += sapphire.AR_SAVED
+				other = mem8[a1 + other]
+				mem32[r0 + ir_builder.IrVal.home_reg] = other
+				other = ir_builder.IrRegClass.GP
+				mem8[r0 + ir_builder.IrVal.reg_class] = other:32
+				other = mem32[r0 + ir_builder.IrVal.flags]
+				other &= ~ir_builder.IRVF_FLOAT
+				mem32[r0 + ir_builder.IrVal.flags] = other
+			end
 			a0 = mem64[sym + defs.Sym.name_ptr]
 			a1 = mem64[sym + defs.Sym.name_len]
 			invoke sys.strndup
@@ -2049,6 +2076,19 @@ _assign_slots:
 			tmp = mem64[f + direct_expr.Function.count]
 			if index >=u tmp then
 				goto .layout
+			end
+			other = mem32[slot + codegen.SlotInfo.flags]
+			other &= codegen.SLOT_FLG_REG
+			if other ~= 0 then
+				tmp = mem32[slot + codegen.SlotInfo.reg]
+				if tmp >=u codegen.GP_CALLEE_CNT then
+					goto .bad
+				end
+				other = mem64[f + direct_expr.Function.roles]
+				other += sapphire.AR_SAVED
+				tmp = mem8[other + tmp]
+				mem32[slot + codegen.SlotInfo.reg] = tmp
+				goto .advance
 			end
 			other = mem64[stack + frame.allocated]
 			if other ~= 0 then
