@@ -61,6 +61,11 @@ def prune():
         originals[path] = data
 
     # Let Sapphire recompute the Merkle root and both binary indexes as well.
+    manifest_backups = {}
+    for mname in ("std/manifest.toml", "std/manifest.kidx", "std/api.kidx"):
+        mpath = ROOT / mname
+        if mpath.exists():
+            manifest_backups[mpath] = mpath.read_bytes()
     try:
         for path in originals:
             path.unlink()
@@ -69,6 +74,8 @@ def prune():
         for path, data in originals.items():
             if not path.exists():
                 path.write_bytes(data)
+        for mpath, data in manifest_backups.items():
+            mpath.write_bytes(data)
         raise
 
 
