@@ -1,0 +1,729 @@
+// Layer 1: table-free Unicode codecs. Lengths are bytes except for typed u16/u32 slices.
+module_version 1, 0, 0
+
+export const REPLACEMENT_CHAR: u32 = 0xFFFD
+export const MAX_SCALAR: u32 = 0x10FFFF
+export const BOM: u32 = 0xFEFF
+
+export struct Utf8State
+	cp: u32
+	need: u8
+	lo_bound: u8
+	hi_bound: u8
+	_pad: u8
+end
+const assert(sizeof(Utf8State) == 8)
+const assert(alignof(Utf8State) == 4)
+const assert(offsetof(Utf8State, cp) == 0)
+const assert(offsetof(Utf8State, need) == 4)
+const assert(offsetof(Utf8State, lo_bound) == 5)
+const assert(offsetof(Utf8State, hi_bound) == 6)
+
+region text, align=16
+
+export function is_scalar(cp: u32): bool
+	return cp <= MAX_SCALAR and not is_surrogate(cp)
+end
+
+export function is_surrogate(cp: u32): bool
+	return cp >= 0xd800 and cp <= 0xdfff
+end
+
+export function is_high_surrogate(unit: u16): bool
+	return unit >= 0xd800 and unit <= 0xdbff
+end
+
+export function is_low_surrogate(unit: u16): bool
+	return unit >= 0xdc00 and unit <= 0xdfff
+end
+
+export function decode_surrogate_pair(high: u16, low: u16): u32
+	if not is_high_surrogate(high) or not is_low_surrogate(low) then return REPLACEMENT_CHAR end
+	return 0x10000 + (((high as u32) - 0xd800) << 10) + ((low as u32) - 0xdc00)
+end
+
+export function encode_surrogate_pair(cp: u32): (u16, u16)
+	if cp < 0x10000 or cp > MAX_SCALAR then return 0, 0 end
+	local value = cp - 0x10000
+	return (0xd800 | (value >> 10)) as u16, (0xdc00 | (value & 0x3ff)) as u16
+end
+
+export function utf8_encoded_len(cp: u32): usize
+	if cp < 0x80 then return 1 end
+	if cp < 0x800 then return 2 end
+	if not is_scalar(cp) then return 0 end
+	if cp < 0x10000 then return 3 end
+	return 4
+end
+
+export function utf16_encoded_len(cp: u32): usize
+	if not is_scalar(cp) then return 0 end
+	if cp < 0x10000 then return 1 end
+	return 2
+end
+
+export function is_utf8_boundary(byte: u8): bool
+	return (byte & 0xc0) ~= 0x80
+end
+
+export function utf8_has_bom(src: *const u8, len: usize): bool
+	return src ~= nil and len >= 3 and src[0] == 0xef and src[1] == 0xbb and src[2] == 0xbf
+end
+
+export function utf16le_has_bom(src: *const u8, len: usize): bool
+	return src ~= nil and len >= 2 and src[0] == 0xff and src[1] == 0xfe
+end
+
+export function utf16be_has_bom(src: *const u8, len: usize): bool
+	return src ~= nil and len >= 2 and src[0] == 0xfe and src[1] == 0xff
+end
+
+export function utf8_init(st: *Utf8State)
+	if st ~= nil then
+		st.cp = 0
+		st.need = 0
+		st.lo_bound = 0
+		st.hi_bound = 0
+		st._pad = 0
+	end
+end
+
+export function utf8_feed(st: *Utf8State, byte: u8): i64
+	local value, _ = utf8_feed_resync(st, byte)
+	return value
+end
+
+export function utf8_feed_resync(st: *Utf8State, byte: u8): (i64, bool)
+	if st == nil then return REPLACEMENT_CHAR as i64, true end
+	local b = byte as u32
+	local need = st.need as u32
+	if need == 0 then
+		if b < 0x80 then return b as i64, true end
+		if b >= 0xc2 and b <= 0xdf then
+			st.cp = b & 0x1f
+			st.need = 1
+			st.lo_bound = 0x80
+			st.hi_bound = 0xbf
+			return -1, true
+		end
+		if b >= 0xe0 and b <= 0xef then
+			st.cp = b & 0x0f
+			st.need = 2
+			st.lo_bound = 0x80
+			st.hi_bound = 0xbf
+			if b == 0xe0 then st.lo_bound = 0xa0 end
+			if b == 0xed then st.hi_bound = 0x9f end
+			return -1, true
+		end
+		if b >= 0xf0 and b <= 0xf4 then
+			st.cp = b & 7
+			st.need = 3
+			st.lo_bound = 0x80
+			st.hi_bound = 0xbf
+			if b == 0xf0 then st.lo_bound = 0x90 end
+			if b == 0xf4 then st.hi_bound = 0x8f end
+			return -1, true
+		end
+		return REPLACEMENT_CHAR as i64, true
+	end
+	if b < (st.lo_bound as u32) or b > (st.hi_bound as u32) then
+		utf8_init(st)
+		return REPLACEMENT_CHAR as i64, false
+	end
+	local cp = (st.cp << 6) | (b & 0x3f)
+	need -= 1
+	if need == 0 then
+		utf8_init(st)
+		return cp as i64, true
+	end
+	st.cp = cp
+	st.need = need as u8
+	st.lo_bound = 0x80
+	st.hi_bound = 0xbf
+	return -1, true
+end
+
+export function utf8_flush(st: *Utf8State): i64
+	if st == nil or st.need == 0 then return -1 end
+	utf8_init(st)
+	return REPLACEMENT_CHAR as i64
+end
+
+export function utf8_encode(cp: u32, dst: *u8): usize
+	return utf8_encode_bounded(cp, dst, 4)
+end
+
+export function utf8_encode_bounded(cp: u32, dst: *u8, cap: usize): usize
+	if dst == nil then return 0 end
+	if cp < 0x80 then
+		if cap < 1 then return 0 end
+		dst[0] = cp as u8
+		return 1
+	end
+	if cp < 0x800 then
+		if cap < 2 then return 0 end
+		dst[0] = ((cp >> 6) | 0xc0) as u8
+		dst[1] = ((cp & 0x3f) | 0x80) as u8
+		return 2
+	end
+	if cp < 0x10000 then
+		if cp >= 0xd800 and cp <= 0xdfff then return 0 end
+		if cap < 3 then return 0 end
+		dst[0] = ((cp >> 12) | 0xe0) as u8
+		dst[1] = (((cp >> 6) & 0x3f) | 0x80) as u8
+		dst[2] = ((cp & 0x3f) | 0x80) as u8
+		return 3
+	end
+	if cp <= MAX_SCALAR then
+		if cap < 4 then return 0 end
+		dst[0] = ((cp >> 18) | 0xf0) as u8
+		dst[1] = (((cp >> 12) & 0x3f) | 0x80) as u8
+		dst[2] = (((cp >> 6) & 0x3f) | 0x80) as u8
+		dst[3] = ((cp & 0x3f) | 0x80) as u8
+		return 4
+	end
+	return 0
+end
+
+// A malformed continuation starts the next subpart, even when it is another lead.
+function _decode8(src: *const u8, len: usize, lossy: bool): (u32, usize)
+	if src == nil or len == 0 then return REPLACEMENT_CHAR, 0 end
+	local lead = src[0] as u32
+	if lead < 0x80 then return lead, 1 end
+	local cp = lead & 0x1f
+	local width: usize = 2
+	local lo: u8 = 0x80
+	local hi: u8 = 0xbf
+	if lead < 0xc2 or lead > 0xf4 then
+		if lossy then return REPLACEMENT_CHAR, 1 end
+		return REPLACEMENT_CHAR, 0
+	elseif lead >= 0xf0 then
+		width = 4
+		cp = lead & 7
+		if lead == 0xf0 then lo = 0x90 end
+		if lead == 0xf4 then hi = 0x8f end
+	elseif lead >= 0xe0 then
+		width = 3
+		cp = lead & 0xf
+		if lead == 0xe0 then lo = 0xa0 end
+		if lead == 0xed then hi = 0x9f end
+	end
+	local i: usize = 1
+	while i < width do
+		if i == len or src[i] < lo or src[i] > hi then
+			if lossy then return REPLACEMENT_CHAR, i end
+			return REPLACEMENT_CHAR, 0
+		end
+		cp = (cp << 6) | ((src[i] as u32) & 0x3f)
+		lo = 0x80
+		hi = 0xbf
+		i += 1
+	end
+	return cp, width
+end
+
+export function utf8_decode_prev(src: *const u8, end_offset: usize): (u32, usize)
+	if src == nil or end_offset == 0 then return REPLACEMENT_CHAR, 0 end
+	local start = end_offset - 1
+	while start > 0 and end_offset - start < 4 and not is_utf8_boundary(src[start]) do
+		start -= 1
+	end
+	local cp, n = utf8_decode(&src[start], end_offset - start)
+	if n ~= end_offset - start then return REPLACEMENT_CHAR, 0 end
+	return cp, n
+end
+
+export function utf8_count(src: *const u8, len: usize): (usize, bool)
+	if len == 0 then return 0, true end
+	if src == nil then return 0, false end
+	local i: usize = 0
+	local count: usize = 0
+	while i < len do
+		if len - i >= 8 then
+			local w = ((src as usize + i) as *const u64)[0]
+			if (w & 0x8080808080808080) == 0 then
+				i += 8
+				count += 8
+				continue
+			end
+		end
+		if src[i] < 0x80 then
+			i += 1
+		else
+			local _, n = utf8_decode(&src[i], len - i)
+			if n == 0 then return count, false end
+			i += n
+		end
+		count += 1
+	end
+	return count, true
+end
+
+export function validate_utf8(ptr: *const u8, len: usize): bool
+	local _, valid = utf8_count(ptr, len)
+	return valid
+end
+
+function _read16(src: *const u8, big: bool): u16
+	if big then return ((src[0] as u16) << 8) | (src[1] as u16) end
+	return (src[0] as u16) | ((src[1] as u16) << 8)
+end
+
+function _decode16(src: *const u8, src_bytes: usize, big: bool, lossy: bool): (u32, usize)
+	if src == nil or src_bytes == 0 then return REPLACEMENT_CHAR, 0 end
+	if src_bytes == 1 then
+		if lossy then return REPLACEMENT_CHAR, 1 end
+		return REPLACEMENT_CHAR, 0
+	end
+	local first = _read16(src, big)
+	if not is_surrogate(first as u32) then return first as u32, 2 end
+	if src_bytes >= 4 and is_high_surrogate(first) then
+		local second = _read16(&src[2], big)
+		if is_low_surrogate(second) then return decode_surrogate_pair(first, second), 4 end
+	end
+	if lossy then return REPLACEMENT_CHAR, 2 end
+	return REPLACEMENT_CHAR, 0
+end
+
+function _write16(unit: u16, dst: *u8, big: bool)
+	if big then
+		dst[0] = (unit >> 8) as u8
+		dst[1] = unit as u8
+	else
+		dst[0] = unit as u8
+		dst[1] = (unit >> 8) as u8
+	end
+end
+
+function _encode16(cp: u32, dst: *u8, dst_cap: usize, big: bool): usize
+	if dst == nil or dst_cap < 2 or not is_scalar(cp) then return 0 end
+	if cp < 0x10000 then
+		_write16(cp as u16, dst, big)
+		return 2
+	end
+	if dst_cap < 4 then return 0 end
+	local high, low = encode_surrogate_pair(cp)
+	_write16(high, dst, big)
+	_write16(low, &dst[2], big)
+	return 4
+end
+
+function _validate16(src: *const u8, src_bytes: usize, big: bool): bool
+	if src_bytes == 0 then return true end
+	if src == nil or (src_bytes & 1) ~= 0 then return false end
+	local i: usize = 0
+	while i < src_bytes do
+		local _, n = _decode16(&src[i], src_bytes - i, big, false)
+		if n == 0 then return false end
+		i += n
+	end
+	return true
+end
+
+export function utf8_decode(src: *const u8, len: usize): (u32, usize)
+	local cp, n = _decode8(src, len, false)
+	return cp, n
+end
+
+export function utf8_decode_lossy(src: *const u8, len: usize): (u32, usize)
+	local cp, n = _decode8(src, len, true)
+	return cp, n
+end
+
+export function utf16le_decode(src: *const u8, src_bytes: usize): (u32, usize)
+	local cp, n = _decode16(src, src_bytes, false, false)
+	return cp, n
+end
+
+export function utf16le_decode_lossy(src: *const u8, src_bytes: usize): (u32, usize)
+	local cp, n = _decode16(src, src_bytes, false, true)
+	return cp, n
+end
+
+export function utf16le_encode(cp: u32, dst: *u8, dst_cap: usize): usize
+	return _encode16(cp, dst, dst_cap, false)
+end
+
+export function utf16le_validate(src: *const u8, src_bytes: usize): bool
+	return _validate16(src, src_bytes, false)
+end
+
+export function utf16be_decode(src: *const u8, src_bytes: usize): (u32, usize)
+	local cp, n = _decode16(src, src_bytes, true, false)
+	return cp, n
+end
+
+export function utf16be_decode_lossy(src: *const u8, src_bytes: usize): (u32, usize)
+	local cp, n = _decode16(src, src_bytes, true, true)
+	return cp, n
+end
+
+export function utf16be_encode(cp: u32, dst: *u8, dst_cap: usize): usize
+	return _encode16(cp, dst, dst_cap, true)
+end
+
+export function utf16be_validate(src: *const u8, src_bytes: usize): bool
+	return _validate16(src, src_bytes, true)
+end
+
+function _utf16_to_utf8(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize, big: bool, lossy: bool): (usize, bool)
+	if src_bytes == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+	local i: usize = 0
+	local written: usize = 0
+	while i < src_bytes do
+		local cp, n = _decode16(&src[i], src_bytes - i, big, lossy)
+		if n == 0 then return written, false end
+		local size = utf8_encode_bounded(cp, &dst[written], dst_cap - written)
+		if size == 0 then return written, false end
+		written += size
+		i += n
+	end
+	return written, true
+end
+
+function _utf8_to_utf16(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize, big: bool, lossy: bool): (usize, bool)
+	if src_bytes == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+	local i: usize = 0
+	local written: usize = 0
+	while i < src_bytes do
+		local cp, n = _decode8(&src[i], src_bytes - i, lossy)
+		if n == 0 then return written, false end
+		local size = _encode16(cp, &dst[written], dst_cap - written, big)
+		if size == 0 then return written, false end
+		written += size
+		i += n
+	end
+	return written, true
+end
+
+export function utf16le_to_utf8_strict(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf16_to_utf8(src, src_bytes, dst, dst_cap, false, false)
+	return written, ok
+end
+
+export function utf16be_to_utf8_strict(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf16_to_utf8(src, src_bytes, dst, dst_cap, true, false)
+	return written, ok
+end
+
+export function utf16le_to_utf8_lossy(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf16_to_utf8(src, src_bytes, dst, dst_cap, false, true)
+	return written, ok
+end
+
+export function utf16be_to_utf8_lossy(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf16_to_utf8(src, src_bytes, dst, dst_cap, true, true)
+	return written, ok
+end
+
+export function utf16le_to_utf8(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
+	if utf16le_has_bom(src, src_bytes) then
+		src = &src[2]
+		src_bytes -= 2
+	end
+	local written, _ = utf16le_to_utf8_lossy(src, src_bytes, dst, dst_cap)
+	return written
+end
+
+export function utf16be_to_utf8(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
+	if utf16be_has_bom(src, src_bytes) then
+		src = &src[2]
+		src_bytes -= 2
+	end
+	local written, _ = utf16be_to_utf8_lossy(src, src_bytes, dst, dst_cap)
+	return written
+end
+
+export function utf8_to_utf16le_strict(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf8_to_utf16(src, src_bytes, dst, dst_cap, false, false)
+	return written, ok
+end
+
+export function utf8_to_utf16be_strict(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf8_to_utf16(src, src_bytes, dst, dst_cap, true, false)
+	return written, ok
+end
+
+export function utf8_to_utf16le_lossy(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf8_to_utf16(src, src_bytes, dst, dst_cap, false, true)
+	return written, ok
+end
+
+export function utf8_to_utf16be_lossy(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf8_to_utf16(src, src_bytes, dst, dst_cap, true, true)
+	return written, ok
+end
+
+export function utf8_to_utf16le(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
+	local written, _ = utf8_to_utf16le_lossy(src, src_bytes, dst, dst_cap)
+	return written
+end
+
+export function utf8_to_utf16be(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
+	local written, _ = utf8_to_utf16be_lossy(src, src_bytes, dst, dst_cap)
+	return written
+end
+
+export function utf8_to_utf16le_z(src: *const u8, src_bytes: usize, dst: *u16, dst_units: usize): (usize, bool)
+	if dst == nil or dst_units == 0 then return 0, false end
+	local bytes, ok = utf8_to_utf16le_strict(src, src_bytes, dst as *u8, (dst_units - 1) * 2)
+	local written = bytes / 2
+	dst[written] = 0
+	return written, ok
+end
+
+export function utf8_to_utf16le_z_lossy(src: *const u8, src_bytes: usize, dst: *u16, dst_units: usize): (usize, bool)
+	if dst == nil or dst_units == 0 then return 0, false end
+	local bytes, ok = utf8_to_utf16le_lossy(src, src_bytes, dst as *u8, (dst_units - 1) * 2)
+	local written = bytes / 2
+	dst[written] = 0
+	return written, ok
+end
+
+function _utf8_to_utf32(src: *const u8, src_bytes: usize, dst: *u32, dst_cap: usize, lossy: bool): (usize, bool)
+	if src_bytes == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+	local i: usize = 0
+	local written: usize = 0
+	while i < src_bytes do
+		if written == dst_cap then return written, false end
+		local cp, n = _decode8(&src[i], src_bytes - i, lossy)
+		if n == 0 then return written, false end
+		dst[written] = cp
+		written += 1
+		i += n
+	end
+	return written, true
+end
+
+function _utf32_to_utf8(src: *const u32, src_len: usize, dst: *u8, dst_cap: usize, lossy: bool): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+	local i: usize = 0
+	local written: usize = 0
+	while i < src_len do
+		local cp = src[i]
+		if lossy and not is_scalar(cp) then cp = REPLACEMENT_CHAR end
+		local size = utf8_encode_bounded(cp, &dst[written], dst_cap - written)
+		if size == 0 then return written, false end
+		written += size
+		i += 1
+	end
+	return written, true
+end
+
+export function utf8_to_utf32(src: *const u8, src_bytes: usize, dst: *u32, dst_cap: usize): (usize, bool)
+	local written, ok = _utf8_to_utf32(src, src_bytes, dst, dst_cap, false)
+	return written, ok
+end
+
+export function utf32_to_utf8(src: *const u32, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf32_to_utf8(src, src_len, dst, dst_cap, false)
+	return written, ok
+end
+
+export function utf8_to_utf32_lossy(src: *const u8, src_bytes: usize, dst: *u32, dst_cap: usize): (usize, bool)
+	local written, ok = _utf8_to_utf32(src, src_bytes, dst, dst_cap, true)
+	return written, ok
+end
+
+export function utf32_to_utf8_lossy(src: *const u32, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf32_to_utf8(src, src_len, dst, dst_cap, true)
+	return written, ok
+end
+
+function _utf16_to_utf32(src: *const u8, src_bytes: usize, dst: *u32, dst_cap: usize, big: bool): (usize, bool)
+	if src_bytes == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+	local i: usize = 0
+	local written: usize = 0
+	while i < src_bytes do
+		if written == dst_cap then return written, false end
+		local cp, n = _decode16(&src[i], src_bytes - i, big, false)
+		if n == 0 then return written, false end
+		dst[written] = cp
+		written += 1
+		i += n
+	end
+	return written, true
+end
+
+function _utf32_to_utf16(src: *const u32, src_len: usize, dst: *u8, dst_cap: usize, big: bool): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+	local i: usize = 0
+	local written: usize = 0
+	while i < src_len do
+		local cp = src[i]
+		local size = _encode16(cp, &dst[written], dst_cap - written, big)
+		if size == 0 then return written, false end
+		written += size
+		i += 1
+	end
+	return written, true
+end
+
+export function utf16le_to_utf32(src: *const u8, src_bytes: usize, dst: *u32, dst_cap: usize): (usize, bool)
+	local written, ok = _utf16_to_utf32(src, src_bytes, dst, dst_cap, false)
+	return written, ok
+end
+
+export function utf32_to_utf16le(src: *const u32, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf32_to_utf16(src, src_len, dst, dst_cap, false)
+	return written, ok
+end
+
+export function utf16be_to_utf32(src: *const u8, src_bytes: usize, dst: *u32, dst_cap: usize): (usize, bool)
+	local written, ok = _utf16_to_utf32(src, src_bytes, dst, dst_cap, true)
+	return written, ok
+end
+
+export function utf32_to_utf16be(src: *const u32, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local written, ok = _utf32_to_utf16(src, src_len, dst, dst_cap, true)
+	return written, ok
+end
+
+end
+
+asm [=[
+if_arch aarch64
+	region text_simd, exec, requires=asimd, align=16
+	end
+elseif_arch x86_64
+	region text_simd, exec, requires=sse2, align=16
+	end
+end
+]=]
+
+// The vector validators only touch v0/xmm0; preserve the assembly ABI used by TOML.
+asm [=[
+if_arch aarch64
+	contract validate_utf8_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0, flags
+		stack_net 0
+	end
+else
+	contract validate_utf8_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0, flags
+		stack_net 0
+	end
+	if_arch x86_64
+		contract validate_utf8_avx2
+			inputs abi.arg0, abi.arg1
+			outputs abi.ret0
+			clobbers abi.volatile_gp, ymm0, flags
+			stack_net 0
+		end
+	end
+end
+]=]
+region text_simd
+
+export function validate_utf8_simd(ptr: *const u8, len: usize): bool
+	if len == 0 then return true end
+	if ptr == nil then return false end
+	local i: usize = 0
+	while i < len do
+		if len - i >= 16 then
+			local p = (ptr as usize + i) as *const u8x16
+			local mask = movemask(p[0])
+			if mask == 0 then i += 16; continue end
+			i += ctz64(mask as u64) as usize
+		end
+		if ptr[i] < 0x80 then i += 1; continue end
+		local lead = ptr[i] as u32
+		if lead < 0xc2 or lead > 0xf4 then return false end
+		if lead <= 0xdf then
+			if len - i < 2 or (ptr[i + 1] & 0xc0) ~= 0x80 then return false end
+			i += 2
+		elseif lead <= 0xef then
+			if len - i < 3 then return false end
+			local b = ptr[i + 1] as u32
+			if lead == 0xe0 then
+				if b < 0xa0 or b > 0xbf then return false end
+			elseif lead == 0xed then
+				if b < 0x80 or b > 0x9f then return false end
+			elseif (b & 0xc0) ~= 0x80 then return false end
+			if (ptr[i + 2] & 0xc0) ~= 0x80 then return false end
+			i += 3
+		else
+			if len - i < 4 then return false end
+			local b = ptr[i + 1] as u32
+			if lead == 0xf0 then
+				if b < 0x90 or b > 0xbf then return false end
+			elseif lead == 0xf4 then
+				if b < 0x80 or b > 0x8f then return false end
+			elseif (b & 0xc0) ~= 0x80 then return false end
+			if (ptr[i + 2] & 0xc0) ~= 0x80 or (ptr[i + 3] & 0xc0) ~= 0x80 then return false end
+			i += 4
+		end
+	end
+	return true
+end
+end
+
+asm [=[
+if_arch x86_64
+]=]
+region text_avx2, exec, requires=avx2, align=16
+
+export function validate_utf8_avx2(ptr: *const u8, len: usize): bool
+	defer do
+		asm portable (clobber()) [=[
+			if_arch x86_64
+				vzeroupper
+			elseif_arch aarch64
+				nop
+			end
+		]=]
+	end
+	if len == 0 then return true end
+	if ptr == nil then return false end
+	local i: usize = 0
+	while i < len do
+		if len - i >= 32 then
+			local p = (ptr as usize + i) as *const u8x32
+			local mask = movemask(p[0])
+			if mask == 0 then i += 32; continue end
+			i += ctz64(mask as u64) as usize
+		end
+		if ptr[i] < 0x80 then i += 1; continue end
+		local lead = ptr[i] as u32
+		if lead < 0xc2 or lead > 0xf4 then return false end
+		if lead <= 0xdf then
+			if len - i < 2 or (ptr[i + 1] & 0xc0) ~= 0x80 then return false end
+			i += 2
+		elseif lead <= 0xef then
+			if len - i < 3 then return false end
+			local b = ptr[i + 1] as u32
+			if lead == 0xe0 then
+				if b < 0xa0 or b > 0xbf then return false end
+			elseif lead == 0xed then
+				if b < 0x80 or b > 0x9f then return false end
+			elseif (b & 0xc0) ~= 0x80 then return false end
+			if (ptr[i + 2] & 0xc0) ~= 0x80 then return false end
+			i += 3
+		else
+			if len - i < 4 then return false end
+			local b = ptr[i + 1] as u32
+			if lead == 0xf0 then
+				if b < 0x90 or b > 0xbf then return false end
+			elseif lead == 0xf4 then
+				if b < 0x80 or b > 0x8f then return false end
+			elseif (b & 0xc0) ~= 0x80 then return false end
+			if (ptr[i + 2] & 0xc0) ~= 0x80 or (ptr[i + 3] & 0xc0) ~= 0x80 then return false end
+			i += 4
+		end
+	end
+	return true
+end
+end
+asm [=[
+end
+]=]
