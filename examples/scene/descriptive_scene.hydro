@@ -1,0 +1,265 @@
+// examples/scene/descriptive_scene.hydro
+// Rendered scene example qualifying #354 (VEXTRA UVs), #355 (checked scene shot),
+// #356 (indexed vertex_index shader fetches), and #357 (descriptive .model/.texture/.shot APIs).
+module_version 1, 0, 0
+
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/scene/model.hydro" as model
+import "std/scene/texture.hydro" as texture
+import "std/scene/shot.hydro" as shot
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+
+export struct RenderDesc
+	model_bytes: *const u8
+	model_len: usize
+	tex_bytes: *const u8
+	tex_len: usize
+	shot_bytes: *const u8
+	shot_len: usize
+	shaders: *const bt.Program
+	ops: *const bt.DriverOps
+end
+
+export struct SceneResult
+	width: u32
+	height: u32
+	pixel_crc32c: u32
+	corner_pixel: u32
+	center_pixel: u32
+	lit_pixels: u32
+end
+
+export struct SceneState
+	dev: bt.Device
+	cmd: bt.Cmd
+	mem: [262144]u8
+	scratch: [4096]u8
+	tex_rgba: [1024]u8
+	pixels: [4096]u32
+end
+
+region text
+	function _clamp01(v: f32): f32
+		if v < 0.0 then return 0.0 end
+		if v > 1.0 then return 1.0 end
+		return v
+	end
+
+	export function render(st: *SceneState, desc: *const RenderDesc, out: *SceneResult): i32
+		if st == nil or desc == nil or out == nil then return 1 end
+		local _p = smem.zero(out as *u8, sizeof(SceneResult))
+
+		// 1. Decode and validate .shot (LSHT v2)
+		local snap: shot.Shot
+		_p = smem.zero((&snap) as *u8, sizeof(shot.Shot))
+		if shot.decode(desc.shot_bytes, desc.shot_len, &snap) ~= shot.OK then return 10 end
+		if (snap.flags & shot.AMBIENT) == 0 or (snap.mask & shot.SKY) == 0 then return 11 end
+
+		// 2. Validate and decode .model (MEX1 + VCHUNKS + VPOS + VEXTRA UV4)
+		if model.validate(desc.model_bytes, desc.model_len, &st.scratch[0], 4096) ~= model.OK then return 20 end
+		local sec_chunks: model.SectionDesc
+		local sec_vpos: model.SectionDesc
+		if model.find_section(desc.model_bytes, desc.model_len, model.SEC_VCHUNKS, &sec_chunks) ~= model.OK then return 21 end
+		if model.find_section(desc.model_bytes, desc.model_len, model.SEC_VPOS, &sec_vpos) ~= model.OK then return 22 end
+		if sec_chunks.elem_count < 1 or sec_vpos.elem_count ~= 4 then return 23 end
+
+		local hdr: model.Header
+		_p = smem.copy((&hdr) as *u8, desc.model_bytes, sizeof(model.Header))
+		local grid_scale, scale_rc = model.grid_scale_f32(hdr.grid_exp as i32)
+		if scale_rc ~= model.OK then return 24 end
+
+		local vview: model.VextraView
+		if model.vextra_view(desc.model_bytes, desc.model_len, &vview) ~= model.OK then return 25 end
+		if vview.vertex_count ~= 4 then return 26 end
+
+		// 3. Validate and decode .texture (TEX1 RGBA8 mip 0)
+		if texture.validate(desc.tex_bytes, desc.tex_len, &st.scratch[0]) ~= texture.OK then return 30 end
+		local thdr: texture.Header
+		if texture.open_header(desc.tex_bytes, desc.tex_len, &thdr) ~= texture.OK then return 31 end
+		if thdr.pixel_format ~= texture.FMT_RGBA8 or thdr.dimension ~= texture.DIM_2D then return 32 end
+		local mdesc: texture.MipDesc
+		if texture.get_mip_desc(desc.tex_bytes, desc.tex_len, &thdr, 0, &mdesc) ~= texture.OK then return 33 end
+		if (mdesc.uncompressed_bytes as usize) > 1024 then return 34 end
+		local dreq: texture.DecodeMipReq = {
+			buf = desc.tex_bytes,
+			len = desc.tex_len,
+			desc = &mdesc,
+			dst = &st.tex_rgba[0],
+			dst_cap = 1024,
+			scratch = &st.scratch[0],
+			scratch_cap = 4096
+		}
+		if texture.decode_mip_ex(&dreq) ~= texture.OK then return 35 end
+
+		// 4. Open Bifrost device and allocate GPU resources
+		local dd: bt.DeviceDesc = {
+			mem = (&st.mem[0]) as u64,
+			mem_bytes = 262144,
+			power = bt.POWER_LOW,
+			flags = bt.DEV_FLAG_REQUIRE_GFX,
+			..0
+		}
+		if bf.open_ops(&st.dev, &dd, desc.ops) ~= bt.OK then return 40 end
+
+		local slab: bt.Slab
+		local commands: bt.Slab
+		local stream: bt.Buffer
+		local tex_table: bt.Buffer
+		if bf.alloc_slab(&st.dev, 65536, bt.MEM_UPLOAD | bt.MEM_GPU, &slab) ~= bt.OK then bf.close(&st.dev); return 41 end
+		if bf.alloc_slab(&st.dev, 65536, bt.MEM_UPLOAD, &commands) ~= bt.OK then bf.close(&st.dev); return 42 end
+		if bf.slice_buffer(&commands, 0, 65536, &stream) ~= bt.OK then bf.close(&st.dev); return 43 end
+		if bf.slice_buffer(&slab, 2048, 256, &tex_table) ~= bt.OK then bf.close(&st.dev); return 44 end
+
+		// Upload decoded .texture mip 0 into a Bifrost RGBA8 texture
+		local src_tex: bt.Texture
+		local std_desc: bt.TextureDesc = {
+			width = thdr.width,
+			height = thdr.height,
+			format = bt.FMT_RGBA8,
+			mem = bt.MEM_UPLOAD | bt.MEM_GPU,
+			mip_levels = 1,
+			..0
+		}
+		if bf.new_texture(&st.dev, &std_desc, &src_tex) ~= bt.OK then bf.close(&st.dev); return 45 end
+		local row_bytes: usize = (thdr.width as usize) * 4
+		for y in 0 ..< thdr.height do
+			local dst_row = (src_tex.cpu_va + (y as u64) * (src_tex.pitch as u64)) as *u8
+			local src_row = ((&st.tex_rgba[0] as usize) + (y as usize) * row_bytes) as *const u8
+			_p = smem.copy(dst_row, src_row, row_bytes)
+		end
+		local bind: bt.TexBinding = {
+			tex = (&src_tex) as u64,
+			filter = bt.FILTER_NEAREST,
+			wrap = bt.WRAP_CLAMP
+		}
+		if bf.write_tex_table(&st.dev, &tex_table, &bind, 1) ~= bt.OK then bf.close(&st.dev); return 46 end
+
+		// Create 64x64 BGRA8 render target
+		local target: bt.Texture
+		local rt_desc: bt.TextureDesc = {
+			width = 64,
+			height = 64,
+			format = bt.FMT_BGRA8,
+			mem = bt.MEM_GPU | bt.MEM_READBACK,
+			mip_levels = 1,
+			..0
+		}
+		if bf.new_texture(&st.dev, &rt_desc, &target) ~= bt.OK then bf.close(&st.dev); return 47 end
+
+		// Populate vertex buffer (decoded .model VPOS), auxiliary stream (unpacked VEXTRA UV4 + .shot tint), and index buffer
+		local vb = slab.cpu_va as *f32
+		local aux = (slab.cpu_va + 512) as *f32
+		local ib = (slab.cpu_va + 1024) as *u32
+
+		for i in 0 ..< (4 as u32) do
+			local chunk: model.VertexChunk
+			local found: bool = false
+			for c in 0 ..< sec_chunks.elem_count do
+				_p = smem.copy((&chunk) as *u8, ((desc.model_bytes as usize) + (sec_chunks.byte_off as usize) + (c as usize) * sizeof(model.VertexChunk)) as *const u8, sizeof(model.VertexChunk))
+				if i >= chunk.first_vertex and i < chunk.first_vertex + chunk.vertex_count then
+					found = true
+					break
+				end
+			end
+			if not found then bf.close(&st.dev); return 48 end
+			local vp: model.Vpos
+			_p = smem.copy((&vp) as *u8, ((desc.model_bytes as usize) + (sec_vpos.byte_off as usize) + (i as usize) * sizeof(model.Vpos)) as *const u8, sizeof(model.Vpos))
+			local dpos: model.DecodedPos
+			if model.decode_pos(&chunk, &vp, grid_scale, &dpos) ~= model.OK then bf.close(&st.dev); return 48 end
+			vb[i * 4 + 0] = dpos.x
+			vb[i * 4 + 1] = dpos.y
+			vb[i * 4 + 2] = dpos.z
+			vb[i * 4 + 3] = 1.0
+		end
+
+		if model.vextra_unpack_uv4(&vview, aux, 32) ~= model.OK then bf.close(&st.dev); return 49 end
+		aux[32] = _clamp01(snap.ambient.color[0] * snap.ambient.intensity)
+		aux[33] = _clamp01(snap.ambient.color[1] * snap.ambient.intensity)
+		aux[34] = _clamp01(snap.ambient.color[2] * snap.ambient.intensity)
+		aux[35] = 1.0
+
+		ib[0] = 0; ib[1] = 1; ib[2] = 2
+		ib[3] = 0; ib[4] = 2; ib[5] = 3
+
+		// 5. Record and submit indexed draw pass
+		local gd: bt.GfxDesc = {
+			vs = desc.shaders[0],
+			fs = desc.shaders[1],
+			color_count = 1,
+			cull = bt.CULL_NONE,
+			blend = bt.BLEND_OPAQUE,
+			vb_stride = 16,
+			..0
+		}
+		gd.color_fmt[0] = bt.FMT_BGRA8
+		local pipe: bt.Handle
+		if bf.new_gfx(&st.dev, &gd, &pipe) ~= bt.OK then bf.close(&st.dev); return 50 end
+
+		local pass: bt.Pass = {
+			color_count = 1,
+			vp = { x = 0, y = 0, w = 64, h = 64 },
+			..0
+		}
+		pass.color[0] = {
+			tex = target.handle,
+			load = bt.LOAD_CLEAR,
+			store = bt.STORE_KEEP,
+			clear_r = _clamp01(snap.sky.top[0]),
+			clear_g = _clamp01(snap.sky.top[1]),
+			clear_b = _clamp01(snap.sky.top[2]),
+			clear_a = 1.0
+		}
+
+		local draw: bt.Draw = {
+			pipeline = pipe,
+			vb_va = slab.gpu_va,
+			vb_stride = 16,
+			ib_va = slab.gpu_va + 1024,
+			idx_type = bt.IDX_U32,
+			count = 6,
+			instances = 1,
+			tex_table_va = tex_table.gpu_va,
+			..0
+		}
+
+		if bf.begin(&st.dev, &st.cmd, &stream) ~= bt.OK then bf.close(&st.dev); return 51 end
+		if bf.begin_pass(&st.cmd, &pass) ~= bt.OK then bf.close(&st.dev); return 52 end
+		if bf.constants(&st.cmd, bt.STAGE_VS_BUF, (slab.gpu_va + 512) as *const u8, 256) ~= bt.OK then bf.close(&st.dev); return 53 end
+		if bf.draw(&st.cmd, &draw) ~= bt.OK then bf.close(&st.dev); return 54 end
+		if bf.end_pass(&st.cmd) ~= bt.OK then bf.close(&st.dev); return 55 end
+		if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then bf.close(&st.dev); return 56 end
+		if bf.finish(&st.cmd) ~= bt.OK then bf.close(&st.dev); return 57 end
+
+		local fence: bt.Fence
+		if bf.submit(&st.dev, bt.QUEUE_GFX, &st.cmd, &fence) ~= bt.OK then bf.close(&st.dev); return 58 end
+		if bf.wait(&st.dev, &fence, 0xffffffffffffffff) ~= bt.OK then bf.close(&st.dev); return 59 end
+
+		// 6. Read back 64x64 frame and compute deterministic summary
+		for y in 0 ..< (64 as u32) do
+			local row = (target.cpu_va + (y as u64) * (target.pitch as u64)) as *const u32
+			for x in 0 ..< (64 as u32) do
+				st.pixels[y * 64 + x] = row[x]
+			end
+		end
+
+		local corner: u32 = st.pixels[2 * 64 + 2]
+		local center: u32 = st.pixels[32 * 64 + 32]
+		local lit: u32 = 0
+		for i in 0 ..< (4096 as u32) do
+			if st.pixels[i] ~= corner then lit += 1 end
+		end
+
+		out.width = 64
+		out.height = 64
+		out.pixel_crc32c = crc32c.hash((&st.pixels[0]) as *const u8, 4096 * 4)
+		out.corner_pixel = corner
+		out.center_pixel = center
+		out.lit_pixels = lit
+
+		if bf.close(&st.dev) ~= bt.OK then return 60 end
+		if center == corner or lit == 0 then return 61 end
+		return 0
+	end
+end

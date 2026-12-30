@@ -1,0 +1,43 @@
+// examples/scene/descriptive_scene_shaders.hydro
+// Portable Hydro shaders qualifying:
+//   - #354: VEXTRA UV4 stream unpacked into vertex auxiliary buffer
+//   - #355: Checked scene shot ambient tint passed in auxiliary buffer
+//   - #356: Vertex-only u32 @ vertex_index indexed auxiliary stream fetches
+//   - #357: Decoded .texture (TEX1) sampled in fragment shader
+module_version 1, 0, 0
+
+struct Link
+	u: f32
+	v: f32
+	tint_r: f32
+	tint_g: f32
+	tint_b: f32
+	tint_a: f32
+end
+
+export shader vertex scene_vs
+	buffer readonly aux: [f32] @ 0
+	input vid: u32 @ vertex_index
+	input pos: f32x4 @ in_pos
+	output clip: f32x4 @ clip_pos
+	output link: Link @ varyings
+
+	clip = pos
+	local base: u32 = vid * 8
+	link.u = aux[base]
+	link.v = aux[base + 1]
+	link.tint_r = aux[32]
+	link.tint_g = aux[33]
+	link.tint_b = aux[34]
+	link.tint_a = aux[35]
+end
+
+export shader fragment scene_fs
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	input link: Link @ varyings
+	output pixel: f32x4 @ mrt0
+
+	local texel: f32x4 = sample2d(tex0, link.u, link.v)
+	pixel = f32x4(texel.x * link.tint_r, texel.y * link.tint_g, texel.z * link.tint_b, link.tint_a)
+end

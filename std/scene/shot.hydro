@@ -1,0 +1,69 @@
+// std/scene/shot.hydro — Descriptive scene shot API over LSHT snapshots
+// Preferred file extension: .shot (legacy .lsht accepted identically).
+// On-disk format remains LSHT v1/v2; callers must always validate magic/version/fields.
+// Import emits 0 bytes. Emit text.
+module_version 1, 0, 0
+
+import "std/scene/snapshot.hydro" as snapshot
+
+export const MAGIC: u32 = snapshot.MAGIC
+export const V1: u16 = snapshot.V1
+export const V2: u16 = snapshot.V2
+export const V1_SIZE: usize = snapshot.V1_SIZE
+export const V2_SIZE: usize = snapshot.V2_SIZE
+
+export const FOG: u32 = snapshot.FOG
+export const AMBIENT: u32 = snapshot.AMBIENT
+export const HIGHLIGHTS: u32 = snapshot.HIGHLIGHTS
+export const SHADOWS: u32 = snapshot.SHADOWS
+export const SKY: u32 = snapshot.SKY
+export const FLAGS: u32 = snapshot.FLAGS
+export const MASK: u32 = snapshot.MASK
+
+export const OK: i32 = snapshot.OK
+export const ERR_LENGTH: i32 = snapshot.ERR_LENGTH
+export const ERR_VERSION: i32 = snapshot.ERR_VERSION
+export const ERR_FLAGS: i32 = snapshot.ERR_FLAGS
+export const ERR_RESERVED: i32 = snapshot.ERR_RESERVED
+export const ERR_FIELD: i32 = snapshot.ERR_FIELD
+export const ERR_ARGUMENT: i32 = snapshot.ERR_ARGUMENT
+
+export type Camera = snapshot.Camera
+export type Fog = snapshot.Fog
+export type Ambient = snapshot.Ambient
+export type Highlights = snapshot.Highlights
+export type Shadows = snapshot.Shadows
+export type Sky = snapshot.Sky
+export type Shot = snapshot.Snapshot
+
+region text
+	asm [=[	emit_once snapshot.text]=]
+
+	function _lower(b: u8): u8
+		if b >= 65 and b <= 90 then return b + 32 end
+		return b
+	end
+
+	function _has_basename(path: *const u8, len: usize, ext_len: usize): bool
+		if path == nil or len <= ext_len then return false end
+		local prev: u8 = path[len - ext_len - 1]
+		return prev ~= 47 and prev ~= 92
+	end
+
+	// Accepts preferred .shot and legacy .lsht extensions (ASCII case-insensitive).
+	export function has_extension(path: *const u8, len: usize): bool
+		if _has_basename(path, len, 5) then
+			if path[len - 5] == 46 and _lower(path[len - 4]) == 115 and _lower(path[len - 3]) == 104 and _lower(path[len - 2]) == 111 and _lower(path[len - 1]) == 116 then
+				return true
+			end
+			if path[len - 5] == 46 and _lower(path[len - 4]) == 108 and _lower(path[len - 3]) == 115 and _lower(path[len - 2]) == 104 and _lower(path[len - 1]) == 116 then
+				return true
+			end
+		end
+		return false
+	end
+
+	export function decode(src: *const u8, len: usize, dst: *Shot): i32
+		return snapshot.decode(src, len, dst)
+	end
+end

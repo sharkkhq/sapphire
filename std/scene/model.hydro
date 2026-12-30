@@ -1,0 +1,232 @@
+// std/scene/model.hydro — Descriptive 3D model container API over MEX1
+// Preferred file extension: .model (legacy .mex and .mexb accepted identically).
+// On-disk format remains MEX1; callers must always validate magic/version/checksums.
+// Import emits 0 bytes. Emit decode, encode, or text.
+module_version 1, 0, 0
+
+import "std/scene/mex.hydro" as mex
+
+export const OK: i32 = mex.MEX_OK
+export const ERR_INVAL: i32 = mex.MEX_ERR_INVAL
+export const ERR_CORRUPT: i32 = mex.MEX_ERR_CORRUPT
+export const ERR_RANGE: i32 = mex.MEX_ERR_RANGE
+export const ERR_SYNTAX: i32 = mex.MEX_ERR_SYNTAX
+export const ERR_LIMIT: i32 = mex.MEX_ERR_LIMIT
+export const ERR_NOSPACE: i32 = mex.MEX_ERR_NOSPACE
+export const ERR_ABSENT: i32 = mex.MEX_ERR_ABSENT
+export const ERR_UNSUPPORTED: i32 = mex.MEX_ERR_UNSUPPORTED
+
+export const MAGIC: u32 = mex.MEX_MAGIC
+export const VERSION: u16 = mex.MEX_VERSION
+
+export const KIND_ASSET: u8 = mex.MEX_KIND_ASSET
+export const KIND_MESH: u8 = mex.MEX_KIND_MESH
+export const KIND_RIG: u8 = mex.MEX_KIND_RIG
+export const KIND_CLIP: u8 = mex.MEX_KIND_CLIP
+export const KIND_MAT: u8 = mex.MEX_KIND_MAT
+
+export const HDR_F_STATIC_MESH: u32 = mex.MEX_HDR_F_STATIC_MESH
+export const HDR_F_SKINNED: u32 = mex.MEX_HDR_F_SKINNED
+export const HDR_F_MORPHED: u32 = mex.MEX_HDR_F_MORPHED
+export const HDR_F_HAS_REGI_SRC: u32 = mex.MEX_HDR_F_HAS_REGI_SRC
+export const HDR_F_FILTERED_SPK: u32 = mex.MEX_HDR_F_FILTERED_SPK
+export const HDR_F_KNOWN_MASK: u32 = mex.MEX_HDR_F_KNOWN_MASK
+
+export const SEC_VCHUNKS: u32 = mex.MEX_SEC_VCHUNKS
+export const SEC_VPOS: u32 = mex.MEX_SEC_VPOS
+export const SEC_VATTR: u32 = mex.MEX_SEC_VATTR
+export const SEC_VEXTRA: u32 = mex.MEX_SEC_VEXTRA
+export const SEC_VSKIN: u32 = mex.MEX_SEC_VSKIN
+export const SEC_VMORPH: u32 = mex.MEX_SEC_VMORPH
+export const SEC_MVERTS: u32 = mex.MEX_SEC_MVERTS
+export const SEC_MTRIS: u32 = mex.MEX_SEC_MTRIS
+export const SEC_MDESC: u32 = mex.MEX_SEC_MDESC
+export const SEC_MCONES: u32 = mex.MEX_SEC_MCONES
+export const SEC_LODS: u32 = mex.MEX_SEC_LODS
+export const SEC_MATS: u32 = mex.MEX_SEC_MATS
+export const SEC_SKEL: u32 = mex.MEX_SEC_SKEL
+export const SEC_CLIPS: u32 = mex.MEX_SEC_CLIPS
+export const SEC_COLLIDER: u32 = mex.MEX_SEC_COLLIDER
+export const SEC_MREF: u32 = mex.MEX_SEC_MREF
+export const SEC_TEXTURES: u32 = mex.MEX_SEC_TEXTURES
+export const SEC_REGI: u32 = mex.MEX_SEC_REGI
+export const SEC_MAX_KIND: u32 = mex.MEX_SEC_MAX_KIND
+export const MAX_SECTIONS: u32 = mex.MEX_MAX_SECTIONS
+
+export const SEC_F_GPU_UPLOAD: u32 = mex.MEX_SEC_F_GPU_UPLOAD
+export const SEC_F_UNMAPPED_SRC: u32 = mex.MEX_SEC_F_UNMAPPED_SRC
+export const SEC_F_SKIN_2BONE: u32 = mex.MEX_SEC_F_SKIN_2BONE
+export const SEC_F_SKIN_4COMPACT: u32 = mex.MEX_SEC_F_SKIN_4COMPACT
+export const SEC_F_SKIN_4WIDE: u32 = mex.MEX_SEC_F_SKIN_4WIDE
+export const SEC_F_SKEL_HAS_IBMS_NAMES: u32 = mex.MEX_SEC_F_SKEL_HAS_IBMS_NAMES
+export const SEC_F_VEXTRA_SWAY: u32 = mex.MEX_SEC_F_VEXTRA_SWAY
+export const SEC_F_VEXTRA_UV4_F32: u32 = mex.MEX_SEC_F_VEXTRA_UV4_F32
+export const SEC_F_VEXTRA_UV4_F16: u32 = mex.MEX_SEC_F_VEXTRA_UV4_F16
+export const SEC_F_KNOWN_MASK: u32 = mex.MEX_SEC_F_KNOWN_MASK
+
+export const VEXTRA_UV4_NONE: u32 = mex.MEX_VEXTRA_UV4_NONE
+export const VEXTRA_UV4_F32: u32 = mex.MEX_VEXTRA_UV4_F32
+export const VEXTRA_UV4_F16: u32 = mex.MEX_VEXTRA_UV4_F16
+export const VEXTRA_UV4_UNSUPPORTED: u32 = mex.MEX_VEXTRA_UV4_UNSUPPORTED
+export const VEXTRA_UV4_MALFORMED: u32 = mex.MEX_VEXTRA_UV4_MALFORMED
+export const VEXTRA_OFFSET_NONE: u32 = mex.MEX_VEXTRA_OFFSET_NONE
+
+export type Header = mex.MexHeader
+export type SectionDesc = mex.MexSectionDesc
+export type VertexChunk = mex.MexVertexChunk
+export type MeshletDesc = mex.MexMeshletDesc
+export type MeshletCone = mex.MexMeshletCone
+export type DynamicBound = mex.MexDynamicBound
+export type Vpos = mex.MexVpos
+export type Vattr = mex.MexVattr
+export type Skin2Bone = mex.MexSkin2Bone
+export type Skin4Compact = mex.MexSkin4Compact
+export type Skin4Wide = mex.MexSkin4Wide
+export type MorphDelta = mex.MexMorphDelta
+export type BonePoseDelta = mex.MexBonePoseDelta
+export type Bone = mex.MexBone
+export type RetargetEntry = mex.MexRetargetEntry
+export type Socket = mex.MexSocket
+export type ClipHeader = mex.MexClipHeader
+export type TrackDesc = mex.MexTrackDesc
+export type QuatKey48 = mex.MexQuatKey48
+export type EventHook = mex.MexEventHook
+export type VisemeKey = mex.MexVisemeKey
+export type ExternalRef = mex.MexExternalRef
+export type SdfColliderDesc = mex.MexSdfColliderDesc
+export type BuildSection = mex.MexBuildSection
+export type BuildOpts = mex.MexBuildOpts
+export type SkelExtInput = mex.MexSkelExtInput
+export type VextraView = mex.VextraView
+export type DecodedPos = mex.MexDecodedPos
+export type QuatFrame = mex.MexQuatFrame
+export type SeamSlot = mex.MexSeamSlot
+
+region decode, exec
+	asm [=[	emit_once mex.decode]=]
+
+	function _lower(b: u8): u8
+		if b >= 65 and b <= 90 then return b + 32 end
+		return b
+	end
+
+	function _has_basename(path: *const u8, len: usize, ext_len: usize): bool
+		if path == nil or len <= ext_len then return false end
+		local prev: u8 = path[len - ext_len - 1]
+		return prev ~= 47 and prev ~= 92
+	end
+
+	// Accepts preferred .model and legacy .mex / .mexb extensions (ASCII case-insensitive).
+	export function has_extension(path: *const u8, len: usize): bool
+		if _has_basename(path, len, 6) then
+			if path[len - 6] == 46 and _lower(path[len - 5]) == 109 and _lower(path[len - 4]) == 111 and _lower(path[len - 3]) == 100 and _lower(path[len - 2]) == 101 and _lower(path[len - 1]) == 108 then
+				return true
+			end
+		end
+		if _has_basename(path, len, 5) then
+			if path[len - 5] == 46 and _lower(path[len - 4]) == 109 and _lower(path[len - 3]) == 101 and _lower(path[len - 2]) == 120 and _lower(path[len - 1]) == 98 then
+				return true
+			end
+		end
+		if _has_basename(path, len, 4) then
+			if path[len - 4] == 46 and _lower(path[len - 3]) == 109 and _lower(path[len - 2]) == 101 and _lower(path[len - 1]) == 120 then
+				return true
+			end
+		end
+		return false
+	end
+
+	export function validate(buf: *const u8, len: usize, scratch: *u8, scratch_bytes: usize): i32
+		return mex.mex_validate_mexb(buf, len, scratch, scratch_bytes)
+	end
+
+	export function find_section(buf: *const u8, len: usize, kind: u32, out_sec: *SectionDesc): i32
+		return mex.mex_find_section(buf, len, kind, out_sec)
+	end
+
+	export function header_crc32c(hdr: *const Header): u32
+		return mex.mex_header_crc32c(hdr)
+	end
+
+	export function grid_scale_f32(grid_exp: i32): (f32, i32)
+		local scale, rc = mex.mex_grid_scale_f32(grid_exp)
+		return scale, rc
+	end
+
+	export function verify_grid_scale(grid_exp: i8, scale_f32: f32): bool
+		return mex.mex_verify_grid_scale(grid_exp, scale_f32)
+	end
+
+	export function decode_pos(chunk: *const VertexChunk, vpos: *const Vpos, scale_f32: f32, out_pos: *DecodedPos): i32
+		return mex.mex_lattice_decode_pos(chunk, vpos, scale_f32, out_pos)
+	end
+
+	export function unpack_qtangent32(packed: u32, out_frame: *QuatFrame)
+		mex.mex_unpack_qtangent32(packed, out_frame)
+	end
+
+	export function vextra_view(buf: *const u8, len: usize, out: *VextraView): i32
+		return mex.mex_vextra_view(buf, len, out)
+	end
+
+	export function vextra_borrow_uv4(view: *const VextraView): *const f32
+		return mex.mex_vextra_borrow_uv4(view)
+	end
+
+	export function vextra_unpack_uv4(view: *const VextraView, out: *f32, capacity: usize): i32
+		return mex.mex_vextra_unpack_uv4(view, out, capacity)
+	end
+
+	export function vextra_unpack_sway(view: *const VextraView, out: *f32, capacity: usize): i32
+		return mex.mex_vextra_unpack_sway(view, out, capacity)
+	end
+
+	export function vextra_unpack(view: *const VextraView, sway_out: *f32, sway_capacity: usize, uv4_out: *f32, uv4_capacity: usize): i32
+		return mex.mex_vextra_unpack(view, sway_out, sway_capacity, uv4_out, uv4_capacity)
+	end
+
+	export function validate_confined_hint(ptr: *const u8, len: usize): bool
+		return mex.mex_validate_confined_hint(ptr, len)
+	end
+
+	export function skel_read_ibm(sec_ptr: *const u8, sec: *const SectionDesc, bone_idx: u32, out_ibm16: *f32): i32
+		return mex.mex_skel_read_ibm(sec_ptr, sec, bone_idx, out_ibm16)
+	end
+
+	export function skel_read_name(sec_ptr: *const u8, sec: *const SectionDesc, bone_idx: u32, out_buf: *u8, out_cap: usize): (usize, i32)
+		local n, rc = mex.mex_skel_read_name(sec_ptr, sec, bone_idx, out_buf, out_cap)
+		return n, rc
+	end
+
+	export function bone_name_hash(name_ptr: *const u8, name_len: usize): u32
+		return mex.mex_bone_name_hash(name_ptr, name_len)
+	end
+end
+
+region encode, exec
+	asm [=[	emit_once decode
+	emit_once mex.encode]=]
+
+	export function build(opts: *const BuildOpts, secs: *const BuildSection, sec_count: u32, out_buf: *u8, out_cap: usize): (usize, i32)
+		local n, rc = mex.mex_build_mexb(opts, secs, sec_count, out_buf, out_cap)
+		return n, rc
+	end
+
+	export function encode_vpos(gx: i32, gy: i32, gz: i32, chunk: *const VertexChunk, aux_u16: u16, out_vpos: *Vpos): i32
+		return mex.mex_lattice_encode_vpos(gx, gy, gz, chunk, aux_u16, out_vpos)
+	end
+
+	export function pack_qtangent32(qx: f32, qy: f32, qz: f32, qw: f32, b_sign: f32): u32
+		return mex.mex_pack_qtangent32(qx, qy, qz, qw, b_sign)
+	end
+
+	export function skel_build_extended(inp: *const SkelExtInput, dst: *u8, dst_cap: usize): (usize, i32)
+		local n, rc = mex.mex_skel_build_extended(inp, dst, dst_cap)
+		return n, rc
+	end
+end
+
+region text
+	asm [=[	emit_once decode
+	emit_once encode]=]
+end
