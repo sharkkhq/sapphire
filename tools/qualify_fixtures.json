@@ -7,9 +7,9 @@
       "required": true,
       "description": "Pinned external Unown solver used as the independent proof backend",
       "url": "https://github.com/sharkkhq/unown.git",
-      "commit": "de40a0d37b9beeccd9dfcd63885129ec1526abd3",
-      "tree": "df0c02fa5805fdde5f6f1909209fc8a91f0ceb86",
-      "content_sha256": "9dd8f8160800f3a7c1e37ccd329eb4fb8317b799e734ae4c9f102c0280c72ce2",
+      "commit": "3af699c1702eb4d7b71a5fa925d6da0d6d2a6da1",
+      "tree": "216eed511d93f5087af06541e986460bfc0309c8",
+      "content_sha256": "f953ebdf0b48eb129858f12a36b779862d981327d791357a53cce71b1ff4bcb4",
       "build": {
         "commands": [
           ["make", "hydro"],

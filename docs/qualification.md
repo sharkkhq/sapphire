@@ -23,7 +23,7 @@ By default suites have no deadline. On hosts with GNU `timeout`, `--suite-timeou
 
 | Fixture | Required | Used by |
 |---|---|---|
-| `unown-solver` (`sharkkhq/unown@de40a0d3`, built offline with the candidate's `sapphire` and `hydro`) | yes | `test-fv-crypto-protocol-smt`, `defogger/test_m5_m6_m7_evolution`, `defogger/test_cli_wb_v2`, the `--cross-check` case in `test-prove` |
+| `unown-solver` (`sharkkhq/unown@3af699c1`, built offline with the candidate's `sapphire` and `hydro`) | yes | `test-fv-crypto-protocol-smt`, `defogger/test_m5_m6_m7_evolution`, `defogger/test_cli_wb_v2`, the `--cross-check` case in `test-prove` |
 | Host fonts, `zoneinfo` files and the CA bundle | no | `defogger/test_gui`, `test-std-sfnt`, `test-std-immix-tzif`, `test-std-net-ca-bundle` |
 
 If an optional fixture is missing, unpinned or different from its pin, the run can still qualify. It is listed as a coverage gap. Add a fixture before a suite starts reading a new external file.
@@ -62,5 +62,4 @@ Every registered suite is required to pass. Some suites, however, can exercise l
 
 ## Known blockers
 
-- The pinned `unown-solver` (`de40a0d3`) does not compile with the current in-tree Hydro: `unown/core/hash.hydro:135` reports an invalid unary operand, and `:174` reports an unknown imported function. Re-pin a compatible Unown revision (`python3 tools/qualify_fixtures.py digest --git-dir <repo>/.git --commit <rev>`) or restore compatibility. Until then, qualification fails at `fixture-build:unown-solver`.
 - `tools/qualify_corpus.py` provides the corpus. The [downstream matrix](milestone8-downstream.md) requires separate pinned consumer trees and is not inferred from a corpus pass. If the candidate lacks it, the `corpus` result is missing.
