@@ -1,0 +1,120 @@
+// Layer 1: zero-table UAX #29 extended grapheme cluster boundaries.
+module_version 1, 0, 0
+
+import "utf.hydro" as utf
+
+export struct GraphemeIter
+	src: *const u8
+	len: usize
+	pos: usize
+end
+const assert(sizeof(GraphemeIter) == 24)
+const assert(alignof(GraphemeIter) == 8)
+const assert(offsetof(GraphemeIter, src) == 0)
+const assert(offsetof(GraphemeIter, len) == 8)
+const assert(offsetof(GraphemeIter, pos) == 16)
+
+asm [=[
+assert GraphemeIter.ALIGN == 8
+]=]
+
+region text, align=16
+	asm [=[ emit_once utf.text ]=]
+
+	function _is_control(cp: u32): bool
+		return cp < 0x20 or (cp >= 0x7f and cp <= 0x9f) or cp == 0x200b or cp == 0x2028 or cp == 0x2029
+	end
+
+	function _hangul_kind(cp: u32): u8
+		if (cp >= 0x1100 and cp <= 0x115f) or (cp >= 0xa960 and cp <= 0xa97c) then return 1 end
+		if (cp >= 0x1160 and cp <= 0x11a7) or (cp >= 0xd7b0 and cp <= 0xd7c6) then return 2 end
+		if (cp >= 0x11a8 and cp <= 0x11ff) or (cp >= 0xd7cb and cp <= 0xd7fb) then return 3 end
+		if cp >= 0xac00 and cp <= 0xd7a3 then
+			if (cp - 0xac00) % 28 == 0 then return 4 end
+			return 5
+		end
+		return 0
+	end
+
+	function _is_pictographic(cp: u32): bool
+		return ((cp >= 0x1f000 and cp <= 0x1faff) and not _is_regional(cp)) or (cp >= 0x2600 and cp <= 0x27bf) or (cp >= 0x231a and cp <= 0x23ff)
+	end
+
+	function _is_regional(cp: u32): bool
+		return cp >= 0x1f1e6 and cp <= 0x1f1ff
+	end
+
+	// 1: pictographic followed by Extend*; 2: that sequence followed by ZWJ.
+	function _emoji_state(state: u8, cp: u32): u8
+		if is_grapheme_extend(cp) then
+			if state == 1 then return 1 end
+			return 0
+		end
+		if cp == 0x200d then
+			if state == 1 then return 2 end
+			return 0
+		end
+		if _is_pictographic(cp) then return 1 end
+		return 0
+	end
+
+	function _joins(left: u32, right: u32, emoji: u8, ri_odd: bool): bool
+		if left == 0x0d and right == 0x0a then return true end
+		if _is_control(left) or _is_control(right) then return false end
+		local before = _hangul_kind(left)
+		local after = _hangul_kind(right)
+		if before == 1 and (after == 1 or after == 2 or after == 4 or after == 5) then return true end
+		if (before == 2 or before == 4) and (after == 2 or after == 3) then return true end
+		if (before == 3 or before == 5) and after == 3 then return true end
+		if is_grapheme_extend(right) or right == 0x200d then return true end
+		if emoji == 2 and _is_pictographic(right) then return true end
+		if ri_odd and _is_regional(right) then return true end
+		return false
+	end
+
+	export function grapheme_init(it: *GraphemeIter, src: *const u8, len: usize)
+		if it == nil then return end
+		it.src = src
+		it.len = len
+		it.pos = 0
+	end
+
+	export function grapheme_next(it: *GraphemeIter): (usize, usize)
+		if it == nil or it.src == nil or it.pos >= it.len then return 0, 0 end
+		local start = it.pos
+		local pos = start
+		local left, n = utf.utf8_decode_lossy(&it.src[pos], it.len - pos)
+		pos += n
+		local emoji = _emoji_state(0, left)
+		local ri_odd = _is_regional(left)
+		while pos < it.len do
+			local right, width = utf.utf8_decode_lossy(&it.src[pos], it.len - pos)
+			if not _joins(left, right, emoji, ri_odd) then break end
+			pos += width
+			emoji = _emoji_state(emoji, right)
+			if _is_regional(right) then ri_odd = not ri_odd else ri_odd = false end
+			left = right
+		end
+		it.pos = pos
+		return start, pos - start
+	end
+
+	export function grapheme_count(src: *const u8, len: usize): usize
+		local it: GraphemeIter
+		grapheme_init(&it, src, len)
+		local count: usize = 0
+		while it.pos < it.len and it.src ~= nil do
+			local _, n = grapheme_next(&it)
+			if n == 0 then break end
+			count += 1
+		end
+		return count
+	end
+
+	export function is_grapheme_extend(cp: u32): bool
+		return cp == 0x200c or (cp >= 0x0300 and cp <= 0x036f) or (cp >= 0x1ab0 and cp <= 0x1aff)
+			or (cp >= 0x1dc0 and cp <= 0x1dff) or (cp >= 0x20d0 and cp <= 0x20ff)
+			or (cp >= 0xfe00 and cp <= 0xfe0f) or (cp >= 0xfe20 and cp <= 0xfe2f)
+			or (cp >= 0xe0100 and cp <= 0xe01ef) or (cp >= 0x1f3fb and cp <= 0x1f3ff)
+	end
+end

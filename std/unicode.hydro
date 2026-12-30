@@ -1,22 +1,37 @@
-// Layer 1: streaming RFC 3629 UTF-8, UTF-16, display width and Unicode properties.
+// Layer 1: streaming RFC 3629 UTF-8, UTF-16, UTF-32, display width and Unicode properties.
 module_version 1, 0, 0
 
-export struct Utf8State
-	cp: u32
-	need: u8
-	lo_bound: u8
-	hi_bound: u8
-	_pad: u8
-end
-const assert(sizeof(Utf8State) == 8)
-const assert(alignof(Utf8State) == 4)
-const assert(offsetof(Utf8State, cp) == 0)
-const assert(offsetof(Utf8State, need) == 4)
-const assert(offsetof(Utf8State, lo_bound) == 5)
-const assert(offsetof(Utf8State, hi_bound) == 6)
+import "unicode/utf.hydro" as utf
+
+export from "unicode/utf.hydro" {
+	REPLACEMENT_CHAR, MAX_SCALAR, BOM, Utf8State,
+	is_scalar, is_surrogate, is_high_surrogate, is_low_surrogate,
+	decode_surrogate_pair, encode_surrogate_pair,
+	utf8_encoded_len, utf16_encoded_len, is_utf8_boundary,
+	utf8_has_bom, utf16le_has_bom, utf16be_has_bom,
+	utf8_init, utf8_feed, utf8_feed_resync, utf8_flush,
+	utf8_encode, utf8_encode_bounded,
+	utf8_decode, utf8_decode_lossy, utf8_decode_prev, utf8_count,
+	validate_utf8,
+	utf16le_decode, utf16be_decode, utf16le_decode_lossy, utf16be_decode_lossy,
+	utf16le_encode, utf16be_encode, utf16le_validate, utf16be_validate,
+	utf16le_to_utf8_strict, utf16be_to_utf8_strict,
+	utf16le_to_utf8_lossy, utf16be_to_utf8_lossy,
+	utf16le_to_utf8, utf16be_to_utf8,
+	utf8_to_utf16le_strict, utf8_to_utf16be_strict,
+	utf8_to_utf16le_lossy, utf8_to_utf16be_lossy,
+	utf8_to_utf16le, utf8_to_utf16be,
+	utf8_to_utf16le_z, utf8_to_utf16le_z_lossy,
+	utf8_to_utf32, utf8_to_utf32_lossy, utf32_to_utf8, utf32_to_utf8_lossy,
+	utf16le_to_utf32, utf16be_to_utf32, utf32_to_utf16le, utf32_to_utf16be,
+	validate_utf8_simd
+}
 
 asm [=[
-assert Utf8State.ALIGN == 4
+if_arch x86_64
+	// hydro: function validate_utf8_avx2(ptr: *const u8, len: usize): bool
+	alias validate_utf8_avx2 = utf.validate_utf8_avx2
+end
 ]=]
 
 asm [=[
@@ -191,113 +206,9 @@ _wc_wide_tbl:
 end
 
 region text, align=16
-
-export function utf8_init(st: *Utf8State)
-	if st ~= nil then
-		st.cp = 0
-		st.need = 0
-		st.lo_bound = 0
-		st.hi_bound = 0
-		st._pad = 0
-	end
-end
-
-export function utf8_feed(st: *Utf8State, byte: u8): i64
-	local value, consumed = utf8_feed_resync(st, byte)
-	return value
-end
-
-export function utf8_feed_resync(st: *Utf8State, byte: u8): (i64, bool)
-	if st == nil then return 0xfffd, true end
-	local b = byte as u32
-	local need = st.need as u32
-	if need == 0 then
-		if b < 0x80 then return b as i64, true end
-		if b >= 0xc2 and b <= 0xdf then
-			st.cp = b & 0x1f
-			st.need = 1
-			st.lo_bound = 0x80
-			st.hi_bound = 0xbf
-			return -1, true
-		end
-		if b >= 0xe0 and b <= 0xef then
-			st.cp = b & 0x0f
-			st.need = 2
-			st.lo_bound = 0x80
-			st.hi_bound = 0xbf
-			if b == 0xe0 then st.lo_bound = 0xa0 end
-			if b == 0xed then st.hi_bound = 0x9f end
-			return -1, true
-		end
-		if b >= 0xf0 and b <= 0xf4 then
-			st.cp = b & 7
-			st.need = 3
-			st.lo_bound = 0x80
-			st.hi_bound = 0xbf
-			if b == 0xf0 then st.lo_bound = 0x90 end
-			if b == 0xf4 then st.hi_bound = 0x8f end
-			return -1, true
-		end
-		return 0xfffd, true
-	end
-	if b < (st.lo_bound as u32) or b > (st.hi_bound as u32) then
-		utf8_init(st)
-		return 0xfffd, false
-	end
-	local cp = (st.cp << 6) | (b & 0x3f)
-	need -= 1
-	if need == 0 then
-		utf8_init(st)
-		return cp as i64, true
-	end
-	st.cp = cp
-	st.need = need as u8
-	st.lo_bound = 0x80
-	st.hi_bound = 0xbf
-	return -1, true
-end
-
-export function utf8_flush(st: *Utf8State): i64
-	if st == nil or st.need == 0 then return -1 end
-	utf8_init(st)
-	return 0xfffd
-end
-
-export function utf8_encode(cp: u32, out_buf: *u8): usize
-	return utf8_encode_bounded(cp, out_buf, 4)
-end
-
-export function utf8_encode_bounded(cp: u32, out_buf: *u8, cap: usize): usize
-	if out_buf == nil then return 0 end
-	if cp < 0x80 then
-		if cap < 1 then return 0 end
-		out_buf[0] = cp as u8
-		return 1
-	end
-	if cp < 0x800 then
-		if cap < 2 then return 0 end
-		out_buf[0] = ((cp >> 6) | 0xc0) as u8
-		out_buf[1] = ((cp & 0x3f) | 0x80) as u8
-		return 2
-	end
-	if cp < 0x10000 then
-		if cp >= 0xd800 and cp <= 0xdfff then return 0 end
-		if cap < 3 then return 0 end
-		out_buf[0] = ((cp >> 12) | 0xe0) as u8
-		out_buf[1] = (((cp >> 6) & 0x3f) | 0x80) as u8
-		out_buf[2] = ((cp & 0x3f) | 0x80) as u8
-		return 3
-	end
-	if cp <= 0x10ffff then
-		if cap < 4 then return 0 end
-		out_buf[0] = ((cp >> 18) | 0xf0) as u8
-		out_buf[1] = (((cp >> 12) & 0x3f) | 0x80) as u8
-		out_buf[2] = (((cp >> 6) & 0x3f) | 0x80) as u8
-		out_buf[3] = ((cp & 0x3f) | 0x80) as u8
-		return 4
-	end
-	return 0
-end
+asm [=[
+	emit_once utf.text
+]=]
 
 export function display_width(cp: u32): i64
 	if cp < 0x20 then return 0 end
@@ -329,122 +240,6 @@ export function display_width(cp: u32): i64
 		else return 2 end
 	end
 	return 1
-end
-
-export function utf16le_to_utf8(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
-	return _utf16_to_utf8(src, src_bytes, dst, dst_cap, false)
-end
-
-export function utf16be_to_utf8(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
-	return _utf16_to_utf8(src, src_bytes, dst, dst_cap, true)
-end
-
-function _utf16_to_utf8(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize, big: bool): usize
-	if src == nil or src_bytes == 0 or dst == nil or dst_cap == 0 then return 0 end
-	local i: usize = 0
-	local written: usize = 0
-	if src_bytes >= 2 then
-		local bom = (src[0] as u32) | ((src[1] as u32) << 8)
-		if big then bom = ((src[0] as u32) << 8) | (src[1] as u32) end
-		if bom == 0xfeff then i = 2 end
-	end
-	while i < src_bytes do
-		local cp: u32 = 0xfffd
-		if src_bytes - i < 2 then
-			i += 1
-		else
-			cp = (src[i] as u32) | ((src[i + 1] as u32) << 8)
-			if big then cp = ((src[i] as u32) << 8) | (src[i + 1] as u32) end
-			i += 2
-			if cp >= 0xd800 and cp <= 0xdbff then
-				if src_bytes - i >= 2 then
-					local next = (src[i] as u32) | ((src[i + 1] as u32) << 8)
-					if big then next = ((src[i] as u32) << 8) | (src[i + 1] as u32) end
-					if next >= 0xdc00 and next <= 0xdfff then
-						cp = 0x10000 + ((cp - 0xd800) << 10) + (next - 0xdc00)
-						i += 2
-					else cp = 0xfffd end
-				else cp = 0xfffd end
-			elseif cp >= 0xdc00 and cp <= 0xdfff then cp = 0xfffd end
-		end
-		local n = utf8_encode_bounded(cp, &dst[written], dst_cap - written)
-		if n == 0 then break end
-		written += n
-	end
-	return written
-end
-
-export function utf8_to_utf16le(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
-	if src == nil or src_bytes == 0 or dst == nil or dst_cap == 0 then return 0 end
-	local state: Utf8State
-	utf8_init(&state)
-	local i: usize = 0
-	local written: usize = 0
-	while i < src_bytes do
-		local cp, consumed = utf8_feed_resync(&state, src[i])
-		if consumed then i += 1 end
-		if cp ~= -1 then
-			local value = cp as u32
-			if value < 0x10000 then
-				if dst_cap - written < 2 then return written end
-				dst[written] = value as u8
-				dst[written + 1] = (value >> 8) as u8
-				written += 2
-			else
-				if dst_cap - written < 4 then return written end
-				value -= 0x10000
-				local high = 0xd800 | (value >> 10)
-				local low = 0xdc00 | (value & 0x3ff)
-				dst[written] = high as u8
-				dst[written + 1] = (high >> 8) as u8
-				dst[written + 2] = low as u8
-				dst[written + 3] = (low >> 8) as u8
-				written += 4
-			end
-		end
-	end
-	if utf8_flush(&state) ~= -1 and dst_cap - written >= 2 then
-		dst[written] = 0xfd
-		dst[written + 1] = 0xff
-		written += 2
-	end
-	return written
-end
-
-export function validate_utf8(ptr: *const u8, len: usize): bool
-	if len == 0 then return true end
-	if ptr == nil then return false end
-	local i: usize = 0
-	while i < len do
-		if ptr[i] < 0x80 then i += 1; continue end
-		local lead = ptr[i] as u32
-		if lead < 0xc2 or lead > 0xf4 then return false end
-		if lead <= 0xdf then
-			if len - i < 2 or (ptr[i + 1] & 0xc0) ~= 0x80 then return false end
-			i += 2
-		elseif lead <= 0xef then
-			if len - i < 3 then return false end
-			local b = ptr[i + 1] as u32
-			if lead == 0xe0 then
-				if b < 0xa0 or b > 0xbf then return false end
-			elseif lead == 0xed then
-				if b < 0x80 or b > 0x9f then return false end
-			elseif (b & 0xc0) ~= 0x80 then return false end
-			if (ptr[i + 2] & 0xc0) ~= 0x80 then return false end
-			i += 3
-		else
-			if len - i < 4 then return false end
-			local b = ptr[i + 1] as u32
-			if lead == 0xf0 then
-				if b < 0x90 or b > 0xbf then return false end
-			elseif lead == 0xf4 then
-				if b < 0x80 or b > 0x8f then return false end
-			elseif (b & 0xc0) ~= 0x80 then return false end
-			if (ptr[i + 2] & 0xc0) ~= 0x80 or (ptr[i + 3] & 0xc0) ~= 0x80 then return false end
-			i += 4
-		end
-	end
-	return true
 end
 end
 
@@ -1424,132 +1219,19 @@ elseif_arch x86_64
 end
 ]=]
 
-// The vector validators only touch v0/xmm0; preserve the assembly ABI used by TOML.
-asm [=[
-if_arch aarch64
-	contract validate_utf8_simd
-		inputs abi.arg0, abi.arg1
-		outputs abi.ret0
-		clobbers abi.volatile_gp, v0, flags
-		stack_net 0
-	end
-else
-	contract validate_utf8_simd
-		inputs abi.arg0, abi.arg1
-		outputs abi.ret0
-		clobbers abi.volatile_gp, xmm0, flags
-		stack_net 0
-	end
-	if_arch x86_64
-		contract validate_utf8_avx2
-			inputs abi.arg0, abi.arg1
-			outputs abi.ret0
-			clobbers abi.volatile_gp, ymm0, flags
-			stack_net 0
-		end
-	end
-end
-]=]
 region text_simd
-
-export function validate_utf8_simd(ptr: *const u8, len: usize): bool
-	if len == 0 then return true end
-	if ptr == nil then return false end
-	local i: usize = 0
-	while i < len do
-		if len - i >= 16 then
-			local p = (ptr as usize + i) as *const u8x16
-			local mask = movemask(p[0])
-			if mask == 0 then i += 16; continue end
-			i += ctz64(mask as u64) as usize
-		end
-		if ptr[i] < 0x80 then i += 1; continue end
-		local lead = ptr[i] as u32
-		if lead < 0xc2 or lead > 0xf4 then return false end
-		if lead <= 0xdf then
-			if len - i < 2 or (ptr[i + 1] & 0xc0) ~= 0x80 then return false end
-			i += 2
-		elseif lead <= 0xef then
-			if len - i < 3 then return false end
-			local b = ptr[i + 1] as u32
-			if lead == 0xe0 then
-				if b < 0xa0 or b > 0xbf then return false end
-			elseif lead == 0xed then
-				if b < 0x80 or b > 0x9f then return false end
-			elseif (b & 0xc0) ~= 0x80 then return false end
-			if (ptr[i + 2] & 0xc0) ~= 0x80 then return false end
-			i += 3
-		else
-			if len - i < 4 then return false end
-			local b = ptr[i + 1] as u32
-			if lead == 0xf0 then
-				if b < 0x90 or b > 0xbf then return false end
-			elseif lead == 0xf4 then
-				if b < 0x80 or b > 0x8f then return false end
-			elseif (b & 0xc0) ~= 0x80 then return false end
-			if (ptr[i + 2] & 0xc0) ~= 0x80 or (ptr[i + 3] & 0xc0) ~= 0x80 then return false end
-			i += 4
-		end
-	end
-	return true
-end
+asm [=[
+	emit_once utf.text_simd
+]=]
 end
 
 asm [=[
 if_arch x86_64
 ]=]
 region text_avx2, exec, requires=avx2, align=16
-
-export function validate_utf8_avx2(ptr: *const u8, len: usize): bool
-	defer do
-		asm portable (clobber()) [=[
-			if_arch x86_64
-				vzeroupper
-			elseif_arch aarch64
-				nop
-			end
-		]=]
-	end
-	if len == 0 then return true end
-	if ptr == nil then return false end
-	local i: usize = 0
-	while i < len do
-		if len - i >= 32 then
-			local p = (ptr as usize + i) as *const u8x32
-			local mask = movemask(p[0])
-			if mask == 0 then i += 32; continue end
-			i += ctz64(mask as u64) as usize
-		end
-		if ptr[i] < 0x80 then i += 1; continue end
-		local lead = ptr[i] as u32
-		if lead < 0xc2 or lead > 0xf4 then return false end
-		if lead <= 0xdf then
-			if len - i < 2 or (ptr[i + 1] & 0xc0) ~= 0x80 then return false end
-			i += 2
-		elseif lead <= 0xef then
-			if len - i < 3 then return false end
-			local b = ptr[i + 1] as u32
-			if lead == 0xe0 then
-				if b < 0xa0 or b > 0xbf then return false end
-			elseif lead == 0xed then
-				if b < 0x80 or b > 0x9f then return false end
-			elseif (b & 0xc0) ~= 0x80 then return false end
-			if (ptr[i + 2] & 0xc0) ~= 0x80 then return false end
-			i += 3
-		else
-			if len - i < 4 then return false end
-			local b = ptr[i + 1] as u32
-			if lead == 0xf0 then
-				if b < 0x90 or b > 0xbf then return false end
-			elseif lead == 0xf4 then
-				if b < 0x80 or b > 0x8f then return false end
-			elseif (b & 0xc0) ~= 0x80 then return false end
-			if (ptr[i + 2] & 0xc0) ~= 0x80 or (ptr[i + 3] & 0xc0) ~= 0x80 then return false end
-			i += 4
-		end
-	end
-	return true
-end
+asm [=[
+	emit_once utf.text_avx2
+]=]
 end
 asm [=[
 end

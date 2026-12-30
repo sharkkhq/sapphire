@@ -468,7 +468,12 @@ end
 
 export function utf8_to_utf16le_z(src: *const u8, src_bytes: usize, dst: *u16, dst_units: usize): (usize, bool)
 	if dst == nil or dst_units == 0 then return 0, false end
-	local bytes, ok = utf8_to_utf16le_strict(src, src_bytes, dst as *u8, (dst_units - 1) * 2)
+	local max_units = dst_units - 1
+	if max_units > 0x7fffffffffffffff then
+		dst[0] = 0
+		return 0, false
+	end
+	local bytes, ok = utf8_to_utf16le_strict(src, src_bytes, dst as *u8, max_units * 2)
 	local written = bytes / 2
 	dst[written] = 0
 	return written, ok
@@ -476,7 +481,12 @@ end
 
 export function utf8_to_utf16le_z_lossy(src: *const u8, src_bytes: usize, dst: *u16, dst_units: usize): (usize, bool)
 	if dst == nil or dst_units == 0 then return 0, false end
-	local bytes, ok = utf8_to_utf16le_lossy(src, src_bytes, dst as *u8, (dst_units - 1) * 2)
+	local max_units = dst_units - 1
+	if max_units > 0x7fffffffffffffff then
+		dst[0] = 0
+		return 0, false
+	end
+	local bytes, ok = utf8_to_utf16le_lossy(src, src_bytes, dst as *u8, max_units * 2)
 	local written = bytes / 2
 	dst[written] = 0
 	return written, ok

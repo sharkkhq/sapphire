@@ -12,6 +12,22 @@ for abi in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
 	echo "$abi: 0-byte import"
 done
 
+"${SAPPHIRE:-./sapphire}" check \
+	--target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 \
+	--check-unemitted --std-pin --pin-safe --lint --fmt --contracts --failures-only \
+	std/unicode/utf.hydro
+
+cat > "$work/both_emit.asm" <<'ASM'
+import "std/unicode.hydro" as uni
+import "std/unicode/utf.hydro" as utf
+emit uni.rodata
+emit utf.text
+emit uni.text
+ASM
+for abi in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
+	"${SAPPHIRE:-./sapphire}" build -t "$abi" "$work/both_emit.asm" -o "$work/both_$abi.bin"
+done
+
 cat > "$work/test.hydro" <<'HYDRO'
 import "std/unicode/utf.hydro" as utf
 
@@ -75,6 +91,18 @@ export function main(argc: u64, argv: **const u8, envp: **const u8): i64
 	if clean or strict ~= 3 or not done or repaired ~= 6 or p[5] ~= 0xbd then return 17 end
 	local zero, accepted = utf.utf8_to_utf16be_strict(nil, 0, nil, 0)
 	if not accepted or zero ~= 0 then return 18 end
+	wide[0] = 42
+	local wrap_u, wrap_ok = utf.utf8_to_utf16le_z(&p[8], 1, &wide[0], 0x8000000000000001)
+	if wrap_ok or wrap_u ~= 0 or wide[0] ~= 0 then return 19 end
+	local st: utf.Utf8State
+	utf.utf8_init(&st)
+	local s0, c0 = utf.utf8_feed_resync(&st, 0xe2)
+	local s1, c1 = utf.utf8_feed_resync(&st, 0x82)
+	local s2, c2 = utf.utf8_feed_resync(&st, 0xac)
+	if s0 ~= -1 or not c0 or s1 ~= -1 or not c1 or s2 ~= 0x20ac or not c2 then return 20 end
+	local s3 = utf.utf8_feed(&st, 0xe2)
+	local sf = utf.utf8_flush(&st)
+	if s3 ~= -1 or sf ~= 0xfffd or utf.utf8_flush(&st) ~= -1 then return 21 end
 	return 0
 end
 end
