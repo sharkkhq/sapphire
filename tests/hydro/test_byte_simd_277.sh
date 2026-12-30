@@ -187,13 +187,10 @@ check_negative() {
 }
 
 check_negative unary_neg 'region text function f(a: u8x16): u8x16 return -a end end'
-check_negative binary_add 'region text function f(a: u8x16): u8x16 return a + a end end'
 check_negative vector_eq 'region text function f(a: u8x16): bool return a == a end end'
 check_negative compound 'region text function f(a: u8x16): u8x16 a += a; return a end end'
 check_negative swizzle 'region text function f(a: u8x16): u8 return a.x end end'
 check_negative dot 'region text function f(a: u8x16): u8 return dot(a, a) end end'
-check_negative min 'region text function f(a: u8x16): u8x16 return min(a, a) end end'
-check_negative max 'region text function f(a: u8x16): u8x16 return max(a, a) end end'
 check_negative clamp 'region text function f(a: u8x16): u8x16 return clamp(a, 0, 1) end end'
 check_negative ret32 'region text function f(): u8x32 return u8x32(0) end end'
 check_negative ret2_32 'region text function f(): (u64, u8x32) return 1, u8x32(0) end end'

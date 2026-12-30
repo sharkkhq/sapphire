@@ -3969,7 +3969,107 @@ _packed_op:
 			line = mem32[a1 + defs.AstNode.line]
 			tmp = a3
 			other = mem32[a2 + defs.TypeDesc.elem]
+			// SSE2 fixups: 1 biases unsigned halfwords, 2 joins dword comparisons.
+			index = 0
 			arrangement = a64_enc.ARR_4S
+			match tmp
+				when defs.OP_BITAND, defs.OP_BITOR, defs.OP_BITXOR goto .integer
+			end
+			match other
+				when defs.TY_ID_F64 then
+					arrangement = a64_enc.ARR_2D
+					match tmp
+						when defs.OP_ADD then
+							addr @a1, ext.ext_mn_fadd
+							addr @a2, x86_simd.s_addpd
+						when defs.OP_SUB then
+							addr @a1, ext.ext_mn_fsub
+							addr @a2, x86_simd.s_subpd
+						when defs.OP_MUL then
+							addr @a1, ext.ext_mn_fmul
+							addr @a2, x86_simd.s_mulpd
+						when defs.OP_DIV then
+							addr @a1, ext.ext_mn_fdiv
+							addr @a2, x86_simd.s_divpd
+						when defs.INTR_VEC_MIN then
+							addr @a1, a64_simd.m_fminnm
+							addr @a2, x86_simd.s_minpd
+						when defs.INTR_VEC_MAX then
+							addr @a1, a64_simd.m_fmaxnm
+							addr @a2, x86_simd.s_maxpd
+						else goto .bad
+					end
+					goto .emit
+				when defs.TY_ID_I64 then
+					arrangement = a64_enc.ARR_2D
+					match tmp
+						when defs.OP_ADD then
+							addr @a1, ext.ext_mn_add
+							addr @a2, x86_simd.s_paddq
+						when defs.OP_SUB then
+							addr @a1, ext.ext_mn_sub
+							addr @a2, x86_simd.s_psubq
+						when defs.OP_EQ then
+							addr @a1, a64_simd.m_cmeq
+							addr @a2, x86_simd.s_pcmpeqd
+							index = 2
+						else goto .bad
+					end
+					goto .emit
+				when defs.TY_ID_I16, defs.TY_ID_U16 then
+					arrangement = a64_enc.ARR_8H
+					match tmp
+						when defs.OP_ADD then
+							addr @a1, ext.ext_mn_add
+							addr @a2, x86_simd.s_paddw
+						when defs.OP_SUB then
+							addr @a1, ext.ext_mn_sub
+							addr @a2, x86_simd.s_psubw
+						when defs.OP_MUL then
+							addr @a1, ext.ext_mn_mul
+							addr @a2, x86_simd.s_pmullw
+						when defs.OP_EQ then
+							addr @a1, a64_simd.m_cmeq
+							addr @a2, x86_simd.s_pcmpeqw
+						when defs.INTR_VEC_MIN then
+							addr @a1, a64_simd.m_smin
+							addr @a2, x86_simd.s_pminsw
+							if other == defs.TY_ID_U16 then
+								addr @a1, a64_simd.m_umin
+								index = 1
+							end
+						when defs.INTR_VEC_MAX then
+							addr @a1, a64_simd.m_smax
+							addr @a2, x86_simd.s_pmaxsw
+							if other == defs.TY_ID_U16 then
+								addr @a1, a64_simd.m_umax
+								index = 1
+							end
+						else goto .bad
+					end
+					goto .emit
+				when defs.TY_ID_U8 then
+					arrangement = a64_enc.ARR_16B
+					match tmp
+						when defs.OP_ADD then
+							addr @a1, ext.ext_mn_add
+							addr @a2, x86_simd.s_paddb
+						when defs.OP_SUB then
+							addr @a1, ext.ext_mn_sub
+							addr @a2, x86_simd.s_psubb
+						when defs.INTR_VEC_MIN then
+							addr @a1, a64_simd.m_umin
+							addr @a2, x86_simd.s_pminub
+						when defs.INTR_VEC_MAX then
+							addr @a1, a64_simd.m_umax
+							addr @a2, x86_simd.s_pmaxub
+						when defs.INTR_CMPEQ then
+							addr @a1, a64_simd.m_cmeq
+							addr @a2, x86_simd.s_pcmpeqb
+						else goto .bad
+					end
+					goto .emit
+			end
 			if other == defs.TY_ID_F32 then
 				match tmp
 					when defs.OP_ADD then
@@ -3994,6 +4094,7 @@ _packed_op:
 						goto .bad
 				end
 			else
+				.integer:
 				match tmp
 					when defs.OP_ADD then
 						addr @a1, ext.ext_mn_add
@@ -4018,10 +4119,9 @@ _packed_op:
 							addr @a1, a64_simd.m_smax
 							addr @a2, x86_simd.s_pmaxsd
 						end
-					when defs.INTR_CMPEQ then
-						arrangement = a64_enc.ARR_16B
+					when defs.OP_EQ then
 						addr @a1, a64_simd.m_cmeq
-						addr @a2, x86_simd.s_pcmpeqb
+						addr @a2, x86_simd.s_pcmpeqd
 					when defs.OP_BITAND then
 						arrangement = a64_enc.ARR_16B
 						addr @a1, ext.ext_mn_and
@@ -4038,6 +4138,7 @@ _packed_op:
 						goto .bad
 				end
 			end
+			.emit:
 			a0 = machine
 			tmp = mem64[state + sapphire.ST_ARCH]
 			if tmp == sapphire.ARCH_AARCH64 then
@@ -4064,11 +4165,83 @@ _packed_op:
 				a2 = line
 				invoke ext_emit.emit_stmt
 			else
+				if index == 1 then
+					insn = a2
+					addr @a1, x86_simd.s_pcmpeqd
+					a2 = (x86_enc.XR_XMM << 8) | 2
+					a3 = a2
+					a4 = line
+					invoke ext_emit._emit_x86_2r
+					a0 = machine
+					addr @a1, x86_simd.s_psllw
+					a2 = (x86_enc.XR_XMM << 8) | 2
+					a3 = 15
+					a4 = line
+					invoke ext_emit._emit_x86_r_imm
+					arrangement = 0
+					while arrangement <u 2 do
+						a0 = machine
+						addr.near @a1, _pxor
+						a2 = x86_enc.XR_XMM << 8
+						a2 += arrangement
+						a3 = (x86_enc.XR_XMM << 8) | 2
+						a4 = line
+						invoke ext_emit._emit_x86_2r
+						arrangement += 1
+					end
+					a0 = machine
+					a2 = insn
+				end
 				a1 = a2
 				a2 = ext.EXT_X86_XR_XMM << 8
 				a3 = (ext.EXT_X86_XR_XMM << 8) | 1
 				a4 = line
 				invoke ext_emit._emit_x86_2r
+				if index == 1 then
+					addr.near @a1, _pxor
+					a3 = (x86_enc.XR_XMM << 8) | 2
+					goto .finish_sse
+				elseif index == 2 then
+					a0 = machine
+					addr @a1, x86_simd.s_pshufd
+					a2 = 3
+					a3 = line
+					invoke ext_emit.alloc_x86
+					insn = r0
+					a0 = insn
+					a0 += x86_enc.XI_OPS
+					a1 = x86_enc.XR_XMM
+					a2 = 1
+					a3 = line
+					invoke ext_emit.xop_reg
+					a0 = insn
+					a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+					a1 = x86_enc.XR_XMM
+					a2 = 0
+					a3 = line
+					invoke ext_emit.xop_reg
+					a0 = 0xb1
+					a1 = 0
+					a2 = line
+					a3 = mem64[machine + ext.EC_FILE]
+					invoke expr.make_int
+					a1 = r0
+					a0 = insn
+					a0 += x86_enc.XI_OPS + 2 * x86_enc.XO_SIZE
+					a2 = line
+					invoke ext_emit.xop_imm
+					a0 = machine
+					a1 = insn
+					a2 = line
+					invoke ext_emit.emit_stmt
+					addr.near @a1, _pand
+					a3 = (x86_enc.XR_XMM << 8) | 1
+					.finish_sse:
+					a0 = machine
+					a2 = x86_enc.XR_XMM << 8
+					a4 = line
+					invoke ext_emit._emit_x86_2r
+				end
 			end
 			r0 = 1
 			goto .done
@@ -4091,22 +4264,32 @@ _stage_vector:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0
 		let f @ abi.s0, base @ abi.s1, count @ abi.s2, cur @ abi.s3, index @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(splat: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(splat: u64, element: u64), align 16
 			f = a0
 			cur = a1
 			base = a2
 			count = a3
 			index = 0
+			mem64[stack + frame.element] = index
 			invoke node
 			tmp = mem32[r0 + defs.AstNode.kind]
 			if tmp == defs.NK_CALL then
 				tmp = mem32[r0 + defs.AstNode.op]
 				if tmp == defs.INTR_VEC_CTOR then
+					tmp = mem32[r0 + defs.AstNode.type_id]
+					mem64[stack + frame.element] = tmp
 					cur = mem32[r0 + defs.AstNode.b]
 					tmp = mem32[r0 + defs.AstNode.c]
 					if tmp == 1 then
 						goto .operand
-					elseif tmp ~= count then
+					end
+					// Compare constructor width in words, not logical lanes.
+					a0 = mem64[stack + frame.element]
+					match a0
+						when defs.TY_ID_I64X2, defs.TY_ID_F64X2 then
+							tmp <<= 1
+					end
+					if tmp ~= count then
 						goto .bad
 					end
 					tmp = 0
@@ -4185,15 +4368,49 @@ _stage_vector:
 					a1 = cur
 					invoke node
 					cur = mem32[r0 + defs.AstNode.next]
+					tmp = mem64[stack + frame.element]
+					match tmp
+						when defs.TY_ID_I16X8, defs.TY_ID_U16X8 then
+							// Form one repeated word without propagating sign bits.
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_AMP
+							a2 = mem64[f + Function.second]
+							a3 = 65535
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_ri
+							a0 = mem64[f + Function.machine]
+							a1 = mem64[f + Function.first]
+							a2 = mem64[f + Function.second]
+							a3 = mem64[f + Function.line]
+							invoke ext_emit.emit_copy
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_SHL
+							a2 = mem64[f + Function.first]
+							a3 = 16
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_ri
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_PIPE
+							a2 = mem64[f + Function.second]
+							a3 = mem64[f + Function.first]
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_rr
+					end
 				end
 				.store:
 				a0 = f
 				a1 = index
 				a1 <<= 2
+				a3 = LANE | 1
+				tmp = mem64[stack + frame.element]
+				match tmp
+					when defs.TY_ID_I64X2, defs.TY_ID_F64X2 then
+						a3 = 1
+						index += 1
+				end
 				a1 += base
 				a1 += STACK_HOME
 				a2 = mem64[f + Function.second]
-				a3 = LANE | 1
 				invoke transfer
 				if r0 == 0 then
 					goto .done
@@ -5677,7 +5894,11 @@ _vector:
 						goto .byte_value
 					end
 				elseif tmp == defs.NK_CALL then
-					if other >=u defs.INTR_SHUFFLE then
+					if other == defs.INTR_VEC_MIN then
+						goto .byte_value
+					elseif other == defs.INTR_VEC_MAX then
+						goto .byte_value
+					elseif other >=u defs.INTR_SHUFFLE then
 						.byte_value:
 						a0 = f
 						a1 = mem64[stack + frame.id]

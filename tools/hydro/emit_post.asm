@@ -2601,8 +2601,10 @@ emit_body:
                     a0 = mem64[stack + frame.best_score]
                     invoke emit_slots.repr_type
                     tmp = mem32[r0 + defs.TypeDesc.kind]
-                    tmp2 = mem32[r0 + defs.TypeDesc.count]
                     if tmp == defs.TY_VEC then
+                        a0 := r0
+                        invoke emit_vec.storage_lanes
+                        tmp2 := r0
                         if tmp2 >u 2 then
                             mem64[stack + frame.tmp_val] = tmp2
                             a0 = 0
@@ -2671,8 +2673,9 @@ emit_body:
                 tmp2 = mem32[r0 + defs.TypeDesc.size]
                 if tmp == defs.TY_VEC then
                     if tmp2 >u 8 then
-                        tmp2 = mem32[r0 + defs.TypeDesc.count]
-                        mem64[stack + frame.tmp_val] = tmp2
+                        a0 := r0
+                        invoke emit_vec.storage_lanes
+                        mem64[stack + frame.tmp_val] = r0
                         addr.near @a0, codegen.s_t0_mov_a_pfx
                         invoke hsys.out_cstr
                         a0 := s_n

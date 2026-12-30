@@ -3010,6 +3010,14 @@ hydro_type:
                     addr.near @a0, codegen.s_hty_u32x3
                 when defs.TY_ID_U32X4 then
                     addr.near @a0, codegen.s_hty_u32x4
+                when defs.TY_ID_I16X8 then
+                    addr.near @a0, sema.t_i16x8
+                when defs.TY_ID_U16X8 then
+                    addr.near @a0, sema.t_u16x8
+                when defs.TY_ID_I64X2 then
+                    addr.near @a0, sema.t_i64x2
+                when defs.TY_ID_F64X2 then
+                    addr.near @a0, sema.t_f64x2
                 when defs.TY_ID_U8X16 then
                     addr.near @a0, codegen.s_hty_u8x16
                 else

@@ -1,6 +1,27 @@
 // tools/hydro/emit_vec.asm — Fixed SIMD vector (f32x2..4, i32x2..4, u32x2..4) codegen helpers
 // ---- Issue #164: Fixed SIMD Vector Codegen Helpers (volatile xmm0..xmm3 / v0..v3 only) ----
 
+// Transfer widths use 32-bit words except for the byte-vector paths.
+contract storage_lanes
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.t0, flags
+	stack_net 0
+end
+align 4
+storage_lanes:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0
+		kind = mem32[a0 + defs.TypeDesc.elem]
+		if kind == defs.TY_ID_U8 then
+			r0 = mem32[a0 + defs.TypeDesc.count]
+		else
+			r0 = mem32[a0 + defs.TypeDesc.size]
+			r0 >>= 2
+		end
+		ret
+	end
+
 // emit_vec_load_ptr(vreg: arg0 [0..1], base_is_t1: arg1 [0=t0, 1=t1], lanes: arg2 [2..4])
 contract emit_vec_load_ptr
     inputs    abi.arg0, abi.arg1, abi.arg2, state
@@ -264,6 +285,59 @@ emit_vec_alu:
             s_el := a1
             s_n := a2
             s_vd := a3
+            match s_op
+                when defs.OP_BITAND then
+                    addr.near @a0, codegen.s_byte_and16
+                    goto .packed
+                when defs.OP_BITOR then
+                    addr.near @a0, codegen.s_byte_or16
+                    goto .packed
+                when defs.OP_BITXOR then
+                    addr.near @a0, codegen.s_byte_xor16
+                    goto .packed
+                when defs.OP_EQ then
+                    match s_el
+                        when defs.TY_ID_I16, defs.TY_ID_U16 then
+                            addr.near @a0, codegen.s_vec_h_cmeq
+                        when defs.TY_ID_I64 then
+                            addr.near @a0, codegen.s_vec_q_cmeq
+                        else
+                            addr.near @a0, codegen.s_vec_w_cmeq
+                    end
+                    goto .packed
+            end
+            match s_el
+                when defs.TY_ID_I16, defs.TY_ID_U16 then
+                    match s_op
+                        when defs.OP_ADD then
+                            addr.near @a0, codegen.s_vec_h_add
+                        when defs.OP_SUB then
+                            addr.near @a0, codegen.s_vec_h_sub
+                        when defs.OP_MUL then
+                            addr.near @a0, codegen.s_vec_h_mul
+                    end
+                    goto .packed
+                when defs.TY_ID_I64 then
+                    match s_op
+                        when defs.OP_ADD then
+                            addr.near @a0, codegen.s_vec_q_add
+                        when defs.OP_SUB then
+                            addr.near @a0, codegen.s_vec_q_sub
+                    end
+                    goto .packed
+                when defs.TY_ID_F64 then
+                    match s_op
+                        when defs.OP_ADD then
+                            addr.near @a0, codegen.s_vec_d_fadd
+                        when defs.OP_SUB then
+                            addr.near @a0, codegen.s_vec_d_fsub
+                        when defs.OP_MUL then
+                            addr.near @a0, codegen.s_vec_d_fmul
+                        when defs.OP_DIV then
+                            addr.near @a0, codegen.s_vec_d_fdiv
+                    end
+                    goto .packed
+            end
             if s_el == defs.TY_ID_F32 then
                 match s_op
                 when defs.OP_ADD then
@@ -275,6 +349,7 @@ emit_vec_alu:
                 else
                     addr.near @a0, codegen.s_vec_fdiv
                 end
+                .packed:
                 invoke hsys.out_cstr
                 goto .done
             end
@@ -414,6 +489,30 @@ emit_vec_minmax:
                     addr.near @a0, codegen.s_vec_fmin
                 else
                     addr.near @a0, codegen.s_vec_fmax
+                end
+            elseif a1 == defs.TY_ID_U8 then
+                if a0 == 0 then
+                    addr.near @a0, codegen.s_vec_b_umin
+                else
+                    addr.near @a0, codegen.s_vec_b_umax
+                end
+            elseif a1 == defs.TY_ID_I16 then
+                if a0 == 0 then
+                    addr.near @a0, codegen.s_vec_h_smin
+                else
+                    addr.near @a0, codegen.s_vec_h_smax
+                end
+            elseif a1 == defs.TY_ID_U16 then
+                if a0 == 0 then
+                    addr.near @a0, codegen.s_vec_h_umin
+                else
+                    addr.near @a0, codegen.s_vec_h_umax
+                end
+            elseif a1 == defs.TY_ID_F64 then
+                if a0 == 0 then
+                    addr.near @a0, codegen.s_vec_d_fminnm
+                else
+                    addr.near @a0, codegen.s_vec_d_fmaxnm
                 end
             elseif a1 == defs.TY_ID_I32 then
                 if a0 == 0 then
@@ -812,8 +911,20 @@ emit_simple_vec_rhs_v1:
             a0 := r0
             a1 := r1
             invoke emit_slots.load_rhs_t0
-            a0 = 1
-            invoke emit_vec_splat_t0
+            kind = mem32[s_np + defs.AstNode.type_id]
+            match kind
+                when defs.TY_ID_I16X8, defs.TY_ID_U16X8 then
+                    addr.near @a0, codegen.s_vec_h_splat_1
+                when defs.TY_ID_I64X2, defs.TY_ID_F64X2 then
+                    addr.near @a0, codegen.s_vec_q_splat_1
+                when defs.TY_ID_U8X16 then
+                    addr.near @a0, codegen.s_vec_b_splat_1
+                else
+                    a0 = 1
+                    invoke emit_vec_splat_t0
+                    goto .done
+            end
+            invoke hsys.out_cstr
         .done:
         end
         ret
@@ -917,8 +1028,9 @@ vec_expr:
             invoke sema.type_ptr
             kind = mem32[r0 + defs.TypeDesc.elem]
             mem64[stack + frame.el] = kind
-            kind = mem32[r0 + defs.TypeDesc.count]
-            mem64[stack + frame.lanes] = kind
+            a0 := r0
+            invoke storage_lanes
+            mem64[stack + frame.lanes] = r0
 
             kind = mem32[s_np + defs.AstNode.kind]
 
@@ -1231,6 +1343,10 @@ vec_expr:
                                 addr.near @a0, codegen.s_byte_or16
                             when defs.OP_BITXOR then
                                 addr.near @a0, codegen.s_byte_xor16
+                            when defs.OP_ADD then
+                                addr.near @a0, codegen.s_vec_b_add
+                            when defs.OP_SUB then
+                                addr.near @a0, codegen.s_vec_b_sub
                             when defs.INTR_CMPEQ then
                                 addr.near @a0, codegen.s_byte_eq16
                             else
@@ -1278,11 +1394,20 @@ vec_expr:
                                 else
                                     addr.near @a0, codegen.s_vec_bcast32
                                 end
-                                invoke hsys.out_cstr
+                            elseif kind == defs.TY_ID_I16 then
+                                addr.near @a0, codegen.s_vec_h_splat_0
+                            elseif kind == defs.TY_ID_U16 then
+                                addr.near @a0, codegen.s_vec_h_splat_0
+                            elseif kind == defs.TY_ID_I64 then
+                                addr.near @a0, codegen.s_vec_q_splat_0
+                            elseif kind == defs.TY_ID_F64 then
+                                addr.near @a0, codegen.s_vec_q_splat_0
                             else
                                 a0 = 0
                                 invoke emit_vec_splat_t0
+                                goto .done
                             end
+                            invoke hsys.out_cstr
                         end
                         goto .done
                     end
@@ -1359,6 +1484,22 @@ vec_expr:
                                 end
                                 kind = mem64[stack + frame.off]
                                 kind += 1
+                            elseif op == defs.TY_ID_I64 then
+                                goto .wide_lane
+                            elseif op == defs.TY_ID_F64 then
+                                .wide_lane:
+                                if kind == 0 then
+                                    addr.near @a0, codegen.s_st_64
+                                    invoke hsys.out_cstr
+                                else
+                                    addr.near @a0, codegen.s_st64_off
+                                    invoke hsys.out_cstr
+                                    a0 = 8
+                                    invoke hsys.out_u64
+                                    addr.near @a0, codegen.s_spill_e_end
+                                    invoke hsys.out_cstr
+                                end
+                                kind = 8
                             else
                                 if kind == 0 then
                                     addr.near @a0, codegen.s_st_32

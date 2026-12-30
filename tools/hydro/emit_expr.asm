@@ -5158,7 +5158,9 @@ call_raw:
                             invoke emit_vec.vec_expr
                             a0 = mem64[stack + frame.rv]
                             invoke emit_slots.repr_type
-                            tmp = mem32[r0 + defs.TypeDesc.count]
+                            a0 := r0
+                            invoke emit_vec.storage_lanes
+                            tmp := r0
                             if tmp == 2 then
                                 addr.near @a0, codegen.s_vec_to_t0_lo
                                 invoke hsys.out_cstr
@@ -5394,7 +5396,9 @@ call_raw:
                             invoke emit_vec.vec_expr
                             a0 = mem64[stack + frame.rv]
                             invoke emit_slots.repr_type
-                            tmp = mem32[r0 + defs.TypeDesc.count]
+                            a0 := r0
+                            invoke emit_vec.storage_lanes
+                            tmp := r0
                             if tmp == 2 then
                                 addr.near @a0, codegen.s_vec_to_t0_lo
                                 invoke hsys.out_cstr

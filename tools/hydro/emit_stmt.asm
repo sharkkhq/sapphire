@@ -227,7 +227,9 @@ record_init:
                         end
                         a0 = mem32[s_fp + defs.AstNode.type_id]
                         invoke emit_slots.repr_type
-                        a2 = mem32[r0 + defs.TypeDesc.count]
+                        a0 := r0
+                        invoke emit_vec.storage_lanes
+                        a2 := r0
                         a0 = 0
                         a1 = 1
                         invoke emit_vec.emit_vec_store_ptr
@@ -576,7 +578,9 @@ stmt:
                         op = mem64[stack + frame.lbl_h]
                         a0 = mem32[op + defs.Sym.type_id]
                         invoke emit_slots.repr_type
-                        a2 = mem32[r0 + defs.TypeDesc.count]
+                        a0 := r0
+                        invoke emit_vec.storage_lanes
+                        a2 := r0
                         a0 = 0
                         a1 = 1
                         invoke emit_vec.emit_vec_store_ptr
@@ -1094,8 +1098,9 @@ stmt:
                     invoke emit_slots.repr_type
                     kind = mem32[r0 + defs.TypeDesc.elem]
                     mem64[stack + frame.rk] = kind          // elem_tid
-                    kind = mem32[r0 + defs.TypeDesc.count]
-                    mem64[stack + frame.rv] = kind          // lanes
+                    a0 := r0
+                    invoke emit_vec.storage_lanes
+                    mem64[stack + frame.rv] = r0
 
                     a0 := s_aux
                     a1 := s_depth
@@ -3232,8 +3237,8 @@ stmt:
                             invoke emit_vec.vec_expr
                             a0 = mem64[stack + frame.rk]
                             invoke emit_slots.repr_type
-                            kind = mem32[r0 + defs.TypeDesc.count]
-                            if kind == 2 then
+                            kind = mem32[r0 + defs.TypeDesc.size]
+                            if kind == 8 then
                                 addr.near @a0, codegen.s_vec_to_r0_lo
                             else
                                 addr.near @a0, codegen.s_vec_to_r01
@@ -3304,8 +3309,8 @@ stmt:
                         elseif kind == defs.TY_CONST_SPAN then
                             mem64[stack + frame.rv] = kind
                         elseif kind == defs.TY_VEC then
-                            kind = mem32[r0 + defs.TypeDesc.count]
-                            if kind >=u 3 then
+                            kind = mem32[r0 + defs.TypeDesc.size]
+                            if kind >u 8 then
                                 op = 1
                                 mem64[stack + frame.rv] = op
                             end

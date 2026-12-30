@@ -1395,6 +1395,16 @@ _need:
 						extra = r0
 						extra += 24
 						goto .pair
+					elseif other == defs.INTR_VEC_MIN then
+						goto .minmax_need
+					elseif other == defs.INTR_VEC_MAX then
+						.minmax_need:
+						tmp = mem32[item + defs.AstNode.type_id]
+						if tmp == defs.TY_ID_U8X16 then
+							goto .byte_need
+						end
+						extra = 32
+						goto .pair
 					elseif other == defs.INTR_SHUFFLE then
 						goto .byte_need
 					elseif other == defs.INTR_CMPEQ then
@@ -2781,6 +2791,14 @@ _object_store:
 								end
 							end
 						end
+					end
+				elseif other == defs.INTR_VEC_MIN then
+					goto .minmax_store
+				elseif other == defs.INTR_VEC_MAX then
+					.minmax_store:
+					tmp = mem32[r0 + defs.AstNode.type_id]
+					if tmp == defs.TY_ID_U8X16 then
+						goto .byte_operation
 					end
 				elseif other == defs.INTR_SHUFFLE then
 					goto .byte_operation

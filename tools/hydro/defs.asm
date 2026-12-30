@@ -810,8 +810,12 @@ TY_ID_U32X3       = 24
 TY_ID_U32X4       = 25
 TY_ID_U8X16       = 26
 TY_ID_U8X32       = 27
-TY_ID_ERROR       = 28
-TY_FIRST_USER     = 29
+TY_ID_I16X8       = 28
+TY_ID_U16X8       = 29
+TY_ID_I64X2       = 30
+TY_ID_F64X2       = 31
+TY_ID_ERROR       = 32
+TY_FIRST_USER     = 33
 
 // ---- Symbol Record (64 bytes, power-of-two: idx << 6; sym ID 0 = none) ----
 struct Sym, layout=c

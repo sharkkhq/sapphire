@@ -3766,6 +3766,33 @@ s_vec_from_r01:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tins v0.d[0], @r0", 
 s_vec_fneg:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfneg v0.4s, v0.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpcmpeqd xmm3, xmm3", 10, "\t\t\t\tpslld xmm3, 31", 10, "\t\t\t\txorps xmm0, xmm3", 10, "\t\t\tend", 10, 0
 s_vec_ineg:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tneg v0.4s, v0.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpxor xmm3, xmm3", 10, "\t\t\t\tpsubd xmm3, xmm0", 10, "\t\t\t\tmovdqa xmm0, xmm3", 10, "\t\t\tend", 10, 0
 s_vec_not:        byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tnot v0.16b, v0.16b", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpcmpeqd xmm3, xmm3", 10, "\t\t\t\tpxor xmm0, xmm3", 10, "\t\t\tend", 10, 0
+s_vec_h_add: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tadd v0.8h, v0.8h, v1.8h", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpaddw xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_h_sub: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tsub v0.8h, v0.8h, v1.8h", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpsubw xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_h_mul: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tmul v0.8h, v0.8h, v1.8h", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpmullw xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_h_cmeq: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmeq v0.8h, v0.8h, v1.8h", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpcmpeqw xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_h_smin: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tsmin v0.8h, v0.8h, v1.8h", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpminsw xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_h_smax: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tsmax v0.8h, v0.8h, v1.8h", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpmaxsw xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_h_umin: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumin v0.8h, v0.8h, v1.8h", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpcmpeqd xmm2, xmm2", 10, "\t\t\t\tpsllw xmm2, 15", 10, "\t\t\t\tpxor xmm0, xmm2", 10, "\t\t\t\tpxor xmm1, xmm2", 10, "\t\t\t\tpminsw xmm0, xmm1", 10, "\t\t\t\tpxor xmm0, xmm2", 10, "\t\t\tend", 10, 0
+s_vec_h_umax: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumax v0.8h, v0.8h, v1.8h", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpcmpeqd xmm2, xmm2", 10, "\t\t\t\tpsllw xmm2, 15", 10, "\t\t\t\tpxor xmm0, xmm2", 10, "\t\t\t\tpxor xmm1, xmm2", 10, "\t\t\t\tpmaxsw xmm0, xmm1", 10, "\t\t\t\tpxor xmm0, xmm2", 10, "\t\t\tend", 10, 0
+s_vec_b_add: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tadd v0.16b, v0.16b, v1.16b", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpaddb xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_b_sub: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tsub v0.16b, v0.16b, v1.16b", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpsubb xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_b_umin: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumin v0.16b, v0.16b, v1.16b", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpminub xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_b_umax: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumax v0.16b, v0.16b, v1.16b", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpmaxub xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_q_add: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tadd v0.2d, v0.2d, v1.2d", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpaddq xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_q_sub: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tsub v0.2d, v0.2d, v1.2d", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpsubq xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_q_cmeq: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmeq v0.2d, v0.2d, v1.2d", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpcmpeqd xmm0, xmm1", 10, "\t\t\t\tpshufd xmm1, xmm0, 0xb1", 10, "\t\t\t\tpand xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_d_fadd: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfadd v0.2d, v0.2d, v1.2d", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\taddpd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_d_fsub: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfsub v0.2d, v0.2d, v1.2d", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tsubpd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_d_fmul: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmul v0.2d, v0.2d, v1.2d", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmulpd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_d_fdiv: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfdiv v0.2d, v0.2d, v1.2d", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tdivpd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_d_fminnm: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfminnm v0.2d, v0.2d, v1.2d", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tminpd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_d_fmaxnm: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmaxnm v0.2d, v0.2d, v1.2d", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmaxpd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_w_cmeq: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmeq v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tpcmpeqd xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_h_splat_0: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v0.8h, @t0:32", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tpshuflw xmm0, xmm0, 0", 10, "\t\t\t\tpshufd xmm0, xmm0, 0", 10, "\t\t\tend", 10, 0
+s_vec_q_splat_0: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v0.2d, @t0", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmovq xmm0, @t0", 10, "\t\t\t\tpunpcklqdq xmm0, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_h_splat_1: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v1.8h, @t0:32", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmovd xmm1, @t0:32", 10, "\t\t\t\tpshuflw xmm1, xmm1, 0", 10, "\t\t\t\tpshufd xmm1, xmm1, 0", 10, "\t\t\tend", 10, 0
+s_vec_q_splat_1: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v1.2d, @t0", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmovq xmm1, @t0", 10, "\t\t\t\tpunpcklqdq xmm1, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_b_splat_1: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v1.16b, @t0:32", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tmovd xmm1, @t0:32", 10, "\t\t\t\tpunpcklbw xmm1, xmm1", 10, "\t\t\t\tpshuflw xmm1, xmm1, 0", 10, "\t\t\t\tpshufd xmm1, xmm1, 0", 10, "\t\t\tend", 10, 0
 s_vec_fadd:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfadd v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\taddps xmm0, xmm1", 10, "\t\t\tend", 10, 0
 s_vec_fsub:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfsub v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tsubps xmm0, xmm1", 10, "\t\t\tend", 10, 0
 s_vec_fmul:       byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tfmul v0.4s, v0.4s, v1.4s", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmulps xmm0, xmm1", 10, "\t\t\tend", 10, 0
