@@ -170,19 +170,19 @@ if_arch x86_64
 		contract _handle_tools_call
 			inputs    rdi, rsi, rdx
 			outputs   none
-			clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+			clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
 			stack_net 0
 		end
 		contract _handle_request
 			inputs    rdi
 			outputs   none
-			clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
 			stack_net 0
 		end
 		contract run
 			inputs    rdi, rsi
 			outputs   none
-			clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
 			stack_net 0
 		end
 	end
@@ -1702,6 +1702,8 @@ if_arch x86_64
 					a1 = a0
 					a1 += rlen
 					invoke prs.skip_ws
+					a1 = mem64[ctx + McpCtx.req + DynBuf.ptr]
+					a1 += rlen
 					if r0 >=u a1 then
 						goto .ret
 					end

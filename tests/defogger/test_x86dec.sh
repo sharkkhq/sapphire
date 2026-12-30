@@ -60,6 +60,7 @@ cat > "$SCRATCH/oracle_cmp.py" <<'PYEOF'
 import re, sys
 
 mode_label, ours_path, obj_path, min_norm_pct = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+file_size = int(sys.argv[5]) if len(sys.argv) > 5 else None
 
 def norm(s):
     s = s.split("#")[0].strip().lower()
@@ -200,12 +201,21 @@ for addr, (olen, obytes, otxt) in sorted(obj.items()):
         continue
     ulen, ubytes, ucf, utxt = ours[addr]
     if ulen != olen:
+        # objdump prints a standalone REX prefix at an artificial corpus boundary;
+        # the decoder correctly reports a truncated instruction instead.
+        if (file_size is not None and 0 < file_size - addr <= 15 and
+                re.fullmatch(r"rex(?:\.[WRXB]+)?", otxt) and ucf == "ERR:1" and
+                all(k <= addr or v[2].startswith(("(bad)", ".byte")) for k, v in obj.items())):
+            tot -= 1
+            continue
         mism.append((addr, olen, obytes, otxt, ulen, utxt))
         continue
     len_ok += 1
     no = norm(otxt); nu = norm(utxt)
     if no.split(" ")[0] == nu.split(" ")[0]:
         mnem_ok += 1
+    else:
+        print(f"  0x{addr:x}: obj={otxt}  ours={utxt}")
     if no == nu:
         norm_ok += 1
 
@@ -764,6 +774,7 @@ cmpnoxadd qword ptr [rax], rbx, rcx
 cmpzxadd dword ptr [rax], ebx, ecx
 cmpnzxadd qword ptr [rax], rbx, rcx
 cmplxadd dword ptr [rax], ebx, ecx
+cmpgexadd dword ptr [rax], ebx, ecx
 cmpgxadd qword ptr [rax], rbx, rcx
 vgf2p8mulb ymm0, ymm1, ymm2
 vgf2p8affineqb ymm0, ymm1, ymm2, 1
@@ -821,7 +832,7 @@ if [ -r /usr/bin/gdb ]; then
     rm -f "$SCRATCH/gdb_full.bin"
     "$SCRATCH/harness" 64 "$SCRATCH/gdb_2m.bin" > "$SCRATCH/gdb_ours.txt"
     nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/gdb_2m.bin" > "$SCRATCH/gdb_obj.txt"
-    python3 "$SCRATCH/oracle_cmp.py" "usr-bin-gdb-2MB" "$SCRATCH/gdb_ours.txt" "$SCRATCH/gdb_obj.txt" 99.9
+    python3 "$SCRATCH/oracle_cmp.py" "usr-bin-gdb-2MB" "$SCRATCH/gdb_ours.txt" "$SCRATCH/gdb_obj.txt" 99.9 2097152
 fi
 
 if [ -r /usr/lib/libLLVM.so ]; then
@@ -830,7 +841,7 @@ if [ -r /usr/lib/libLLVM.so ]; then
     rm -f "$SCRATCH/llvm_full.bin"
     "$SCRATCH/harness" 64 "$SCRATCH/llvm_4m.bin" > "$SCRATCH/llvm_ours.txt"
     nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/llvm_4m.bin" > "$SCRATCH/llvm_obj.txt"
-    python3 "$SCRATCH/oracle_cmp.py" "usr-lib-libLLVM-4MB" "$SCRATCH/llvm_ours.txt" "$SCRATCH/llvm_obj.txt" 99.9
+    python3 "$SCRATCH/oracle_cmp.py" "usr-lib-libLLVM-4MB" "$SCRATCH/llvm_ours.txt" "$SCRATCH/llvm_obj.txt" 99.9 4194304
 fi
 
 echo "=== 7. Deterministic Random Byte Fuzzing & Truncation Verification ==="

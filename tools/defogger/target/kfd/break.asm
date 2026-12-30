@@ -77,7 +77,7 @@ if_arch x86_64
     contract table_init
         inputs    rdi
         outputs   none
-        clobbers  rax, rcx, rdx, rsi, rdi, r8, r10, flags
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 24
         stack_net 0
     end

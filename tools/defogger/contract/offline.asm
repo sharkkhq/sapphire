@@ -533,11 +533,10 @@ run:
     lea rcx, [rax + OFF_STATE_OFF]
     mov qword [rsp + 344], rcx  // a64_state*
 
-    push rdx
+	mov r13, rdx                // ktr_path
     mov rdi, rcx
     mov esi, OffA64State.SIZE
     call mem.zero
-    pop rdx
 
     mov rcx, qword [rsp + 344]
     mov dword [rcx + OffA64State.fd], -1
@@ -547,12 +546,13 @@ run:
     mov qword [rcx + OffA64State.cur_blob_buf], r8
 
     mov dword [rbx + ct.ContractEngine.mode_exact], 1
+	mov r9, qword [rsp + 296]
     mov rax, qword [r9 + ct.ContractOpts.load_bias]
     mov qword [rbx + ct.ContractEngine.load_bias], rax
 
     // Open KTR file for bounded-memory streaming replay (no file-size or chunk-count cap)
     mov edi, sys.AT_FDCWD
-    mov rsi, rdx                // ktr_path
+	mov rsi, r13                // ktr_path
     mov edx, sys.O_RDONLY | sys.O_CLOEXEC
     xor ecx, ecx
     call linux.openat

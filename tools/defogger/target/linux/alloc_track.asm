@@ -1108,8 +1108,10 @@ if_arch x86_64
 		lea rax, [r9 + rcx]
 		ret
 	.indexed:
+		push r8
 		lea rdi, [r8 + TrackSession.live_index]
 		call hm.get
+		pop r8
 		test rdx, rdx
 		jz .none
 		mov rcx, qword [r8 + TrackSession.live + bb.ByteBuf.data]

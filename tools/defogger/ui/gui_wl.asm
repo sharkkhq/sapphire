@@ -1248,9 +1248,12 @@ gui_wl_dispatch_one:
         pop rdx
         test eax, eax
         jz .kbd_us
-        mov r9d, eax                // save raw X11 keysym
+        push rdx
+        push rax                    // save raw X11 keysym across call
         mov edi, eax
         call xkb.keysym_to_unicode
+        pop r9                      // restore raw X11 keysym into r9d
+        pop rdx
         test eax, eax
         jnz .kbd_xkb_ch
         // Special / navigation / control keysym -> (edx=evdev, eax=ascii)
@@ -1266,8 +1269,10 @@ gui_wl_dispatch_one:
         je .kbd_sp_tab
         cmp r9d, xkb.XKB_KEY_BackSpace
         je .kbd_sp_bs
+        push rdx
         mov edi, r9d
         call xkb.sym_to_evdev
+        pop rdx
         test eax, eax
         jz .kbd_us
         mov edx, eax

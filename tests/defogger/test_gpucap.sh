@@ -105,7 +105,7 @@ kdb_assert_grep_file "$SCRATCH/drv.out" "ib_followed=1"
 echo "    OK: offline amdgpu transcript replay, KHD PM4 decode, nested IB, BO unavailable & determinism passed"
 
 echo "==> 2b. Offline MSM (Adreno) & WSL2 DXG raw-ioctl replay (Sapphire Adreno PM4 emitter + edge cases)"
-nice -n 10 "$SAPPHIRE" build --target aarch64 \
+nice -n 10 "$SAPPHIRE" build --target aapcs64 \
     "$ROOT/tests/defogger/fixtures/gpucap/emit_adreno_ib.asm" -o "$SCRATCH/emit_adreno_ib"
 chmod +x "$SCRATCH/emit_adreno_ib"
 timeout 10s qemu-aarch64 "$SCRATCH/emit_adreno_ib" > "$SCRATCH/adreno_ibs.bin"

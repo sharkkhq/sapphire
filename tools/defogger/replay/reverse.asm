@@ -139,7 +139,7 @@ if_arch x86_64
     contract _rev_find_or_add_page
         inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, flags
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 32
         stack_net 0
     end
@@ -577,10 +577,10 @@ if_arch x86_64
 		lea rdi, [rax + r8]
 		mov rsi, r13
 		mov rdx, r9
-		call mem.copy
 		add r12, r9
 		add r13, r9
 		sub r14, r9
+		call mem.copy
 		jmp .wm_loop
     .wm_done:
         pop r14
@@ -1416,10 +1416,10 @@ if_arch x86_64
 		mov rdi, r13
 		lea rsi, [rax + r8]
 		mov rdx, r9
-		call mem.copy
 		add r12, r9
 		add r13, r9
 		sub r14, r9
+		call mem.copy
 		jmp .rm_read_loop
 
     .rm_ok:

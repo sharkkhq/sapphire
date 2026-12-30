@@ -19,7 +19,7 @@ if_arch x86_64
     contract crc32c_sw
         inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r10, r11, flags
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 0
         stack_net 0
     end
@@ -33,7 +33,7 @@ if_arch x86_64
     contract crc32c
         inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r10, r11, flags
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 40
         stack_net 0
     end

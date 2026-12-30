@@ -1592,10 +1592,21 @@ _start:
 			a2 = 124
 			a3 = 0
 			a4 = 1
-			a5 = (127 << 8) | 16
+			a5 = (128 << 8) | 16
 			invoke shir.emit_op
 			if r0 ~= 0 then
 				code = 114
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = shir.SH_OP_SAMPLE_TEX2D_LZ
+			a2 = 124
+			a3 = 0
+			a4 = 1
+			a5 = shir.TEX_MAX
+			invoke shir.emit_op
+			if r0 ~= 0 then
+				code = 115
 				goto .fail
 			end
 			a0 = ir_p

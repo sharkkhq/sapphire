@@ -25,7 +25,7 @@ nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/replay/gpu_driver.asm" -o "$SCRATCH/defogger-gpurep"
 chmod +x "$SCRATCH/defogger-gpurep"
 
-nice -n 10 "$SAPPHIRE" build --target x86 --defogger "$SCRATCH/amd_sgemm_atomic.defogger" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --defogger "$SCRATCH/amd_sgemm_atomic.defogger" \
     "$ROOT/examples/gpu/amd_sgemm_atomic.asm" -o "$SCRATCH/amd_sgemm_atomic"
 chmod +x "$SCRATCH/amd_sgemm_atomic"
 

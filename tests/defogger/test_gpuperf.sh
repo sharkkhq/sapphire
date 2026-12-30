@@ -76,7 +76,7 @@ echo "PASS: SPM offline decode (38 samples, 0 overflow)"
 echo "=== [6/9] Integrated Defogger CLI ('gpu perf') & deterministic Perfetto export ==="
 if [ -x "$DEFOGGER" ]; then
     # Verify Defogger CLI recognizes `gpu perf` subcommand cleanly
-    cli_out="$(printf 'gpu perf\nquit\n' | nice -n 10 "$DEFOGGER" 2>&1 || true)"
+    cli_out="$(printf 'gpu perf\nquit\n' | nice -n 10 "$DEFOGGER" live 2>&1)"
     kdb_assert_grep "$cli_out" 'usage: gpu perf' "Defogger CLI gpu perf routing"
     echo "PASS: Defogger CLI routes 'gpu perf' command"
 fi
@@ -196,7 +196,7 @@ kdb_assert_grep "$rgp_mem_out" 'RGP_EXPORT_OK' "RGP export off_mem"
 python3 tests/defogger/fixtures/gpuperf/validate_rgp.py "$SCRATCH/off_mem.rgp"
 if [ -x "$DEFOGGER" ]; then
     rgp_cli_out="$(printf 'gpu perf export-rgp tests/defogger/fixtures/gpuperf/sqtt_gfx1032_alu.bin -o %s/cli.rgp\nquit\n' "$SCRATCH" \
-        | nice -n 10 "$DEFOGGER" 2>&1 || true)"
+        | nice -n 10 "$DEFOGGER" live 2>&1)"
     kdb_assert_grep "$rgp_cli_out" 'exported RGP trace' "Defogger CLI gpu perf export-rgp"
     test -s "$SCRATCH/cli.rgp"
 fi

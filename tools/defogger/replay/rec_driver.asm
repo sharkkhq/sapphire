@@ -2,9 +2,9 @@
 // Pure Sapphire x86-64 W^X ELF64 executable, zero libc.
 // Usage:
 //   kdbrec record [--keyframe N] [--max-steps N] -o <out.ktr> -- <prog> [args...]
-//   kdbrec replay <trace.ktr> [-ex "<cmd>"]...
+//   kdbrec replay <trace.ktr> [-e|-ex "<cmd>"]...
 //   kdbrec qemu-ingest <events.bin> <out.ktr>
-//   kdbrec qemu-ctl --unix <sock> [-ex "<cmd>"]...
+//   kdbrec qemu-ctl --unix <sock> [-e|-ex "<cmd>"]...
 
 bits 64
 org 0x400000
@@ -131,6 +131,7 @@ s_opt_kf:     byte "--keyframe", 0
 s_opt_ms:     byte "--max-steps", 0
 s_opt_o:      byte "-o", 0
 s_opt_dd:     byte "--", 0
+s_opt_e: byte "-e", 0
 s_opt_ex:     byte "-ex", 0
 
 s_rec_ok:     byte "RECORD_OK steps=", 0
@@ -1021,7 +1022,7 @@ if_arch x86_64
         call _wr_str
         jmp .exit_fail
 
-    // ---- MODE 2: kdbrec replay <trace.ktr> [-ex "<cmd>"]... ----
+    // ---- MODE 2: kdbrec replay <trace.ktr> [-e|-ex "<cmd>"]... ----
     .mode_replay:
         cmp r12, 3
         jb .usage_exit
@@ -1039,17 +1040,23 @@ if_arch x86_64
         test rax, rax
         js .mp_refused
 
-        // Execute each -ex "<cmd>"
+		// Execute each -e or -ex "<cmd>"
         mov ebx, 3
         xor ebp, ebp                    // any_err = 0
     .mp_loop:
         cmp rbx, r12
         jae .mp_done
         mov rdi, qword [r13 + rbx * 8]
+		lea rsi, [rel s_opt_e]
+		call _cstr_eq
+		test eax, eax
+		jnz .mp_command
+		mov rdi, qword [r13 + rbx * 8]
         lea rsi, [rel s_opt_ex]
         call _cstr_eq
         test eax, eax
         jz .mp_next
+	.mp_command:
         inc rbx
         cmp rbx, r12
         jae .mp_done

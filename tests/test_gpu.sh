@@ -2588,8 +2588,8 @@ if command -v readelf >/dev/null 2>&1; then
     readelf -l "$TMP/amd_pbr_viewer_sh" | grep -q 'GNU_STACK'
 fi
 echo "    OK: amd_pbr_viewer ($(wc -c < "$TMP/amd_pbr_viewer_sh") B, W^X hardened, ${VIEWER_PROV}/${VIEWER_PROV} contracts PROVEN, 0 findings)"
-# 25b-gc. Verify --prune prunes unused library routines (36864 B -> 32768 B, 100% PROVEN, 0 findings)
-"$SELFHOST" build --target sysv_x64 --gpu amd_rdna2 --prune --map "$TMP/amd_pbr_gc.map" examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_gc"
+# 25b-gc. Verify --prune prunes unused library routines (100% PROVEN, 0 findings)
+"$SELFHOST" build --no-cache --target sysv_x64 --gpu amd_rdna2 --prune --map "$TMP/amd_pbr_gc.map" examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_gc"
 test "$(wc -c < "$TMP/amd_pbr_viewer_gc")" -le "$(wc -c < "$TMP/amd_pbr_viewer_sh")"
 grep -q '^gc:         kept .*, pruned [1-9]' "$TMP/amd_pbr_gc.map"
 "$SELFHOST" advise --target sysv_x64 --gpu amd_rdna2 --prune --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_gc_ct.txt"

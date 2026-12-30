@@ -302,11 +302,11 @@ import "std/gpu/amd/compute.hydro" as acs
 emit acs.text
 EOF
 "$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --pin-safe "$TMP/amd_cs_emit.asm" > "$TMP/amd_cs_emit.txt"
-if [ "$(grep -c '9 proven, 0 violated, 0 unproven, 0 findings' "$TMP/amd_cs_emit.txt")" -ne 2 ]; then
-    echo "FAIL: emitted std/gpu/amd/compute.hydro contracts did not prove 9/9 on both arches" >&2
+if [ "$(grep -c '11 proven, 0 violated, 0 unproven, 0 findings' "$TMP/amd_cs_emit.txt")" -ne 2 ]; then
+    echo "FAIL: emitted std/gpu/amd/compute.hydro contracts did not prove 11/11 on both arches" >&2
     cat "$TMP/amd_cs_emit.txt" >&2
     exit 1
 fi
-echo "  PASS: std/gpu/amd/compute.hydro 9/9 contracts PROVEN, 0 findings on BOTH sysv_x64 and aapcs64"
+echo "  PASS: std/gpu/amd/compute.hydro 11/11 contracts PROVEN, 0 findings on BOTH sysv_x64 and aapcs64"
 
 echo "=== ALL MILESTONE G3 TESTS PASSED ==="

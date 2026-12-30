@@ -197,6 +197,8 @@ echo "=== 6. Reproducible paths across directories (--remap-path + relative invo
 DIR_A="$SCRATCH/checkout_alpha/proj"
 DIR_B="$SCRATCH/checkout_beta_much_longer_name/proj"
 mkdir -p "$DIR_A" "$DIR_B"
+REL_A="${DIR_A#"$ROOT/"}"
+REL_B="${DIR_B#"$ROOT/"}"
 cp "$FIX/main.asm" "$FIX/lib.asm" "$DIR_A/"
 cp "$FIX/main.asm" "$FIX/lib.asm" "$DIR_B/"
 
@@ -217,12 +219,14 @@ fi
 echo "PASS: relative invocation from two directories produces byte-identical .defogger, --map, --list"
 
 # 6b. Absolute invocation with --remap-path OLD=NEW (both forms) -> byte-identical to relative build
+# FILES records both the command-line path and its CWD-relative canonical path.
+# Remap both spellings so checkout-name length cannot leak into the header size.
 nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune \
-    --remap-path "$DIR_A/=" \
+    --remap-path "$DIR_A/=" --remap-path "$REL_A/=" \
     --defogger "$SCRATCH/pmap_a.defogger" --map "$SCRATCH/pmap_a.map" --list "$SCRATCH/pmap_a.list" \
     "$DIR_A/main.asm" -o "$SCRATCH/pmap_a.bin"
 nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune \
-    --remap-path="$DIR_B/=" \
+    --remap-path="$DIR_B/=" --remap-path="$REL_B/=" \
     --defogger "$SCRATCH/pmap_b.defogger" --map "$SCRATCH/pmap_b.map" --list "$SCRATCH/pmap_b.list" \
     "$DIR_B/main.asm" -o "$SCRATCH/pmap_b.bin"
 cmp "$SCRATCH/pmap_a.defogger" "$SCRATCH/pmap_b.defogger"
@@ -235,8 +239,11 @@ echo "PASS: --remap-path produces byte-identical .defogger/.map/.list across dif
 # 6c. Repeatable --remap-path (last match wins + directory boundary check)
 nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune \
     --remap-path "$SCRATCH/checkout_alpha=wrong" \
-    --remap-path "$SCRATCH/checkout_alpha/proj=src" \
+    --remap-path "$DIR_A=src" \
     --remap-path "$SCRATCH/checkout_alpha/pr=badboundary" \
+    --remap-path "${REL_A%/proj}=wrong" \
+    --remap-path "$REL_A=src" \
+    --remap-path "${REL_A%/proj}/pr=badboundary" \
     --defogger "$SCRATCH/pmap_multi.defogger" --map "$SCRATCH/pmap_multi.map" --list "$SCRATCH/pmap_multi.list" \
     "$DIR_A/main.asm" -o "$SCRATCH/pmap_multi.bin"
 kdb_assert_grep_file "$SCRATCH/pmap_multi.map" "src/main.asm"

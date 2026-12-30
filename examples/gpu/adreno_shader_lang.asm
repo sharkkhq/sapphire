@@ -10,7 +10,7 @@
 //   6. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/image/ppm.hydro
 //
 // Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
-//   ./sapphire build --target aarch64 examples/gpu/adreno_shader_lang.asm -o adreno_shader_lang
+//   ./sapphire build --target aapcs64 examples/gpu/adreno_shader_lang.asm -o adreno_shader_lang
 //   chmod +x adreno_shader_lang && ./adreno_shader_lang [--out /tmp/adreno_lang_xor.ppm]
 
 bits 64

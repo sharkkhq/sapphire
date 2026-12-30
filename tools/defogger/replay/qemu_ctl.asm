@@ -1,5 +1,5 @@
 // tools/defogger/replay/qemu_ctl.asm — Layer 2: QEMU icount RSP reverse controller module
-// Consumed by kdbrec (`kdbrec qemu-ctl --unix <sock> [-ex "<cmd>"]...`).
+// Consumed by kdbrec (`kdbrec qemu-ctl --unix <sock> [-e|-ex "<cmd>"]...`).
 // Commands: si, cont, bs (reverse-stepi), bc (reverse-continue),
 //           hbp <hex_addr>, rmhbp <hex_addr>, reg <idx>, mem <hex_addr> <len>
 // Zero hidden globals: caller supplies QemuCtlWork*.
@@ -79,6 +79,7 @@ end
 
 region rodata, align=8
 s_opt_unix:  byte "--unix", 0
+s_opt_e: byte "-e", 0
 s_opt_ex:    byte "-ex", 0
 s_ok_si:     byte "SI_OK sig=", 0
 s_ok_cont:   byte "CONT_OK sig=", 0
@@ -314,16 +315,22 @@ if_arch x86_64
         test rax, rax
         js .conn_fail
 
-        // Execute -ex commands in order
+        // Execute -e/-ex commands in order
         mov ebx, 2
     .ex_loop:
         cmp rbx, r12
         jae .ok_exit
         mov rdi, qword [r13 + rbx * 8]
+		lea rsi, [rel s_opt_e]
+		call _q_cstr_eq
+		test eax, eax
+		jnz .ex_command
+		mov rdi, qword [r13 + rbx * 8]
         lea rsi, [rel s_opt_ex]
         call _q_cstr_eq
         test eax, eax
         jz .ex_next
+	.ex_command:
         inc rbx
         cmp rbx, r12
         jae .ok_exit

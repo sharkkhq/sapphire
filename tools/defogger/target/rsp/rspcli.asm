@@ -1,6 +1,6 @@
 // tools/defogger/target/rsp/rspcli.asm — Standalone native x86-64 CLI driver for the kdb RSP client
 // Pure Sapphire assembly, W^X ELF64 executable, zero libc.
-// Usage: rspcli (--tcp <port> | --unix <path>) [--transcript <file>] [-ex <cmd>]...
+// Usage: rspcli (--tcp <port> | --unix <path>) [--transcript <file>] [-e|-ex <cmd>]...
 // Commands: describe, regs, reg <name|num>, setreg <name|num> <hex>,
 //           mem <addr> <len>, wmem <addr> <hexbytes>, wmemx <addr> <hexbytes>,
 //           break/unbreak/hbreak/unhbreak <addr> [kind],
@@ -160,6 +160,12 @@ _start:
     test rax, rax
     jnz .opt_tr
 
+	mov rdi, r15
+	lea rsi, [s_opt_e]
+	call str.eq
+	test rax, rax
+	jnz .opt_ex
+
     mov rdi, r15
     lea rsi, [s_opt_ex]
     call str.eq
@@ -303,7 +309,7 @@ _start:
     mov dword [g_has_xml], 1
 .skip_xml:
 
-    // Run -ex batch commands if provided
+    // Run -e/-ex batch commands if provided
     mov eax, dword [g_batch_cnt]
     test eax, eax
     jz .stdin_mode
@@ -1400,6 +1406,7 @@ emit tr.text
 s_opt_tcp:      byte "--tcp", 0
 s_opt_unix:     byte "--unix", 0
 s_opt_tr:       byte "--transcript", 0
+s_opt_e: byte "-e", 0
 s_opt_ex:       byte "-ex", 0
 
 s_cmd_describe: byte "describe", 0
@@ -1425,7 +1432,7 @@ s_cmd_interrupt:byte "interrupt", 0
 s_cmd_detach:   byte "detach", 0
 s_cmd_kill:     byte "kill", 0
 
-s_usage:        byte "usage: rspcli (--tcp <port> | --unix <path>) [--transcript <file>] [-ex <cmd>]...", 10, 0
+s_usage:        byte "usage: rspcli (--tcp <port> | --unix <path>) [--transcript <file>] [-e|-ex <cmd>]...", 10, 0
 s_err_conn:     byte "rspcli: connect failed", 10, 0
 s_err_proto:    byte "rspcli: handshake failed", 10, 0
 s_err_cmd:      byte "rspcli: command failed", 10, 0
