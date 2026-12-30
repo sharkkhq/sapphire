@@ -1487,6 +1487,13 @@ opt_x64_max_pass:
 						if t0 <u sapphire.OPT_LVL_MAX then
 							goto .s17_mov_rr
 						end
+						a0 = sapphire.OPTSKIP_CMOV
+						invoke core_opt.pass_enabled
+						if r0 == 0 then
+							goto .s17_mov_rr
+						end
+						a0 = mem64[stack + frame.o0]
+						a1 = mem64[stack + frame.o1]
 						t0 = smem8[a0 + x86_enc.XO_RCLS]
 						if t0 ~= x86_enc.XR_GP64 then
 							goto .s17_mov_rr
@@ -1546,6 +1553,9 @@ opt_x64_max_pass:
 						mem64[ins + x86_enc.XI_MNEM] = t0
 						a0 = mem64[stack + frame.prev_st]
 						invoke core_opt.mark_deleted
+						a0 = sapphire.OS_CMOV
+						a1 = 1
+						invoke core_opt.stats_add
 						t0 = mem64[stack + frame.chg]
 						t0 += 1
 						mem64[stack + frame.chg] = t0
@@ -3179,6 +3189,11 @@ opt_a64_max_pass:
 					if t0 <u sapphire.OPT_LVL_MAX then
 						goto .nx
 					end
+					a0 = sapphire.OPTSKIP_CMOV
+					invoke core_opt.pass_enabled
+					if r0 == 0 then
+						goto .nx
+					end
 					a0 = mem64[stack + frame.o0]
 					a1 = mem64[stack + frame.o1]
 					t0:32 = mem16[a0 + a64_enc.AO_KIND]
@@ -3291,6 +3306,9 @@ opt_a64_max_pass:
 					mem16[a0 + a64_enc.AO_A] = t0:32
 					a0 = mem64[stack + frame.prev_st]
 					invoke core_opt.mark_deleted
+					a0 = sapphire.OS_CMOV
+					a1 = 1
+					invoke core_opt.stats_add
 					t0 = mem64[stack + frame.chg]
 					t0 += 1
 					mem64[stack + frame.chg] = t0

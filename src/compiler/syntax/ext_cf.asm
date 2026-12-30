@@ -637,7 +637,9 @@ parse_while:
 				if a1 ~= 0 then
 					a1 = mem64[state + sapphire.ST_OPT_LEVEL]
 					if a1 >=u sapphire.OPT_LVL_MAX then
-						a0 = 1
+						a0 = sapphire.OPTSKIP_LOOP_ROT
+						invoke core_opt.pass_enabled
+						a0 := r0
 					end
 				end
 			end
@@ -694,6 +696,9 @@ parse_while:
 
 			a0 = mem64[stack + frame.do_rot]
 			if a0 ~= 0 then
+				a0 = sapphire.OS_LOOP_ROT
+				a1 = 1
+				invoke core_opt.stats_add
 				a0 = ctx
 				a1 = top_lbl
 				a2 = line
@@ -703,19 +708,26 @@ parse_while:
 				// per-while NOP padding bloats .text & shifts hot loops off 64B boundaries (#247).
 				t0 = mem64[state + sapphire.ST_ARCH]
 				if t0 ~= sapphire.ARCH_AARCH64 then
-					invoke core.mark_org_blocked
-					a0 = sapphire.STMT_ALIGN
-					a1 = mem64[ctx + ext.EC_FILE]
-					a2 = line
-					a3 = mem64[ctx + ext.EC_MOD]
-					a4 = mem64[ctx + ext.EC_SCOPE_PTR]
-					a4 = mem64[a4]
-					a5 = mem64[ctx + ext.EC_BITS]
-					invoke core.add_stmt
-					t0 = 32
-					mem64[r0 + sapphire.SN_ARG1] = t0
-					t0 = sapphire.ALIGN_FILL_NOP
-					mem64[r0 + sapphire.SN_ARG2] = t0
+					a0 = sapphire.OPTSKIP_LOOP_ALIGN
+					invoke core_opt.pass_enabled
+					if r0 ~= 0 then
+						a0 = sapphire.OS_LOOP_ALIGN
+						a1 = 1
+						invoke core_opt.stats_add
+						invoke core.mark_org_blocked
+						a0 = sapphire.STMT_ALIGN
+						a1 = mem64[ctx + ext.EC_FILE]
+						a2 = line
+						a3 = mem64[ctx + ext.EC_MOD]
+						a4 = mem64[ctx + ext.EC_SCOPE_PTR]
+						a4 = mem64[a4]
+						a5 = mem64[ctx + ext.EC_BITS]
+						invoke core.add_stmt
+						t0 = 32
+						mem64[r0 + sapphire.SN_ARG1] = t0
+						t0 = sapphire.ALIGN_FILL_NOP
+						mem64[r0 + sapphire.SN_ARG2] = t0
+					end
 				end
 				a0 = ctx
 				a1 = mem64[stack + frame.body_lbl]

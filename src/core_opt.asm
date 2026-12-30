@@ -23,6 +23,26 @@ contract mark_deleted
 	stack_net 0
 end
 
+contract pass_enabled
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract stats_add
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _print_opt_stats
+	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract is_opt_sugar
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -1251,6 +1271,21 @@ run_opt_stream:
 			if t0 <=s 0 then
 				goto .ret
 			end
+			// Apply user --opt-disable / --opt-only pass isolation masks
+			t0 = mem64[state + sapphire.ST_OPT_DISABLE_MASK]
+			skip |= t0
+			t0 = mem64[state + sapphire.ST_OPT_ONLY_MASK]
+			if t0 ~= 0 then
+				t1 = t0
+				t1 = ~t1
+				skip |= t1
+			end
+			t0 = mem64[state + sapphire.ST_OPT_SKIPPED]
+			t0 |= skip
+			mem64[state + sapphire.ST_OPT_SKIPPED] = t0
+			a0 = sapphire.OS_STREAMS
+			a1 = 1
+			invoke stats_add
 			sv_quiet = mem64[state + sapphire.ST_DIAG_QUIET]
 			t0 = 1
 			mem64[state + sapphire.ST_DIAG_QUIET] = t0
@@ -1260,12 +1295,20 @@ run_opt_stream:
 			t0 &= sapphire.OPTSKIP_MACHINE_REWRITE
 			if t0 == 0 then
 				invoke ir_rewrite.rewrite_stmts
-				total += r0
+				if r0 ~= 0 then
+					total += r0
+					a1 = r0
+					a0 = sapphire.OS_REWRITE
+					invoke stats_add
+				end
 			end
 			t0 = skip
 			t0 &= sapphire.OPTSKIP_INLINE
 			mem64[stack + frame.did_inline] = t0
 			.pass_lp:
+			a0 = sapphire.OS_CFG_REBUILDS
+			a1 = 1
+			invoke stats_add
 			// Zero AdviseCtx
 			t0 = 0
 			t1 = 0
@@ -1291,6 +1334,9 @@ run_opt_stream:
 					invoke inline_tiny_callees
 					if r0 ~= 0 then
 						total += r0
+						a1 = r0
+						a0 = sapphire.OS_INLINE
+						invoke stats_add
 						// Recompute stream facts after inlining so newly introduced branches/high-regs are not skipped.
 						invoke opt_facts.analyze_stream_facts
 						t0 = mem64[state + sapphire.ST_OPT_FACTS]
@@ -1324,6 +1370,14 @@ run_opt_stream:
 									skip |= sapphire.OPTSKIP_LOWREG
 								end
 							end
+							t0 = mem64[state + sapphire.ST_OPT_DISABLE_MASK]
+							skip |= t0
+							t0 = mem64[state + sapphire.ST_OPT_ONLY_MASK]
+							if t0 ~= 0 then
+								t1 = t0
+								t1 = ~t1
+								skip |= t1
+							end
 							t0 = mem64[state + sapphire.ST_OPT_SKIPPED]
 							t0 |= skip
 							mem64[state + sapphire.ST_OPT_SKIPPED] = t0
@@ -1336,9 +1390,17 @@ run_opt_stream:
 			invoke _prepare_opt_liveness
 			calls = r0
 			.refine:
+			a0 = sapphire.OS_ITERS
+			a1 = 1
+			invoke stats_add
 			a0 = ctx
 			a1 = calls
 			invoke _refine_opt_liveness
+			t0 = skip
+			t0 &= sapphire.OPTSKIP_PEEPHOLE
+			if t0 ~= 0 then
+				goto .branch_passes
+			end
 			a0 = ctx
 			t0 = mem64[state + sapphire.ST_ARCH]
 			if t0 == sapphire.ARCH_AARCH64 then
@@ -1361,6 +1423,9 @@ run_opt_stream:
 			if r0 ~= 0 then
 				.refresh:
 				total += r0
+				a1 = r0
+				a0 = sapphire.OS_PEEPHOLE
+				invoke stats_add
 				a0 = ctx
 				invoke _refresh_opt_cfg
 				if r0 ~= 0 then
@@ -1368,6 +1433,7 @@ run_opt_stream:
 				end
 				goto .pass_lp
 			end
+			.branch_passes:
 			// Invert branch-over-jmp (`jcc/b.cc .skip; jmp/b .tgt; .skip:` -> `j!cc/b.!cc .tgt`) under --opt safe & --opt max
 			t0 = skip
 			t0 &= sapphire.OPTSKIP_BRANCH_INV
@@ -1376,6 +1442,9 @@ run_opt_stream:
 				invoke opt_invert_branch_over_jmp
 				if r0 ~= 0 then
 					total += r0
+					a1 = r0
+					a0 = sapphire.OS_BRANCH_INV
+					invoke stats_add
 					goto .pass_lp
 				end
 			end
@@ -1389,6 +1458,9 @@ run_opt_stream:
 					invoke opt_thread_jumps
 					if r0 ~= 0 then
 						total += r0
+						a1 = r0
+						a0 = sapphire.OS_JUMP_THREAD
+						invoke stats_add
 						goto .pass_lp
 					end
 				end
@@ -1404,7 +1476,12 @@ run_opt_stream:
 			if t0 ~= sapphire.ARCH_AARCH64 then
 				a0 = ctx
 				invoke opt_x64_lowreg_pass
-				total += r0
+				if r0 ~= 0 then
+					total += r0
+					a1 = r0
+					a0 = sapphire.OS_LOWREG
+					invoke stats_add
+				end
 			end
 			.done:
 			mem64[state + sapphire.ST_DIAG_QUIET] = sv_quiet
@@ -1440,7 +1517,7 @@ run_opt:
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
 			if t0 ~= sapphire.FMT_OBJECT then
 				invoke run_opt_stream
-				goto .ret
+				goto .done_stats
 			end
 
 			// Object mode: optimize each emitted region's RG_STMTS stream
@@ -1466,10 +1543,208 @@ run_opt:
 			end
 			mem64[state + sapphire.ST_STMTS] = sv_st
 			mem64[state + sapphire.ST_STMT_LEN] = sv_len
+			.done_stats:
+			t0 = mem64[state + sapphire.ST_OPT_STATS_FLAGS]
+			if t0 ~= 0 then
+				invoke _print_opt_stats
+			end
 			.ret:
 		end
 		ret
 	end
+
+align 4
+// pass_enabled(arg0=pass_bit) -> ret0=1 if enabled by --opt-disable / --opt-only, else 0
+pass_enabled:
+	do
+		let bit @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[state + sapphire.ST_OPT_DISABLE_MASK]
+		t0 &= bit
+		if t0 ~= 0 then
+			r0 = 0
+			ret
+		end
+		t0 = mem64[state + sapphire.ST_OPT_ONLY_MASK]
+		if t0 ~= 0 then
+			t0 &= bit
+			if t0 == 0 then
+				r0 = 0
+				ret
+			end
+		end
+		r0 = 1
+		ret
+	end
+
+align 4
+// stats_add(arg0=OS_* field offset, arg1=delta) — no-op unless --opt-stats is active
+stats_add:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let off @ abi.s0, delta @ abi.s1
+		t0 = mem64[state + sapphire.ST_OPT_STATS_FLAGS]
+		if t0 == 0 then
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			off = a0
+			delta = a1
+			t0 = mem64[state + sapphire.ST_OPT_STATS_PTR]
+			if t0 == 0 then
+				a0 = sapphire.OS_SIZE
+				invoke sys.alloc
+				t0 = r0
+				t1 = 0
+				a1 = 0
+				while a1 <u sapphire.OS_SIZE do
+					mem64[t0 + a1] = t1
+					a1 += 8
+				end
+				mem64[state + sapphire.ST_OPT_STATS_PTR] = t0
+			end
+			t1 = mem64[t0 + off]
+			t1 += delta
+			mem64[t0 + off] = t1
+		end
+		ret
+	end
+
+align 4
+// _print_opt_stats() — emit concise deterministic pass summary to stderr
+_print_opt_stats:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+		let sp_ptr @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			sp_ptr = mem64[state + sapphire.ST_OPT_STATS_PTR]
+			a0 = 2
+			addr.near @a1, .s_hdr
+			invoke sys.write_cstr
+			a0 = 2
+			a1 = mem64[state + sapphire.ST_OPT_LEVEL]
+			invoke sys.write_dec
+
+			a0 = 2
+			addr.near @a1, .s_tot
+			invoke sys.write_cstr
+			a0 = 2
+			a1 = mem64[state + sapphire.ST_OPT_APPLIED]
+			invoke sys.write_dec
+
+			if sp_ptr ~= 0 then
+				a0 = 2
+				addr.near @a1, .s_str
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_STREAMS]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_cfg
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_CFG_REBUILDS]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_it
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_ITERS]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_rw
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_REWRITE]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_in
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_INLINE]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_pp
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_PEEPHOLE]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_bi
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_BRANCH_INV]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_jt
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_JUMP_THREAD]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_lr
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_LOWREG]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_cm
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_CMOV]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_rot
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_LOOP_ROT]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_aln
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_LOOP_ALIGN]
+				invoke sys.write_dec
+
+				a0 = 2
+				addr.near @a1, .s_cf
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_CFG_FOLD]
+				invoke sys.write_dec
+			end
+			a0 = 2
+			addr.near @a1, .s_nl
+			invoke sys.write_cstr
+		end
+		ret
+	end
+.s_hdr: byte "opt-stats: lvl=", 0
+.s_tot: byte " total=", 0
+.s_str: byte " streams=", 0
+.s_cfg: byte " cfg=", 0
+.s_it:  byte " iters=", 0
+.s_rw:  byte " rewrite=", 0
+.s_in:  byte " inline=", 0
+.s_pp:  byte " peep=", 0
+.s_bi:  byte " br_inv=", 0
+.s_jt:  byte " jthread=", 0
+.s_lr:  byte " lowreg=", 0
+.s_cm:  byte " cmov=", 0
+.s_rot: byte " loop_rot=", 0
+.s_aln: byte " loop_align=", 0
+.s_cf:  byte " cfg_fold=", 0
+.s_nl:  byte 10, 0
 
 // ============================================================================
 // Tables & String Literals

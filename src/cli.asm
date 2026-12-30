@@ -161,6 +161,9 @@ OPT_EMIT_VAPOR       = 103
 OPT_SOLVER_BUDGET    = 104
 OPT_NO_IMAGE_CACHE   = 105
 OPT_CACHE_REPORT     = 106
+OPT_OPT_STATS        = 107
+OPT_OPT_DISABLE      = 108
+OPT_OPT_ONLY         = 109
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -338,6 +341,13 @@ contract apply_asm_val_opt
 	stack_max 512
 	stack_net 0
 end
+contract _parse_opt_pass_bit
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract apply_extra_val_opt
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0
@@ -2499,6 +2509,89 @@ apply_asm_val_opt:
 	end
 
 align 4
+// _parse_opt_pass_bit(arg0=cstr) -> ret0=OPTSKIP_* bit or 0
+_parse_opt_pass_bit:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let s @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			s = a0
+			addr.near @a1, str_op_rewrite
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_MACHINE_REWRITE
+				goto .ret
+			end
+			a0 = s
+			addr.near @a1, str_op_inline
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_INLINE
+				goto .ret
+			end
+			a0 = s
+			addr.near @a1, str_op_peephole
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_PEEPHOLE
+				goto .ret
+			end
+			a0 = s
+			addr.near @a1, str_op_branch_inv
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_BRANCH_INV
+				goto .ret
+			end
+			a0 = s
+			addr.near @a1, str_op_jump_thread
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_JUMP_THREAD
+				goto .ret
+			end
+			a0 = s
+			addr.near @a1, str_op_lowreg
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_LOWREG
+				goto .ret
+			end
+			a0 = s
+			addr.near @a1, str_op_loop_rot
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_LOOP_ROT
+				goto .ret
+			end
+			a0 = s
+			addr.near @a1, str_op_loop_align
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_LOOP_ALIGN
+				goto .ret
+			end
+			a0 = s
+			addr.near @a1, str_op_cmov
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_CMOV
+				goto .ret
+			end
+			a0 = s
+			addr.near @a1, str_op_cfg_fold
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = sapphire.OPTSKIP_CFG_FOLD
+				goto .ret
+			end
+			r0 = 0
+			.ret:
+		end
+		ret
+	end
+
+align 4
 // apply_extra_val_opt(arg0=opt_id, arg1=val, arg2=cfg) -> ret0=PARSE_OK|PARSE_ERR
 // Handles OPT_DEFOGGER..OPT_ORG (14..22)
 apply_extra_val_opt:
@@ -2718,6 +2811,44 @@ apply_extra_val_opt:
 								r0 = PARSE_ERR
 							end
 						end
+					end
+				when OPT_OPT_STATS then
+					t0 = 1
+					mem64[state + sapphire.ST_OPT_STATS_FLAGS] = t0
+					r0 = PARSE_OK
+				when OPT_OPT_DISABLE then
+					a0 = val
+					invoke _parse_opt_pass_bit
+					if r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt_pass
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					else
+						t0 = mem64[state + sapphire.ST_OPT_DISABLE_MASK]
+						t0 |= r0
+						mem64[state + sapphire.ST_OPT_DISABLE_MASK] = t0
+						t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t0 |= sapphire.CACHEF_DISABLED
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t0
+						r0 = PARSE_OK
+					end
+				when OPT_OPT_ONLY then
+					a0 = val
+					invoke _parse_opt_pass_bit
+					if r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt_pass
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					else
+						t0 = mem64[state + sapphire.ST_OPT_ONLY_MASK]
+						t0 |= r0
+						mem64[state + sapphire.ST_OPT_ONLY_MASK] = t0
+						t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t0 |= sapphire.CACHEF_DISABLED
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t0
+						r0 = PARSE_OK
 					end
 				when OPT_PROFILE then
 					a0 = val
@@ -3145,6 +3276,12 @@ parse_verb_args:
 								end
 							end
 						end
+						idx += 1
+						goto .pva_loop
+					end
+					if r0 == OPT_OPT_STATS then
+						t0 = 1
+						mem64[state + sapphire.ST_OPT_STATS_FLAGS] = t0
 						idx += 1
 						goto .pva_loop
 					end
@@ -3709,9 +3846,23 @@ str_o_layout:       byte "--layout", 0
 str_o_layer:        byte "--layer", 0
 str_o_regions:      byte "--regions", 0
 str_o_opt:          byte "--opt", 0
+str_o_opt_stats:    byte "--opt-stats", 0
+str_o_opt_disable:  byte "--opt-disable", 0
+str_o_opt_only:     byte "--opt-only", 0
 str_opt_none:       byte "none", 0
 str_opt_safe:       byte "safe", 0
 str_opt_max:        byte "max", 0
+str_op_rewrite:     byte "rewrite", 0
+str_op_inline:      byte "inline", 0
+str_op_peephole:    byte "peephole", 0
+str_op_branch_inv:  byte "branch_inv", 0
+str_op_jump_thread: byte "jump_thread", 0
+str_op_lowreg:      byte "lowreg", 0
+str_op_loop_rot:    byte "loop_rot", 0
+str_op_loop_align:  byte "loop_align", 0
+str_op_cmov:        byte "cmov", 0
+str_op_cfg_fold:    byte "cfg_fold", 0
+msg_bad_opt_pass:   byte "error: unknown --opt-disable/--opt-only pass (expected rewrite|inline|peephole|branch_inv|jump_thread|lowreg|loop_rot|loop_align|cmov|cfg_fold)", 10, 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
@@ -4015,6 +4166,9 @@ opt_tbl:
 	qword OPT_EMIT,      'e', str_o_emit - opt_tbl,      OF_VAL,          VB_COMPILE
 	qword OPT_DLLEXPORT,  0,  str_o_dllexport - opt_tbl, 0,               VB_ASM
 	qword OPT_OPT,        0,  str_o_opt - opt_tbl,       OF_VAL,          VB_COMPILE
+	qword OPT_OPT_STATS,  0,  str_o_opt_stats - opt_tbl, 0,               VB_COMPILE
+	qword OPT_OPT_DISABLE, 0, str_o_opt_disable - opt_tbl, OF_VAL,        VB_COMPILE
+	qword OPT_OPT_ONLY,   0,  str_o_opt_only - opt_tbl,  OF_VAL,          VB_COMPILE
 	qword OPT_PRUNE,     'p', str_o_prune - opt_tbl,     0,               VB_COMPILE
 	qword OPT_NO_PRUNE,  'P', str_o_noprune - opt_tbl,   0,               VB_COMPILE
 	qword OPT_STD,       'S', str_o_std - opt_tbl,       OF_VAL,          VB_STD

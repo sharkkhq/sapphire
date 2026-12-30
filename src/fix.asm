@@ -2678,6 +2678,10 @@ _verify_buf_all:
 			mem64[state + sapphire.ST_SYM_HT_CNT] = t0
 			mem64[state + sapphire.ST_LOC_HT_CNT] = t0
 			mem64[state + sapphire.ST_OPT_APPLIED] = t0
+			mem64[state + sapphire.ST_OPT_DISABLE_MASK] = t0
+			mem64[state + sapphire.ST_OPT_ONLY_MASK] = t0
+			mem64[state + sapphire.ST_OPT_STATS_FLAGS] = t0
+			mem64[state + sapphire.ST_OPT_STATS_PTR] = t0
 			mem64[state + sapphire.ST_PROVE_CLAUSES] = t0
 			mem64[state + sapphire.ST_PROVE_CLAUSE_LEN] = t0
 			mem64[state + sapphire.ST_PROVE_CLAUSE_CAP] = t0

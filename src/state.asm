@@ -608,8 +608,12 @@ struct State
 	cache_report_path: u64
 	hydro_iface:       u64   // Hydro module interface cache of this compilation (interop.reset_interface_cache)
 	parallel_lowered_fns: u64 // worker plans consumed by the parent
+	opt_disable_mask:  u64   // --opt-disable <pass> bitmask of OPTSKIP_*
+	opt_only_mask:     u64   // --opt-only <pass> bitmask of OPTSKIP_* (0 = all allowed)
+	opt_stats_flags:   u64   // bit 0 = --opt-stats summary to stderr
+	opt_stats_ptr:     u64   // OptStats* allocated lazily when opt_stats_flags != 0
 end
-assert State.SIZE == 2224
+assert State.SIZE == 2256
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -1120,6 +1124,10 @@ ST_FRAG_CAP_CAP      = State.frag_cap_cap
 ST_PAR_FN_WORKERS    = State.par_fn_workers
 ST_PARALLEL_LOWERED_FNS = State.parallel_lowered_fns
 ST_CACHE_REPORT_PATH = State.cache_report_path
+ST_OPT_DISABLE_MASK  = State.opt_disable_mask
+ST_OPT_ONLY_MASK     = State.opt_only_mask
+ST_OPT_STATS_FLAGS   = State.opt_stats_flags
+ST_OPT_STATS_PTR     = State.opt_stats_ptr
 ST_SIZE            = State.SIZE
 
 // Source origin kinds (ST_CUR_SRC_ORIGIN)
@@ -1148,7 +1156,7 @@ OPTF_HAS_HIGH_REGS = 8
 OPTF_HAS_LOOPS     = 16
 OPTF_HAS_STACK_MEM = 32
 
-// Optimizer skipped passes (ST_OPT_SKIPPED)
+// Optimizer skipped passes (ST_OPT_SKIPPED / ST_OPT_DISABLE_MASK / ST_OPT_ONLY_MASK)
 OPTSKIP_INLINE          = 1
 OPTSKIP_PEEPHOLE        = 2
 OPTSKIP_BRANCH_INV      = 4
@@ -1156,6 +1164,46 @@ OPTSKIP_JUMP_THREAD     = 8
 OPTSKIP_LOWREG          = 16
 OPTSKIP_CFG             = 32
 OPTSKIP_MACHINE_REWRITE = 64
+OPTSKIP_LOOP_ROT        = 128
+OPTSKIP_LOOP_ALIGN      = 256
+OPTSKIP_CMOV            = 512
+OPTSKIP_CFG_FOLD        = 1024
+
+struct OptStats
+	streams:          u64
+	cfg_rebuilds:     u64
+	iters:            u64
+	rewrite_applied:  u64
+	inline_applied:   u64
+	inline_rej_size:  u64
+	inline_rej_other: u64
+	peephole_applied: u64
+	branch_inv_applied: u64
+	jump_thread_applied: u64
+	lowreg_applied:   u64
+	loop_rot_applied: u64
+	loop_align_applied: u64
+	cmov_applied:     u64
+	cfg_fold_applied: u64
+	reserved:         u64
+end
+assert OptStats.SIZE == 128
+OS_STREAMS          = OptStats.streams
+OS_CFG_REBUILDS     = OptStats.cfg_rebuilds
+OS_ITERS            = OptStats.iters
+OS_REWRITE          = OptStats.rewrite_applied
+OS_INLINE           = OptStats.inline_applied
+OS_INLINE_REJ_SIZE  = OptStats.inline_rej_size
+OS_INLINE_REJ_OTHER = OptStats.inline_rej_other
+OS_PEEPHOLE         = OptStats.peephole_applied
+OS_BRANCH_INV       = OptStats.branch_inv_applied
+OS_JUMP_THREAD      = OptStats.jump_thread_applied
+OS_LOWREG           = OptStats.lowreg_applied
+OS_LOOP_ROT         = OptStats.loop_rot_applied
+OS_LOOP_ALIGN       = OptStats.loop_align_applied
+OS_CMOV             = OptStats.cmov_applied
+OS_CFG_FOLD         = OptStats.cfg_fold_applied
+OS_SIZE             = OptStats.SIZE
 
 // Cache status codes (ST_CACHE_STATUS)
 CSTAT_NONE          = 0
