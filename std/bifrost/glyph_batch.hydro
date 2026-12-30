@@ -1,0 +1,137 @@
+// Feed resolved placements to the UI stream or the software compositor.
+module_version 1, 0, 0
+
+import "std/font/glyf3.hydro" as font
+import "std/font/glyf3_run.hydro" as runs
+import "std/bifrost/glyph_atlas.hydro" as atlas
+import "std/bifrost/ui2d.hydro" as ui
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/surface.hydro" as blit
+import "std/bifrost/color.hydro" as color
+
+region text
+	function resident(a: *const atlas.Atlas, run: *const runs.Run, list: *const atlas.Quad, capacity: u32): bool
+		if a == nil or run == nil or run.count > capacity or run.count > run.capacity then return false end
+		if run.count > 0 and (list == nil or run.items == nil) then return false end
+		local i: u32 = 0
+		while i < run.count do
+			local q = &list[i]
+			if q.slot >= a.occupied or q.source == nil then return false end
+			local slot = &a.slots[q.slot]
+			if slot.epoch ~= a.epoch or slot.page ~= q.source.page or slot.generation ~= run.generation or slot.glyph ~= run.items[i].glyph then return false end
+			if q.tile ~= font.tile(q.source, slot.glyph) then return false end
+			i += 1
+		end
+		return true
+	end
+
+	// Bind the linear, single-mip RGBA8 atlas and set the UI scissor before calling.
+	export function submit(batch: *ui.Ui2dBatcher, a: *const atlas.Atlas, run: *const runs.Run, list: *const atlas.Quad, capacity: u32, argb: u32): i32
+		if batch == nil or not resident(a, run, list, capacity) then return bt.ERR_INVALID end
+		if batch.cur_scissor.w == 0 or batch.cur_scissor.h == 0 then return bt.OK end
+		if (batch.vert_count as u64) + (run.count as u64) * 4 > (batch.max_verts as u64) or (batch.index_count as u64) + (run.count as u64) * 6 > (batch.max_indices as u64) then return bt.ERR_OVERFLOW end
+		local i: u32 = 0
+		while i < run.count do
+			local q = &list[i]
+			local x, y = atlas.origin(a, q.slot)
+			local desc: ui.UiGlyph = {
+				x = q.x, y = q.y, w = (q.tile.width as f32) * q.scale, h = (q.tile.height as f32) * q.scale,
+				u0 = (x as f32) / (a.image.width as f32), v0 = (y as f32) / (a.image.height as f32),
+				u1 = ((x + q.tile.width) as f32) / (a.image.width as f32), v1 = ((y + q.tile.height) as f32) / (a.image.height as f32),
+				rgba = ui.rgba_from_argb(argb), shadow_rgba = 0
+			}
+			local status: i32
+			if q.source.page.kind == font.MTSDF then status = ui.glyph_msdf(batch, &desc)
+			else status = ui.glyph_r8(batch, &desc) end
+			if status ~= bt.OK then return status end
+			i += 1
+		end
+		return bt.OK
+	end
+
+	function texel(image: *const atlas.Image, q: *const atlas.Quad, x: i64, y: i64, channel: u32): f32
+		if x < 0 or y < 0 or x >= (q.tile.width as i64) or y >= (q.tile.height as i64) then return 0.0 end
+		if image ~= nil then return image.pixels[(y as u64) * (image.stride as u64) + (x as u64) * 4 + (channel as u64)] as f32 end
+		local px = q.tile.x + (x as u32)
+		local py = q.tile.y + (y as u32)
+		if q.source.page.kind ~= font.MTSDF then return font.coverage(q.source, px, py) as f32 end
+		return q.source.pixels[(py as u64) * (q.source.page.stride as u64) + (px as u64) * 4 + (channel as u64)] as f32
+	end
+
+	function bilinear(image: *const atlas.Image, q: *const atlas.Quad, u: f32, v: f32, channel: u32): f32
+		local x = u as i64
+		local y = v as i64
+		if u < 0.0 then x = -1 end
+		if v < 0.0 then y = -1 end
+		local dx = u - (x as f32)
+		local dy = v - (y as f32)
+		local top = texel(image, q, x, y, channel) * (1.0 - dx) + texel(image, q, x + 1, y, channel) * dx
+		local bottom = texel(image, q, x, y + 1, channel) * (1.0 - dx) + texel(image, q, x + 1, y + 1, channel) * dx
+		return top * (1.0 - dy) + bottom * dy
+	end
+
+	function coverage(image: *const atlas.Image, q: *const atlas.Quad, u: f32, v: f32): u32
+		local red = bilinear(image, q, u, v, 0)
+		if q.source.page.kind ~= font.MTSDF then return (red + 0.5) as u32 end
+		local green = bilinear(image, q, u, v, 1)
+		local blue = bilinear(image, q, u, v, 2)
+		if red > green then local swap = red red = green green = swap end
+		if blue < red then blue = red end
+		if blue > green then blue = green end
+		local t = 0.5 + (blue / 255.0 - 0.5) * 2.0 * (q.source.page.distance as f32) * q.scale
+		if t <= 0.0 then return 0 end
+		if t >= 1.0 then return 255 end
+		return (255.0 * t * t * (3.0 - 2.0 * t) + 0.5) as u32
+	end
+
+	function edge(value: f32, low: i32, high: i32): i64
+		if value <= (low as f32) then return low as i64 end
+		if value >= (high as f32) then return high as i64 end
+		local n = value as i64
+		if value > (n as f32) + 0.5 then n += 1 end
+		return n
+	end
+
+	// A nil atlas uses the original page data, including when a run cannot fit.
+	export function draw(surface: *const blit.BlitSurface, bytes: u64, a: *const atlas.Atlas, run: *const runs.Run, paint: *const atlas.Paint, list: *atlas.Quad, capacity: u32): u32
+		if blit.surface_validate(surface, bytes) ~= 0 or paint == nil or run == nil or run.generation ~= paint.generation then return font.INVALID end
+		if a == nil then
+			local status = atlas.quads(run, paint, list, capacity)
+			if status ~= font.OK then return status end
+		elseif not resident(a, run, list, capacity) then return font.INVALID end
+		local clip = surface[0]
+		blit.set_clip(&clip, surface.clip_x0, surface.clip_y0, surface.clip_x1, surface.clip_y1)
+		local pixels = clip.pixels as *u32
+		local i: u32 = 0
+		while i < run.count do
+			local q = &list[i]
+			local view: atlas.Image
+			local image: *const atlas.Image = nil
+			if a ~= nil then
+				local tx, ty = atlas.origin(a, q.slot)
+				view = a.image
+				view.pixels = &a.image.pixels[(ty as u64) * (a.image.stride as u64) + (tx as u64) * 4]
+				image = &view
+			end
+			local left = edge(q.x, clip.clip_x0, clip.clip_x1)
+			local right = edge(q.x + q.scale * (q.tile.width as f32), clip.clip_x0, clip.clip_x1)
+			local bottom = edge(q.y + q.scale * (q.tile.height as f32), clip.clip_y0, clip.clip_y1)
+			local y = edge(q.y, clip.clip_y0, clip.clip_y1)
+			while y < bottom do
+				local row = (y as u64) * (clip.stride_px as u64)
+				local v = ((y as f32) + 0.5 - q.y) / q.scale - 0.5
+				local x = left
+				while x < right do
+					local u = ((x as f32) + 0.5 - q.x) / q.scale - 0.5
+					local alpha = coverage(image, q, u, v)
+					local index = row + (x as u64)
+					if alpha > 0 then pixels[index] = color.blend_linear_over(pixels[index], paint.argb, alpha) end
+					x += 1
+				end
+				y += 1
+			end
+			i += 1
+		end
+		return font.OK
+	end
+end

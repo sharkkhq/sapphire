@@ -1,0 +1,137 @@
+// Optional unhinted monochrome fallback when neither GLYA page is available.
+module_version 1, 0, 0
+
+import "std/font/glyf3.hydro" as font
+import "std/font/glyf3_run.hydro" as runs
+import "std/vex/rast.hydro" as rast
+import "std/bifrost/surface.hydro" as blit
+import "std/bifrost/color.hydro" as color
+
+export struct Node
+	glyph: u32
+	next: u32
+	x: i64
+	y: i64
+end
+
+export struct Scratch
+	nodes: *Node
+	depth: u32
+	points: *rast.VecPoint
+	contours: *rast.Contour
+	edges: *rast.Edge
+	capacity: u32
+	arena: *u8
+	bytes: u64
+end
+
+region text
+	function append(state: *rast.RenderCtx, face: *const font.Face, node: *const Node, scale: i64): u32
+		local path: font.Outline
+		local cmd: font.Command
+		if not font.outline(face, node.glyph, &path) then return font.INVALID end
+		local coords: [6]i64
+		local units = face.info.units as i64
+		while true do
+			local status = font.next_command(&path, &cmd)
+			if status < 0 then return font.INVALID end
+			if status == 0 then break end
+			local j: u32 = 0
+			while j < (cmd.points as u32) * 2 do
+				local value = cmd.coordinates[j] as i64
+				if (j & 1) == 0 then value += node.x else value = -value - node.y end
+				if value < -0x7fffffffffffffff / scale or value > 0x7fffffffffffffff / scale then return font.INVALID end
+				value = value * scale / units
+				if value < -rast.MAX_COORD_Q16 or value > rast.MAX_COORD_Q16 then return font.INVALID end
+				coords[j] = value
+				j += 1
+			end
+			local ok: u64 = 1
+			if cmd.kind == font.MOVE then ok = rast.contour_begin(state, coords[0], coords[1])
+			elseif cmd.kind == font.LINE then ok = rast.contour_add_pt(state, coords[0], coords[1])
+			elseif cmd.kind == font.QUAD then ok = rast.flatten_quad(state, coords[0], coords[1], coords[2], coords[3])
+			elseif cmd.kind == font.CUBIC then
+				local curve: rast.CubicArgs = { c1x = coords[0], c1y = coords[1], c2x = coords[2], c2y = coords[3], ex = coords[4], ey = coords[5] }
+				ok = rast.flatten_cubic(state, &curve)
+			elseif cmd.kind == font.CLOSE then rast.contour_close_cur(state) end
+			if ok == 0 then return font.NO_SPACE end
+		end
+		return font.OK
+	end
+
+	// Draw one resolved glyph. The target is untouched on scratch exhaustion.
+	export function draw(surface: *const blit.BlitSurface, bytes: u64, req: *const runs.Request, g: *const runs.Glyph, x: i32, baseline: i32, argb: u32, work: *const Scratch): u32
+		if blit.surface_validate(surface, bytes) ~= 0 or req == nil or req.ppem == 0 or req.sources == nil or g == nil or g.face >= req.faces then return font.INVALID end
+		if work == nil or work.nodes == nil or work.points == nil or work.contours == nil or work.edges == nil or work.arena == nil or ((work.arena as u64) & 7) ~= 0 then return font.INVALID end
+		if work.depth == 0 or work.capacity == 0 then return font.NO_SPACE end
+		local source = &req.sources[g.face]
+		local face = source.face
+		if face == nil or source.bounds == nil or font.glyph_metrics(face, g.glyph) == nil then return font.MISSING end
+		local box = &source.bounds[g.glyph - 1]
+		if not box.present then return font.OK end
+		local clip = surface[0]
+		blit.set_clip(&clip, surface.clip_x0, surface.clip_y0, surface.clip_x1, surface.clip_y1)
+		local pen = (x as i64) + g.x + g.offset_x
+		local origin = (baseline as i64) + g.offset_y
+		local scale = req.ppem as i64
+		local units = face.info.units as i64
+		local left = (pen + box.left * scale / units) / 64 - 1
+		local top = (origin + box.top * scale / units) / 64 - 1
+		local right = (pen + box.right * scale / units) / 64 + 2
+		local bottom = (origin + box.bottom * scale / units) / 64 + 2
+		if left < (clip.clip_x0 as i64) then left = clip.clip_x0 as i64 end
+		if top < (clip.clip_y0 as i64) then top = clip.clip_y0 as i64 end
+		if right > (clip.clip_x1 as i64) then right = clip.clip_x1 as i64 end
+		if bottom > (clip.clip_y1 as i64) then bottom = clip.clip_y1 as i64 end
+		if left >= right or top >= bottom then return font.OK end
+		if right - left > (rast.MAX_TARGET_DIM as i64) or bottom - top > (rast.MAX_TARGET_DIM as i64) then return font.INVALID end
+		local style: rast.DrawState
+		rast.state_init_default(&style)
+		local saved: rast.ClipEntry
+		local state: rast.RenderCtx = {
+			states_ptr = &style as u64, clips_ptr = &saved as u64,
+			pts_ptr = work.points as u64, pts_cap = work.capacity,
+			ctrs_ptr = work.contours as u64, ctrs_cap = work.capacity,
+			edges_ptr = work.edges as u64, edges_cap = work.capacity,
+			arena_pos = work.arena as u64, arena_end = (work.arena as u64) + work.bytes,
+			cur_w = (right - left) as u32, cur_h = (bottom - top) as u32, ..0
+		}
+		rast.mat_identity(&state.base_ctm)
+		state.base_ctm.e = (pen - left * 64) * 1024
+		state.base_ctm.f = (origin - top * 64) * 1024
+		if state.arena_end < state.arena_pos or rast.shape_begin(&state) == 0 then return font.INVALID end
+		work.nodes[0] = { glyph = g.glyph, ..0 }
+		local depth: u32 = 1
+		while depth > 0 do
+			local node = &work.nodes[depth - 1]
+			if node.next == 0 then
+				local status = append(&state, face, node, scale * 1024)
+				if status ~= font.OK then return status end
+			end
+			if face.ranges == nil or node.next == face.ranges[node.glyph - 1].count then depth -= 1 continue end
+			local link = &face.links[face.ranges[node.glyph - 1].start + node.next]
+			node.next += 1
+			if link.opacity == 0 then continue end
+			if depth == work.depth then return font.NO_SPACE end
+			work.nodes[depth] = { glyph = link.glyph, x = node.x + (link.x as i64), y = node.y + (link.y as i64), next = 0 }
+			depth += 1
+		end
+		local winding = rast.WIND_NONZERO
+		if face.evenodd ~= nil and face.evenodd[g.glyph - 1] ~= 0 then winding = rast.WIND_EVENODD end
+		if rast.apply_clip_path(&state, winding) == 0 then return font.NO_SPACE end
+		local mask = state.cur_clip as *const u8
+		local pixels = surface.pixels as *u32
+		local pos: u64 = 0
+		while top < bottom do
+			local col = left
+			while col < right do
+				local index = (top as u64) * (surface.stride_px as u64) + (col as u64)
+				if mask[pos] ~= 0 then pixels[index] = color.blend_linear_over(pixels[index], argb, mask[pos] as u32) end
+				pos += 1
+				col += 1
+			end
+			top += 1
+		end
+		return font.OK
+	end
+end

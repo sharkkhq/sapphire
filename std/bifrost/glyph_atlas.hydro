@@ -1,0 +1,285 @@
+// Caller-owned linear RGBA8 atlas. Coverage occupies red; MTSDF stays RGBA.
+module_version 1, 0, 0
+
+import "std/font/glyf3.hydro" as font
+import "std/font/glyf3_run.hydro" as runs
+import "std/bifrost/types.asm" as bt
+import "std/mem.hydro" as mem
+
+export struct Pages
+	coverage: *const font.Atlas
+	distance: *const font.Atlas
+end
+
+export struct Paint
+	pages: *const Pages
+	faces: u32
+	generation: u64
+	x: i32
+	baseline: i32
+	argb: u32
+end
+
+export struct Image
+	pixels: *u8
+	bytes: u64
+	width: u32
+	height: u32
+	stride: u32
+end
+
+export struct Rect
+	x: u32
+	y: u32
+	width: u32
+	height: u32
+end
+
+export struct Slot
+	page: *const font.Page
+	glyph: u32
+	generation: u64
+	epoch: u64
+	bucket: u32
+	next: u32
+	pending: *const font.Page
+	requested: u32
+end
+
+export struct Atlas
+	image: Image
+	slots: *Slot
+	capacity: u32
+	cell: u32
+	dirty: *Rect
+	changes: u32
+	occupied: u32
+	upload_bytes: u64
+	epoch: u64
+	completed: u64
+end
+
+export struct Quad
+	source: *const font.Atlas
+	tile: *const font.Tile
+	x: f32
+	y: f32
+	scale: f32
+	slot: u32
+end
+
+region text
+	function valid(image: *const Image): bool
+		return image.pixels ~= nil and image.width > 0 and image.height > 0 and image.width <= image.stride / 4 and (image.stride as u64) * (image.height as u64) <= image.bytes
+	end
+
+	// One dirty record per slot. Reinitialization requires an idle texture.
+	export function init(a: *Atlas, image: *const Image, cell: u32, slots: *Slot, dirty: *Rect, capacity: u32): u32
+		if a == nil or image == nil or not valid(image) or slots == nil or dirty == nil or cell < 3 or capacity == 0 then return font.INVALID end
+		if ((image.width / cell) as u64) * ((image.height / cell) as u64) < (capacity as u64) then return font.NO_SPACE end
+		local empty: Atlas = { slots = slots, cell = cell, capacity = capacity, dirty = dirty, ..0 }
+		empty.image = image[0]
+		a[0] = empty
+		local i: u32 = 0
+		while i < capacity do
+			slots[i] = { ..0 }
+			i += 1
+		end
+		return font.OK
+	end
+
+	export function begin(a: *Atlas, epoch: u64, completed: u64): u32
+		if a == nil or epoch <= a.epoch or completed < a.completed or completed >= epoch then return font.INVALID end
+		a.epoch = epoch
+		a.completed = completed
+		a.upload_bytes = 0
+		a.changes = 0
+		return font.OK
+	end
+
+	export function reset(a: *Atlas, completed: u64): u32
+		if a == nil or completed < a.epoch then return font.INVALID end
+		local image = a.image
+		local status = init(a, &image, a.cell, a.slots, a.dirty, a.capacity)
+		if status == font.OK then a.epoch = completed a.completed = completed end
+		return status
+	end
+
+	// Copy dirty rows to a separate persistent, host-linear texture. Pass the
+	// previous changes count when uploading more than once within one epoch.
+	export function upload(a: *const Atlas, texture: *const bt.Texture, first: u32): (u64, u32)
+		if a == nil or texture == nil or first > a.changes or texture.cpu_va == 0 or texture.format ~= bt.FMT_RGBA8 then return 0, font.INVALID end
+		if texture.width ~= a.image.width or texture.height ~= a.image.height or texture.pitch / 4 < texture.width or texture.mip_levels ~= 1 then return 0, font.INVALID end
+		local dest = texture.cpu_va as *u8
+		if dest == a.image.pixels then return 0, font.INVALID end
+		local bytes: u64 = 0
+		while first < a.changes do
+			local rect = &a.dirty[first]
+			local y = rect.y
+			while y < rect.y + rect.height do
+				local src = &a.image.pixels[(y as u64) * (a.image.stride as u64) + (rect.x as u64) * 4]
+				local dst = &dest[(y as u64) * (texture.pitch as u64) + (rect.x as u64) * 4]
+				local _ = mem.copy(dst, src, (rect.width as usize) * 4)
+				bytes += (rect.width as u64) * 4
+				y += 1
+			end
+			first += 1
+		end
+		return bytes, font.OK
+	end
+
+	// Resolve all source views before changing residency or touching a destination.
+	export function quads(run: *const runs.Run, paint: *const Paint, output: *Quad, capacity: u32): u32
+		if run == nil or paint == nil or run.generation ~= paint.generation or run.ppem == 0 or run.count > run.capacity then return font.INVALID end
+		if run.count > capacity then return font.NO_SPACE end
+		if run.count > 0 and (output == nil or run.items == nil or paint.pages == nil) then return font.INVALID end
+		local i: u32 = 0
+		while i < run.count do
+			local g = &run.items[i]
+			if g.face >= paint.faces then return font.MISSING end
+			local pages = &paint.pages[g.face]
+			local src = pages.coverage
+			if src ~= nil and (src.page == nil or src.page.kind < font.A1 or src.page.kind > font.A8) then return font.INVALID end
+			if pages.distance ~= nil and (pages.distance.page == nil or pages.distance.page.kind ~= font.MTSDF) then return font.INVALID end
+			if pages.distance ~= nil and (src == nil or (run.ppem as u64) > (src.page.ppem as u64) * 64) then src = pages.distance end
+			if src == nil then return font.MISSING end
+			local tile = font.tile(src, g.glyph)
+			if tile == nil then return font.MISSING end
+			local scale = (run.ppem as f32) / (64.0 * (src.page.ppem as f32))
+			local q = &output[i]
+			q.source = src
+			q.tile = tile
+			q.scale = scale
+			q.x = ((paint.x as f32) + (g.x as f32) + (g.offset_x as f32)) / 64.0 + (tile.left as f32) * scale
+			q.y = ((paint.baseline as f32) + (g.offset_y as f32)) / 64.0 + (tile.top as f32) * scale
+			q.slot = 0xffffffff
+			i += 1
+		end
+		return font.OK
+	end
+
+	export function origin(a: *const Atlas, index: u32): (u32, u32)
+		local columns = a.image.width / a.cell
+		return (index % columns) * a.cell + 1, (index / columns) * a.cell + 1
+	end
+
+	function install(a: *Atlas, index: u32, src: *const font.Atlas, tile: *const font.Tile)
+		local x, y = origin(a, index)
+		local rect = &a.dirty[a.changes]
+		rect.x = x - 1
+		rect.y = y - 1
+		rect.width = tile.width + 2
+		rect.height = tile.height + 2
+		a.changes += 1
+		a.upload_bytes += (rect.width as u64) * (rect.height as u64) * 4
+		local row: u32 = 0
+		while row < rect.height do
+			local dst = &a.image.pixels[((rect.y + row) as u64) * (a.image.stride as u64) + (rect.x as u64) * 4]
+			local col: u32 = 0
+			while col < rect.width do
+				local p = &dst[col * 4]
+				if col == 0 or row == 0 or col > tile.width or row > tile.height then
+					p[0] = 0 p[1] = 0 p[2] = 0 p[3] = 0
+				elseif src.page.kind == font.MTSDF then
+					local sample = &src.pixels[((tile.y + row - 1) as u64) * (src.page.stride as u64) + ((tile.x + col - 1) as u64) * 4]
+					p[0] = sample[0] p[1] = sample[1] p[2] = sample[2] p[3] = sample[3]
+				else
+					p[0] = font.coverage(src, tile.x + col - 1, tile.y + row - 1) as u8
+					p[1] = 0 p[2] = 0 p[3] = 255
+				end
+				col += 1
+			end
+			row += 1
+		end
+	end
+
+	// One bucket per slot; chains use one-based indices so empty is zero.
+	function bucket(a: *const Atlas, page: *const font.Page, glyph: u32): u32
+		return ((((page as u64) >> 4) + (glyph as u64)) % (a.capacity as u64)) as u32
+	end
+
+	function replace(a: *Atlas, index: u32, page: *const font.Page, glyph: u32)
+		local slot = &a.slots[index]
+		if slot.page ~= nil then
+			local link = &a.slots[bucket(a, slot.page, slot.glyph)].bucket
+			while link[0] ~= index + 1 do link = &a.slots[link[0] - 1].next end
+			link[0] = slot.next
+		else
+			a.occupied += 1
+		end
+		local head = &a.slots[bucket(a, page, glyph)]
+		slot.next = head.bucket
+		head.bucket = index + 1
+		slot.page = page
+		slot.glyph = glyph
+	end
+
+	function clear_plan(a: *Atlas, output: *const Quad, count: u32)
+		local i: u32 = 0
+		while i < count do
+			if output[i].slot < a.capacity then a.slots[output[i].slot].pending = nil end
+			i += 1
+		end
+	end
+
+	// Plan hits before misses so a cold glyph cannot displace a later warm hit.
+	export function stage(a: *Atlas, run: *const runs.Run, paint: *const Paint, output: *Quad, capacity: u32): u32
+		if a == nil or a.epoch == 0 or a.epoch <= a.completed then return font.INVALID end
+		local status = quads(run, paint, output, capacity)
+		if status ~= font.OK or run.count == 0 then return status end
+		defer clear_plan(a, output, run.count)
+		local i: u32 = 0
+		while i < run.count do
+			local q = &output[i]
+			if q.tile.width > a.cell - 2 or q.tile.height > a.cell - 2 then return font.NO_SPACE end
+			local link = a.slots[bucket(a, q.source.page, run.items[i].glyph)].bucket
+			while link ~= 0 do
+				local slot = &a.slots[link - 1]
+				if slot.generation == run.generation and slot.page == q.source.page and slot.glyph == run.items[i].glyph then
+					slot.pending = q.source.page
+					slot.requested = slot.glyph
+					q.slot = link - 1
+					break
+				end
+				link = slot.next
+			end
+			i += 1
+		end
+		i = 0
+		while i < run.count do
+			local q = &output[i]
+			if q.slot == 0xffffffff then
+				local oldest = a.epoch
+				local j: u32 = 0
+				while j < a.capacity do
+					local slot = &a.slots[j]
+					if slot.pending ~= nil then
+						if slot.pending == q.source.page and slot.requested == run.items[i].glyph then q.slot = j break end
+					elseif slot.epoch <= a.completed and slot.epoch < oldest then
+						q.slot = j
+						oldest = slot.epoch
+						if oldest == 0 then break end
+					end
+					j += 1
+				end
+				if q.slot == 0xffffffff then return font.NO_SPACE end
+				a.slots[q.slot].pending = q.source.page
+				a.slots[q.slot].requested = run.items[i].glyph
+			end
+			i += 1
+		end
+		i = 0
+		while i < run.count do
+			local q = &output[i]
+			local slot = &a.slots[q.slot]
+			if slot.page ~= q.source.page or slot.generation ~= run.generation or slot.glyph ~= slot.requested then
+				install(a, q.slot, q.source, q.tile)
+				replace(a, q.slot, q.source.page, slot.requested)
+				slot.generation = run.generation
+			end
+			slot.epoch = a.epoch
+			i += 1
+		end
+		return font.OK
+	end
+end
