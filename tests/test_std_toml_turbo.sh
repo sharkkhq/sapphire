@@ -113,6 +113,12 @@ echo "PASS: 6-ABI static proofs clean and emitted r15/x28 pin harness 100% PROVE
 echo "=== 3. Hydro FFI Interop Check (Reader + Writer via unified std/toml.hydro) ==="
 cat > "$TMP/interop_turbo.hydro" <<'EOF'
 import "std/toml.hydro" as toml
+import "std/toml/types.asm" as tt
+import "std/toml_writer.hydro" as tw
+
+const assert(sizeof(toml.TomlDateTime) == sizeof(tw.TomlDateTime))
+const assert(sizeof(toml.TomlWriter) == sizeof(tw.TomlWriter))
+const assert(sizeof(toml.TomlToken) == sizeof(tt.TomlToken))
 
 region text
 	function test_reader(p: *toml.TomlParser, ev: *toml.TomlEvent, src: *const u8, slen: usize, toks: *toml.TomlToken, doc: *toml.TomlDoc, out: *u8, cap: usize, idx: *u32, dt: *toml.TomlDateTime): bool
@@ -127,11 +133,17 @@ region text
 		local dok: bool = toml.as_datetime(doc, 0, dt)
 		local ul, uok = toml.unescape_tok(doc, 0, out, cap)
 		local cnt: i64 = toml.index_structural(src, slen, idx, 64)
-		return tk >= -1 and okv and okd and ti >= -1 and iok and iv == 0 and fok and fb == 0 and bok and bv and dok and uok and ul >= 0 and cnt >= -2
+		local reader: *tt.TomlParser = p
+		local simd: bool = toml.parse_doc_simd(src, slen, toks, 64, doc)
+		local avx: bool = toml.parse_doc_avx2(src, slen, toks, 64, doc)
+		toml.init(reader, src, slen)
+		return tk >= -1 and okv and okd and ti >= -1 and iok and iv == 0 and fok and fb == 0 and bok and bv and dok and uok and ul >= 0 and cnt >= -2 and simd and avx
 	end
 
 	function test_writer(w: *toml.TomlWriter, dst: *u8, cap: usize, key: *const u8, klen: usize, dt: *toml.TomlDateTime, kvs: *const toml.TomlStrKv, count: usize, stk: *u8, scap: usize): bool
-		toml.writer_init(w, dst, cap)
+		local writer: *tw.TomlWriter = w
+		local kv: *const tw.TomlStrKv = kvs
+		toml.writer_init(writer, dst, cap)
 		toml.writer_set_stack(w, stk, scap)
 		local l1: usize = toml.writer_len(w)
 		local o1: bool = toml.writer_ok(w)
@@ -159,7 +171,7 @@ region text
 		local r22: bool = toml.writer_kv_str_batch(w, kvs, count)
 		local r23: bool = toml.writer_key_simd(w, key, klen)
 		local r24: bool = toml.writer_str_simd(w, key, klen)
-		local r25: bool = toml.writer_kv_str_simd(w, kvs)
+		local r25: bool = toml.writer_kv_str_simd(w, kv)
 		local r26: bool = toml.writer_kv_str_batch_simd(w, kvs, count)
 		local r27: bool = toml.writer_key_avx2(w, key, klen)
 		local r28: bool = toml.writer_str_avx2(w, key, klen)
