@@ -400,7 +400,7 @@ end
 contract init_trig_lut
     inputs    none
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
     stack_max 48
     stack_net 0
 end

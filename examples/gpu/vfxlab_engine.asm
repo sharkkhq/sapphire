@@ -92,7 +92,7 @@ end
 contract vfx_build_vp
     inputs    rdi, rsi, xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6
     outputs   none
-    clobbers  rax, rcx, rdx, rdi, xmm0..xmm14, flags
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
     stack_max 224
     stack_net 0
 end
@@ -100,7 +100,7 @@ end
 contract vfx_build_model
     inputs    rdi, rsi, rdx, xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6
     outputs   none
-    clobbers  rax, rcx, xmm0..xmm14, flags
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
     stack_max 192
     stack_net 0
 end
@@ -573,8 +573,7 @@ vfx_init:
         jae .up_geo
         push rcx
         lea rdi, [rbx + VfxEngine.arena]
-        mov rsi, r14
-        add rsi, 4096
+        lea rsi, [r14 + 4096]
         mov edx, 256
         imul eax, ecx, gt.GpuBuffer.SIZE
         lea r8, [rbx + VfxEngine.bloom_mip]

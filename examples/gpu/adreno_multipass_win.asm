@@ -1235,7 +1235,7 @@ DATA_VSIZE = 0x4000
 
 fill 0x200, 0
 
-region demo_data, address=data_start
+region demo_data, nobits, address=data_start + 0x200
     g_app:       reserve WinApp, align=16
     g_con:       reserve wio.WinConsole, align=8
     g_clk:       reserve wio.WinClock, align=8

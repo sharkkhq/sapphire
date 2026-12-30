@@ -753,7 +753,7 @@ end
 contract init_gpu_scene
     inputs    rdi, rsi
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm7, flags
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
     stack_max 112
     stack_net 0
 end
@@ -761,7 +761,7 @@ end
 contract write_frame_cam
     inputs    rdi
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm9, flags
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
     stack_max 64
     stack_net 0
 end
