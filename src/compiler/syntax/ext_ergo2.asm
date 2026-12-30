@@ -308,13 +308,23 @@ align 4
 parse_field_load:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0
+		let t0 @ abi.t0, r0 @ abi.ret0
 		let ctx @ abi.s0, dname @ abi.s1, dreg @ abi.s2, line @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ma: ext.ExtMemArgs), align 16
 			ctx = a0
 			dname = a1
 			dreg = a2
 			line = a3
+			t0 = mem64[ctx + ext.EC_W32]
+			if t0 ~= 0 then
+				a0 = ctx
+				a1 = line
+				addr.near @a2, _m_bad_field
+				invoke ext_helpers.err
+				a0 = ctx
+				invoke ext_helpers.skip_eol
+				goto .pfl_ret
+			end
 			a0 = ctx
 			addr_stack @a1, frame.ma
 			a2 = line
@@ -348,6 +358,10 @@ parse_field_store:
 		frame save abi.lr, abi.s0, abi.s1, locals(ma: ext.ExtMemArgs), align 16
 			ctx = a0
 			line = a1
+			t0 = mem64[ctx + ext.EC_W32]
+			if t0 ~= 0 then
+				goto .pfs_err
+			end
 			a0 = ctx
 			addr_stack @a1, frame.ma
 			a2 = line
@@ -535,7 +549,11 @@ parse_invoke_args:
 				t1 = argc
 				t1 <<= 3
 				addr_stack @a0, frame.kind
-				a1 = 3
+				if t0 == 0 then
+					a1 = 2
+				else
+					a1 = 3
+				end
 				mem64[a0 + t1] = a1
 				addr_stack @a0, frame.val
 				mem64[a0 + t1] = t0
@@ -624,10 +642,11 @@ parse_invoke_args:
 				r0 = 0
 			end
 			if r0 ~= 0 then
-				// Count how many of abi.arg0..max_args-1 are declared in CT_IN_MASK
+				// Verify exact GP argument register mask matches dst[0..argc-1]
 				t0 = mem64[r0 + sapphire.CT_IN_MASK]
 				mem64[stack + frame.neg] = t0
 				t1 = 0
+				a3 = 0
 				idx = 0
 				a4 = mem64[stack + frame.max_args]
 				while idx <u a4 do
@@ -635,16 +654,17 @@ parse_invoke_args:
 					a0 <<= 3
 					addr_stack @a1, frame.dst
 					a2 = mem64[a1 + a0]
-					a3 = 1
-					a3 <<= a2
-					a2 = mem64[stack + frame.neg]
-					a2 &= a3
-					if a2 ~= 0 then
-						t1 += 1
+					a0 = 1
+					a0 <<= a2
+					t1 |= a0
+					if idx <u argc then
+						a3 |= a0
 					end
 					idx += 1
 				end
-				if argc ~= t1 then
+				t0 = mem64[stack + frame.neg]
+				t0 &= t1
+				if t0 ~= a3 then
 					a0 = ctx
 					a1 = line
 					addr.near @a2, _m_inv_arity
@@ -1048,6 +1068,8 @@ _emit_a64_v2_imm:
 			mem16[a0 + a64_enc.AO_C] = arr:32
 			a0 = imm
 			a1 = 0
+			a2 = mem64[stack + frame.line]
+			a3 = mem64[ctx + ext.EC_FILE]
 			invoke expr.make_int
 			a1 := r0
 			a0 = insn
@@ -1231,6 +1253,10 @@ parse_vec_stmt:
 			goto .pvs_ret
 
 			.pvs_match:
+			t0 = mem64[ctx + ext.EC_W32]
+			if t0 ~= 0 then
+				goto .pvs_err
+			end
 			a0 = ctx
 			a1 = 1
 			invoke ext_helpers.peek_tok
@@ -1517,6 +1543,8 @@ parse_vec_stmt:
 					invoke ext_emit.xop_reg
 					a0 = 0
 					a1 = 0
+					a2 = line
+					a3 = mem64[ctx + ext.EC_FILE]
 					invoke expr.make_int
 					a1 := r0
 					a0 = insn
@@ -1535,11 +1563,24 @@ parse_vec_stmt:
 					if t0 == a4 then
 						if t0 ~= t1 then
 							if kind == 6 then
-								// vsub32(vd, va, vd): movdqa xmm15, vd ; movdqa vd, va ; psubd vd, xmm15
+								// vsub32(vd, va, vd): save/restore xmm15 on [rsp] so win64_x64 callee-saved xmm15 is preserved!
+								a0 = ctx
+								addr.near @a1, ext.ext_mn_sub
+								a2 = (x86_enc.XR_GP64 << 8) | 4
+								a3 = 16
+								a4 = line
+								invoke ext_emit._emit_x86_r_imm
+								a0 = ctx
+								addr.near @a1, _mn_movdqu
+								a2 = 15
+								a3 = 4
+								a4 = 1
+								a5 = line
+								invoke _emit_x86_xmm_mem
 								a0 = ctx
 								addr.near @a1, _mn_movdqa
 								a2 = 15
-								a3 = t0
+								a3 = mem64[stack + frame.vd]
 								a4 = line
 								invoke _emit_x86_xmm2
 								a0 = ctx
@@ -1548,8 +1589,27 @@ parse_vec_stmt:
 								a3 = mem64[stack + frame.va]
 								a4 = line
 								invoke _emit_x86_xmm2
-								t0 = 15
-								mem64[stack + frame.vb] = t0
+								a0 = ctx
+								addr.near @a1, _mn_psubd
+								a2 = mem64[stack + frame.vd]
+								a3 = 15
+								a4 = line
+								invoke _emit_x86_xmm2
+								a0 = ctx
+								addr.near @a1, _mn_movdqu
+								a2 = 15
+								a3 = 4
+								a4 = 0
+								a5 = line
+								invoke _emit_x86_xmm_mem
+								a0 = ctx
+								addr.near @a1, ext.ext_mn_add
+								a2 = (x86_enc.XR_GP64 << 8) | 4
+								a3 = 16
+								a4 = line
+								invoke ext_emit._emit_x86_r_imm
+								r0 = 1
+								goto .pvs_ret
 							else
 								// Commutative (add/and/or/xor/cmpeq): swap va/vb so vd == va!
 								mem64[stack + frame.vb] = t1
@@ -1615,6 +1675,10 @@ parse_vmovemask_rhs:
 			dname = a1
 			dreg = a2
 			line = a3
+			t0 = mem64[ctx + ext.EC_W32]
+			if t0 ~= 0 then
+				goto .vm_err
+			end
 			a0 = ctx
 			a1 = 2
 			invoke ext_helpers.adv
@@ -1725,6 +1789,8 @@ parse_vmovemask_rhs:
 				invoke ext_emit.aop_reg
 				a0 = 0xffff
 				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + ext.EC_FILE]
 				invoke expr.make_int
 				a1 := r0
 				a0 = mem64[stack + frame.insn]

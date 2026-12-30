@@ -2295,19 +2295,21 @@ parse_struct_decl:
 			invoke lookup_prim_type
 			if r0 ~= 0 then
 				mem64[stack + frame.elem_sz] = r0
-				// Record scalar field metadata: (is_signed << 8) | width
+				// Record scalar field metadata: (is_signed << 8) | width (only sign-extend widths < 8)
 				t1 = r0
 				mem64[stack + frame.fld_meta] = t1
-				a0 = mem64[stack + frame.tmp_s]
-				a1 = mem8[a0]
-				if a1 == 'i' then
-					t1 |= 0x100
-					mem64[stack + frame.fld_meta] = t1
-				elseif a1 == 'c' then
-					a1 = mem8[a0 + 2]
-					if a1 == 'l' then
+				if r0 <u 8 then
+					a0 = mem64[stack + frame.tmp_s]
+					a1 = mem8[a0]
+					if a1 == 'i' then
 						t1 |= 0x100
 						mem64[stack + frame.fld_meta] = t1
+					elseif a1 == 'c' then
+						a1 = mem8[a0 + 2]
+						if a1 == 'l' then
+							t1 |= 0x100
+							mem64[stack + frame.fld_meta] = t1
+						end
 					end
 				end
 				r0 = mem64[stack + frame.elem_sz]

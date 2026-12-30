@@ -19,6 +19,7 @@ struct Packet, layout=c
 	len:   u32
 	bias:  i32
 	ptr:   u64
+	s64:   i64
 	arr:   u8[4]
 end
 
@@ -91,6 +92,8 @@ main:
 			field[p0 + Packet.bias] = p1
 			p1 = 0x55AA
 			field[p0 + Packet.ptr] = p1
+			movi @p1, 0x0123456789ABCDEF
+			field[p0 + Packet.s64] = p1
 
 			p2 = field[p0 + Packet.tag]
 			if p2 ~= 0xAB then
@@ -133,6 +136,12 @@ main:
 				r0 = 7
 				goto .done
 			end
+			p2 = field[p0 + Packet.s64]
+			movi @p3, 0x0123456789ABCDEF
+			if p2 ~= p3 then
+				r0 = 16
+				goto .done
+			end
 
 			// 2. Checked invoke(args...) including register-swap cycle & immediates & tail_invoke!
 			a0 = 10
@@ -144,6 +153,11 @@ main:
 			end
 
 			p1 = 7
+			invoke add3(p1, 20, -0)
+			if r0 ~= 27 then
+				r0 = 17
+				goto .done
+			end
 			invoke add3(p1, 20, -5)
 			if r0 ~= 22 then
 				r0 = 9

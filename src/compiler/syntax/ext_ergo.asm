@@ -490,6 +490,8 @@ _emit_a64_sp_adj:
 			invoke ext_emit.aop_reg
 			a0 = imm
 			a1 = 0
+			a2 = line
+			a3 = mem64[ctx + ext.EC_FILE]
 			invoke expr.make_int
 			a1 := r0
 			a0 = insn
@@ -779,6 +781,8 @@ parse_select_rhs:
 					invoke ext_emit.aop_reg
 					a0 = 0
 					a1 = 0
+					a2 = line
+					a3 = mem64[ctx + ext.EC_FILE]
 					invoke expr.make_int
 					a1 := r0
 					a0 = insn
@@ -1070,6 +1074,10 @@ parse_pair_assign:
 			ctx = a0
 			mem64[stack + frame.n1] = a1
 			line = a2
+			t0 = mem64[ctx + ext.EC_W32]
+			if t0 ~= 0 then
+				goto .pa_err
+			end
 			// Resolve dst1
 			a0 = ctx
 			a1 = mem64[stack + frame.n1]
@@ -1472,6 +1480,8 @@ parse_pair_assign:
 					invoke ext_emit.aop_reg
 					a0 = 1
 					a1 = 0
+					a2 = line
+					a3 = mem64[ctx + ext.EC_FILE]
 					invoke expr.make_int
 					a1 := r0
 					a0 = mem64[stack + frame.insn]
@@ -1644,6 +1654,8 @@ parse_pair_assign:
 						invoke ext_emit.xop_reg
 						a0 = 8
 						a1 = 0
+						a2 = line
+						a3 = mem64[ctx + ext.EC_FILE]
 						invoke expr.make_int
 						mem64[stack + frame.scr] = r0
 						a0 = mem64[stack + frame.insn]
@@ -1883,6 +1895,10 @@ parse_atomic_store:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ord: u64), align 16
 			ctx = a0
 			line = a1
+			t0 = mem64[ctx + ext.EC_W32]
+			if t0 ~= 0 then
+				goto .as_err
+			end
 			// Advance past `atomic` and `.`
 			a0 = ctx
 			a1 = 2
@@ -2461,8 +2477,8 @@ parse_atomic_rhs:
 					invoke ext_emit.alloc_a64
 					mem64[stack + frame.insn] = r0
 					a0 = mem64[stack + frame.lbl_dn]
-					a1 = mem64[ctx + ext.EC_MOD]
-					a2 = line
+					a1 = line
+					a2 = mem64[ctx + ext.EC_FILE]
 					invoke expr.make_priv_sym
 					a1 := r0
 					a0 = mem64[stack + frame.insn]
@@ -2509,8 +2525,8 @@ parse_atomic_rhs:
 				a3 = line
 				invoke ext_emit.aop_reg
 				a0 = mem64[stack + frame.lbl_lp]
-				a1 = mem64[ctx + ext.EC_MOD]
-				a2 = line
+				a1 = line
+				a2 = mem64[ctx + ext.EC_FILE]
 				invoke expr.make_priv_sym
 				a1 := r0
 				a0 = mem64[stack + frame.insn]
