@@ -1,5 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
-]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 // std/crypto/legacy/sha1.hydro — Layer 1: FIPS 180-1 / RFC 3174 SHA-1 & RFC 2104 HMAC-SHA1
 // Zero OS, zero syscalls, zero heap allocation, 0 bytes emitted on import, --no-simd, pin-safe.
 // Portable across sysv_x64, aapcs64, darwin_a64, win64_x64.

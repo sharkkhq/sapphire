@@ -445,10 +445,8 @@ function _decode_ecdsa_der(der: *const u8, der_len: usize, out: *u8, comp: u32):
 	return true
 end
 
-asm [=[
-// prove: secret_mem abi.arg0, abi.arg1
-]=]
 export function tls13_ct_eq(a: *const u8, b: *const u8, len: usize): bool
+	secret_mem a, b
 	requires no_uadd_ovf(a, len)
 	requires no_uadd_ovf(b, len)
 	reads a, len

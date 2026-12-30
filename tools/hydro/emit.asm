@@ -830,7 +830,7 @@ emit_contract_blk:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_sid @ abi.s0, s_sym @ abi.s1, s_clob @ abi.s2, s_mode @ abi.s3, s_i @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(words: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(words: u64, sec_n: u64), align 16
             s_sid := a0
             s_clob := a1
             s_mode := a2
@@ -1292,6 +1292,46 @@ emit_contract_blk:
                             a1 := s_clob
                             a2 = 0
                             invoke emit_spec_expr
+                            invoke hsys.out_nl
+                        elseif tmp2 == defs.FNC_SECRET then
+                            tmp := s_mode
+                            tmp &= 2
+                            if tmp ~= 0 then
+                                addr.near @a0, s_c_ind4
+                                invoke hsys.out_cstr
+                            end
+                            addr.near @a0, s_prove_secret
+                            goto .emit_ct_secrets
+                        elseif tmp2 == defs.FNC_SECRET_MEM then
+                            tmp := s_mode
+                            tmp &= 2
+                            if tmp ~= 0 then
+                                addr.near @a0, s_c_ind4
+                                invoke hsys.out_cstr
+                            end
+                            addr.near @a0, s_prove_secret_mem
+                        .emit_ct_secrets:
+                            invoke hsys.out_cstr
+                            a0 := s_i
+                            invoke parser.node_ptr
+                            tmp = mem32[r0 + defs.AstNode.a]
+                            mem64[stack + frame.sec_n] = tmp
+                            while tmp ~= 0 do
+                                a0 := tmp
+                                invoke parser.node_ptr
+                                tmp = mem32[r0 + defs.AstNode.next]
+                                mem64[stack + frame.sec_n] = tmp
+                                a1 = mem32[r0 + defs.AstNode.line]
+                                a0 = mem64[r0 + defs.AstNode.val]
+                                a2 = 0
+                                invoke emit_spec_arg_reg
+                                tmp = mem64[stack + frame.sec_n]
+                                if tmp ~= 0 then
+                                    addr.near @a0, s_comma_sp
+                                    invoke hsys.out_cstr
+                                    tmp = mem64[stack + frame.sec_n]
+                                end
+                            end
                             invoke hsys.out_nl
                         end
                         a0 := s_i
@@ -2922,6 +2962,8 @@ s_ct_writes:        byte "\twrites ", 0
 s_ct_disjoint:      byte "\tdisjoint ", 0
 s_prove_inv:        byte "\t\t\t// prove: invariant ", 0
 s_prove_dec:        byte "\t\t\t// prove: decreases ", 0
+s_prove_secret:     byte "\t// prove: secret ", 0
+s_prove_secret_mem: byte "\t// prove: secret_mem ", 0
 s_prove_assume:     byte "\t\t\t// prove: assume ", 0
 s_spec_true:        byte "true", 0
 s_spec_false:       byte "false", 0

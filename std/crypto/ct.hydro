@@ -8,9 +8,7 @@ export function eq(a: *const u8, b: *const u8, len: usize): bool
 	reads a, len
 	reads b, len
 	ensures (result as u64) <= 1
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem a, b
 	if len == 0 then return true end
 	if a == 0 as *const u8 or b == 0 as *const u8 then return false end
 	local diff: u64 = 0
@@ -29,35 +27,27 @@ end
 
 export function eq_u64(a: u64, b: u64): u64
 	ensures result == ((a == b) as u64)
-	asm [=[
-		// prove: secret abi.arg0, abi.arg1
-	]=]
+	secret a, b
 	local x: u64 = a ^ b
 	return ((x | (0 - x)) >> 63) ^ 1
 end
 
 export function lt_u64(a: u64, b: u64): u64
 	ensures result == ((a < b) as u64)
-	asm [=[
-		// prove: secret abi.arg0, abi.arg1
-	]=]
+	secret a, b
 	local diff: u64 = a - b
 	return (((~a) & b) | ((~(a ^ b)) & diff)) >> 63
 end
 
 export function mask_nonzero(x: u64): u64
 	ensures (result == 0 and x == 0) or (result == 0xffffffffffffffff and x ~= 0)
-	asm [=[
-		// prove: secret abi.arg0
-	]=]
+	secret x
 	return 0 - ((x | (0 - x)) >> 63)
 end
 
 export function select_u64(mask: u64, a: u64, b: u64): u64
 	ensures result == ((a & mask) | (b & ~mask))
-	asm [=[
-		// prove: secret abi.arg0, abi.arg1, abi.arg2
-	]=]
+	secret mask, a, b
 	return ((a ^ b) & mask) ^ b
 end
 
@@ -66,10 +56,8 @@ export function cmov(dst: *u8, src: *const u8, len: usize, cond: u64)
 	requires no_uadd_ovf(src as usize, len)
 	writes dst, len
 	reads src, len
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-		// prove: secret abi.arg3
-	]=]
+	secret_mem dst, src
+	secret cond
 	if len == 0 or dst == 0 as *u8 or src == 0 as *const u8 then return end
 	local mask: u64 = 0 - ((cond | (0 - cond)) >> 63)
 	local i: usize = 0
@@ -89,9 +77,7 @@ end
 export function memzero(dst: *u8, len: usize)
 	requires no_uadd_ovf(dst as usize, len)
 	writes dst, len
-	asm [=[
-		// prove: secret_mem abi.arg0
-	]=]
+	secret_mem dst
 	if dst == 0 as *u8 or len == 0 then return end
 	local i: usize = 0
 	while i < len do

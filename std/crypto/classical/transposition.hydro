@@ -1,4 +1,4 @@
-asm [=[// WARNING: HISTORICAL / CLASSICAL CIPHER — FOR EDUCATION, COMPATIBILITY & RESEARCH ONLY]=]
+// WARNING: HISTORICAL / CLASSICAL CIPHER — FOR EDUCATION, COMPATIBILITY & RESEARCH ONLY
 // std/crypto/classical/transposition.hydro — Rail Fence, Scytale, Columnar, ADFGVX
 module_version 1, 0, 0
 export struct RailParams

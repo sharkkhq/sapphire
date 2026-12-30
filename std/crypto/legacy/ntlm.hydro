@@ -1,4 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 
 // std/crypto/legacy/ntlm.hydro — Layer 1: NTLM (MD4 over UTF-16LE) & LM (DES over "KGS!@#$%")
 // Dependencies: std/crypto/legacy/md4.asm (caller must emit md4.text alongside ntlm.text).

@@ -1,5 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
-]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 // std/crypto/legacy/rc6.hydro — Layer 1: RC6-32/20 Block Cipher (128-bit block, 16/24/32-byte keys)
 // Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
 // Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).

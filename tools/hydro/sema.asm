@@ -731,6 +731,10 @@ m_contract: byte "invalid function contract", 0
 m_old_local: byte "old(...) may only reference parameters or entry memory", 0
 m_result_param: byte "parameter named 'result' conflicts with 'result' in ensures clause", 0
 m_misplaced_loop_spec: byte "invariant/decreases must appear at the start of a loop body", 0
+m_empty_asm: byte "empty or comment-only asm block is not allowed", 0
+m_secret_param: byte "secret or secret_mem requires a parameter of this function", 0
+m_secret_gp: byte "secret or secret_mem requires a parameter passed in a GP argument register", 0
+m_secret_ptr: byte "secret_mem requires a pointer parameter", 0
 m_asm_pin: byte "asm payload clobbers a pinned register", 0
 m_syscalls_none: byte "syscalls none violated: function performs a syscall", 0
 s_old: byte "old", 0
@@ -1371,6 +1375,16 @@ clone_ast:
                 mem32[s_dst + defs.AstNode.c] = r0:32
                 goto .done
             end
+			if s_kind == defs.NK_FN_CONTRACT then
+				t0 = mem32[s_src + defs.AstNode.op]
+				match t0
+				when defs.FNC_SECRET, defs.FNC_SECRET_MEM then
+					a0 = mem32[s_src + defs.AstNode.a]
+					invoke clone_ast_list
+					mem32[s_dst + defs.AstNode.a] = r0:32
+					goto .done
+				end
+			end
             if s_kind == defs.NK_WHEN_ARM then
                 a0:32 = mem32[s_src + defs.AstNode.a]
                 invoke clone_ast_list
@@ -3344,6 +3358,101 @@ asm_target_mask:
         ret
     end
 
+// Only a final standalone ret is evidence of termination, not arbitrary raw code.
+contract check_asm_payload
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+check_asm_payload:
+	do
+		let node @ abi.arg0, p @ abi.arg1, limit @ abi.arg2, fresh @ abi.arg3, status @ abi.arg4
+		let c @ abi.t0, tmp @ abi.t1, rv @ abi.ret0
+		p = mem64[node + defs.AstNode.ptr]
+		limit = mem64[node + defs.AstNode.len]
+		limit += p
+		fresh = 1
+		status = 0
+		while p <u limit do
+			c = mem8[p]
+			p += 1
+			match c
+			when 9, 13, 32 then
+				continue
+			when 10 then
+				fresh = 1
+				continue
+			when 35, 59 goto .line_comment
+			when 47 then
+				if p <u limit then
+					tmp = mem8[p]
+					if tmp == 47 then
+					.line_comment:
+						while p <u limit do
+							c = mem8[p]
+							p += 1
+							if c == 10 then
+								break
+							end
+						end
+						fresh = 1
+						continue
+					elseif tmp == 42 then
+						p += 1
+						while p <u limit do
+							c = mem8[p]
+							p += 1
+							if c == 10 then
+								fresh = 1
+							elseif c == 42 then
+								if p <u limit then
+									tmp = mem8[p]
+									if tmp == 47 then
+										p += 1
+										break
+									end
+								end
+							end
+						end
+						continue
+					end
+				end
+			end
+			status = 1
+			if fresh ~= 0 then
+				fresh = 0
+				if c == 114 then
+					tmp := limit
+					tmp -= p
+					if tmp >=u 2 then
+						tmp = mem8[p]
+						if tmp == 101 then // 'e'
+							tmp = mem8[p + 1]
+							if tmp == 116 then // 't'
+								p += 2
+								status = 2
+							end
+						end
+					end
+				end
+			end
+		end
+		if status == 0 then
+			frame save abi.lr, align 16
+				node = mem32[node + defs.AstNode.line]
+				addr.near @p, m_empty_asm
+				invoke hsys.diag_err
+			end
+			rv = 0
+		else
+			rv := status
+			rv -= 1
+		end
+		ret
+	end
+
 asm_pin_check:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
@@ -3947,8 +4056,11 @@ bounds_scan:
                 goto .ret
             elseif s_kind == defs.NK_CONTINUE then
                 goto .ret
-            elseif s_kind == defs.NK_RAW_ASM then
-                goto .ret
+			elseif s_kind == defs.NK_FN_CONTRACT then
+				t0 = mem32[s_p + defs.AstNode.op]
+				match t0
+				when defs.FNC_SECRET, defs.FNC_SECRET_MEM goto .ret
+				end
             elseif s_kind == defs.NK_SIZEOF then
                 goto .ret
             elseif s_kind == defs.NK_ALIGNOF then
@@ -3963,6 +4075,8 @@ bounds_scan:
                 goto .clear
             elseif s_kind == defs.NK_METHOD_CALL then
                 goto .clear
+			elseif s_kind == defs.NK_RAW_ASM then
+				goto .clear
             elseif s_kind == defs.NK_ASM_PORTABLE then
                 goto .clear
             elseif s_kind == defs.NK_ASM_TARGET then
@@ -9007,6 +9121,112 @@ mark_loop_specs:
 		ret
 	end
 
+contract check_secrets
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+check_secrets:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let clause @ abi.s0, fn_node @ abi.s1, name @ abi.s2, param @ abi.s3, word_index @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			clause := a0
+			a0 = mem64[state + defs.State.cur_fn_node]
+			invoke parser.node_ptr
+			fn_node := r0
+			a0 = mem32[clause + defs.AstNode.a]
+			while a0 ~= 0 do
+				invoke parser.node_ptr
+				name := r0
+				a0 = mem64[name + defs.AstNode.ptr]
+				a1 = mem64[name + defs.AstNode.len]
+				invoke lookup_sym
+				if r0 == 0 then
+					goto .not_param
+				end
+				mem32[name + defs.AstNode.d] = r0:32
+				a0 := r0
+				invoke sym_ptr
+				t0 = mem32[r0 + defs.Sym.kind]
+				if t0 ~= defs.SYMK_PARAM then
+					goto .not_param
+				end
+				// Spans consume two words; internal calls over six words pack from word five.
+				word_index = 0
+				a0 = mem32[fn_node + defs.AstNode.a]
+			.find:
+				if a0 == 0 then
+					goto .not_param
+				end
+				if word_index >=u 6 then
+					goto .not_gp
+				end
+				invoke parser.node_ptr
+				param := r0
+				t0 = mem32[param + defs.AstNode.d]
+				t1 = mem32[name + defs.AstNode.d]
+				if t0 ~= t1 then
+					a0 = mem32[param + defs.AstNode.type_id]
+					invoke is_span_type
+					word_index += 1
+					word_index += r0
+					a0 = mem32[param + defs.AstNode.next]
+					goto .find
+				end
+				t0 = mem64[state + defs.State.target_abi]
+				if t0 == defs.ABI_WIN64_X64 then
+					if word_index >=u 4 then
+						goto .not_gp
+					end
+				end
+				if word_index == 5 then
+					t0 = mem32[param + defs.AstNode.next]
+					if t0 ~= 0 then
+						t0 = mem32[fn_node + defs.AstNode.flags]
+						t0 &= defs.NFLG_EXPORT_C
+						if t0 == 0 then
+							goto .not_gp
+						end
+					end
+				end
+				a0 = mem32[param + defs.AstNode.type_id]
+				mem32[name + defs.AstNode.type_id] = a0:32
+				invoke unwrap_distinct
+				a0 := r0
+				invoke type_ptr
+				t0 = mem32[r0 + defs.TypeDesc.kind]
+				match t0
+				when defs.TY_FLOAT, defs.TY_VEC, defs.TY_SPAN, defs.TY_CONST_SPAN goto .not_gp
+				end
+				t0 = mem32[clause + defs.AstNode.op]
+				if t0 == defs.FNC_SECRET_MEM then
+					a0 = mem32[param + defs.AstNode.type_id]
+					invoke is_ptr_type
+					if r0 == 0 then
+						addr.near @a1, m_secret_ptr
+						goto .error
+					end
+				end
+				mem64[name + defs.AstNode.val] = word_index
+				goto .next
+			.not_param:
+				addr.near @a1, m_secret_param
+				goto .error
+			.not_gp:
+				addr.near @a1, m_secret_gp
+			.error:
+				a0 = mem32[name + defs.AstNode.line]
+				invoke hsys.diag_err
+			.next:
+				a0 = mem32[name + defs.AstNode.next]
+			end
+		end
+		ret
+	end
+
 // check_block(block_id: arg0)
 check_block:
     do
@@ -9819,6 +10039,12 @@ check_stmt:
                 elseif t0 == defs.FNC_TRUSTED then
                     t1 = 1
                     mem64[state + defs.State.cur_fn_trusted] = t1
+				elseif t0 == defs.FNC_SECRET then
+					goto .secrets
+				elseif t0 == defs.FNC_SECRET_MEM then
+				.secrets:
+					a0 := s_np
+					invoke check_secrets
                 elseif t0 == defs.FNC_DISJOINT then
                     a0:32 = mem32[s_np + defs.AstNode.a]
                     a1 = 0
@@ -10821,6 +11047,8 @@ check_stmt:
             end
             if s_kind == defs.NK_ASM_PORTABLE then
             .asm_check:
+				a0 := s_np
+				invoke check_asm_payload
                 a0 = 0
                 invoke bounds_kill
                 a0 = mem64[s_np + defs.AstNode.ptr]
@@ -11041,8 +11269,12 @@ check_stmt:
                 goto .ret
             end
 
-            // NK_RAW_ASM: pass-through; raw assembly body handles its own return
             if s_kind == defs.NK_RAW_ASM then
+				a0 = 0
+				invoke bounds_kill
+				a0 := s_np
+				invoke check_asm_payload
+				mem64[state + defs.State.flow_term] = r0
                 t0 = mem64[state + defs.State.cur_fn_syscalls_none]
                 if t0 ~= 0 then
                     a0 = mem64[s_np + defs.AstNode.ptr]
@@ -11054,8 +11286,6 @@ check_stmt:
                         invoke hsys.diag_err
                     end
                 end
-                t0 = 1
-                mem64[state + defs.State.flow_term] = t0
             end
         .ret:
         end
@@ -12887,6 +13117,10 @@ check_bodies:
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
                 goto .loop
             end
+			if s_kind == defs.NK_RAW_ASM then
+				a0 := s_np
+				invoke check_asm_payload
+			end
             if s_kind == defs.NK_SHADER_DECL then
                 t0:32 = mem32[s_np + defs.AstNode.b]
                 if t0 ~= 0 then

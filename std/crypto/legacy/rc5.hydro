@@ -1,5 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
-]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 // std/crypto/legacy/rc5.hydro — Layer 1: RFC 2040 / Rivest RC5-32/r/b Block Cipher (1..255 rounds, 0..255-byte key)
 // Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
 // Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).

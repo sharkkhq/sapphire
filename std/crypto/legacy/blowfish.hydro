@@ -1,4 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 
 // std/crypto/legacy/blowfish.hydro — Layer 1: Schneier Blowfish (4..56-byte key, 64-bit block) + Eksblowfish
 // Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)

@@ -1,4 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 
 // std/crypto/legacy/cast5.hydro — Layer 1: RFC 2144 CAST-128 (CAST5) Block Cipher
 // 5..16-byte keys (12 rounds for <= 10 bytes, 16 rounds for > 10 bytes), 64-bit block.

@@ -1,4 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 
 // std/crypto/legacy/magma.hydro — Layer 1: GOST 28147-89 / GOST R 34.12-2015 Magma Block Cipher
 // 256-bit key, 64-bit block, 32 Feistel rounds.

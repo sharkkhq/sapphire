@@ -1,5 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
-]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 // std/crypto/legacy/rc2.hydro — Layer 1: RFC 2268 RC2 Block Cipher (1..128-byte key, 1..1024 effective bits)
 // Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
 // Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).

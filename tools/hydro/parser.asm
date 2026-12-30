@@ -335,6 +335,8 @@ s_disjoint:   byte "disjoint", 0
 s_allocations: byte "allocations", 0
 s_syscalls:   byte "syscalls", 0
 s_trusted:    byte "trusted", 0
+s_secret:     byte "secret", 0
+s_secret_mem: byte "secret_mem", 0
 s_invariant:  byte "invariant", 0
 s_decreases:  byte "decreases", 0
 s_assume:     byte "assume", 0
@@ -2170,9 +2172,33 @@ parse_fn_contract:
                     end
                 end
             end
-            if s_op == 0 then
-                goto .none
-            end
+			if s_op == 0 then
+				t1 = mem64[stack + frame.next]
+				t0 = mem32[t1 + defs.Token.kind]
+				if t0 ~= defs.TK_IDENT then
+					goto .none
+				end
+				invoke cur_tok
+				t0 := r0
+				a0 = mem64[t0 + defs.Token.ptr]
+				a1 = mem32[t0 + defs.Token.len]
+				addr.near @a2, s_secret
+				invoke hsys.streq_cstr
+				if r0 ~= 0 then
+					s_op = defs.FNC_SECRET
+				else
+					invoke cur_tok
+					t0 := r0
+					a0 = mem64[t0 + defs.Token.ptr]
+					a1 = mem32[t0 + defs.Token.len]
+					addr.near @a2, s_secret_mem
+					invoke hsys.streq_cstr
+					if r0 == 0 then
+						goto .none
+					end
+					s_op = defs.FNC_SECRET_MEM
+				end
+			end
             t1 = mem64[stack + frame.next]
             t0:32 = mem32[t1 + defs.Token.kind]
             if s_op <=u defs.FNC_SPILLS then
@@ -2289,6 +2315,45 @@ parse_fn_contract:
                 invoke advance
             elseif s_op == defs.FNC_TRUSTED then
                 // Standalone `trusted` clause; already advanced past keyword.
+			elseif s_op == defs.FNC_SECRET then
+				goto .secret_list
+			elseif s_op == defs.FNC_SECRET_MEM then
+			.secret_list:
+				s_line := r0
+				s_line += defs.AstNode.a
+			.secret_name:
+				invoke peek_kind
+				if r0 ~= defs.TK_IDENT then
+					invoke peek_line
+					a0 := r0
+					addr.near @a1, m_exp_ident
+					invoke hsys.diag_err
+					goto .secret_done
+				end
+				invoke peek_line
+				a1 := r0
+				a0 = defs.NK_IDENT
+				invoke alloc_node
+				if r0 == 0 then
+					goto .none
+				end
+				mem32[s_line] = r0:32
+				a0 := r0
+				invoke node_ptr
+				s_line := r0
+				invoke cur_tok
+				t0 = mem64[r0 + defs.Token.ptr]
+				mem64[s_line + defs.AstNode.ptr] = t0
+				t0 = mem32[r0 + defs.Token.len]
+				mem64[s_line + defs.AstNode.len] = t0
+				s_line += defs.AstNode.next
+				invoke advance
+				invoke peek_kind
+				if r0 == defs.TK_COMMA then
+					invoke advance
+					goto .secret_name
+				end
+			.secret_done:
             elseif s_op == defs.FNC_DISJOINT then
                 a0 = 1
                 invoke expr

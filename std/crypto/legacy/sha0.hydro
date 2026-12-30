@@ -1,5 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
-]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 // std/crypto/legacy/sha0.hydro — Layer 1: FIPS 180 (1993) SHA-0 Secure Hash Algorithm
 // Note: Identical to SHA-1 except message schedule omits the 1-bit left rotation.
 // Zero OS, zero syscalls, zero heap allocation, 0 bytes emitted on import, --no-simd, pin-safe.

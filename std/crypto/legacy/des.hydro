@@ -1,4 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 
 // std/crypto/legacy/des.hydro — Layer 1: FIPS 46-3 DES, 3DES (TDEA EDE3), DESX (ECB & CBC + weak-key detector)
 // Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)

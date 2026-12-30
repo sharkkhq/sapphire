@@ -166,16 +166,12 @@ function table_p384_n_r2(): *const u64
 end
 
 export function u384_zero(out: *U384)
-	asm [=[
-		// prove: secret_mem abi.arg0
-	]=]
+	secret_mem out
 	const for i in 0 ..< 6 do out.v[i] = 0 end
 end
 
 export function u384_copy(out: *U384, a: *const U384)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem out, a
 	if (out as usize) < (a as usize) then
 		const for i in 0 ..< 6 do out.v[i] = a.v[i] end
 	else
@@ -184,18 +180,14 @@ export function u384_copy(out: *U384, a: *const U384)
 end
 
 export function u384_is_zero(a: *const U384): bool
-	asm [=[
-		// prove: secret_mem abi.arg0
-	]=]
+	secret_mem a
 	local x: u64 = 0
 	const for i in 0 ..< 6 do x |= a.v[i] end
 	return ((x | (0 - x)) >> 63) == 0
 end
 
 export function u384_cmp_lt(a: *const U384, b: *const U384): bool
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem a, b
 	local borrow: u64 = 0
 	const for i in 0 ..< 6 do
 		local x = a.v[i]
@@ -209,19 +201,15 @@ export function u384_cmp_lt(a: *const U384, b: *const U384): bool
 end
 
 export function u384_eq(a: *const U384, b: *const U384): bool
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem a, b
 	local x: u64 = 0
 	const for i in 0 ..< 6 do x |= a.v[i] ^ b.v[i] end
 	return ((x | (0 - x)) >> 63) == 0
 end
 
 export function u384_cswap(a: *U384, b: *U384, cond: u64)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-		// prove: secret abi.arg2
-	]=]
+	secret_mem a, b
+	secret cond
 	local mask = 0 - (cond & 1)
 	local left = a as *u64
 	local right = b as *u64
@@ -235,26 +223,20 @@ export function u384_cswap(a: *U384, b: *U384, cond: u64)
 end
 
 export function u384_from_be(out: *U384, in_bytes: *const u8)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem out, in_bytes
 	local p = in_bytes as *const u64
 	const for i in 0 ..< 6 do out.v[i] = bswap64(p[6 - 1 - i]) end
 end
 
 export function u384_to_be(out: *u8, a: *const U384)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem out, a
 	local p = out as *u64
 	const for i in 0 ..< 6 do p[i] = bswap64(a.v[6 - 1 - i]) end
 end
 
 // Half-limb arithmetic keeps the carry or borrow in the high word.
 export function u384_mod_add(out: *U384, a: *const U384, b: *const U384, m: *const U384)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	]=]
+	secret_mem out, a, b, m
 	local limbs: U384
 	local carry: u64 = 0
 	const for i in 0 ..< 12 do
@@ -295,9 +277,7 @@ export function u384_mod_add(out: *U384, a: *const U384, b: *const U384, m: *con
 end
 
 export function u384_mod_sub(out: *U384, a: *const U384, b: *const U384, m: *const U384)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	]=]
+	secret_mem out, a, b, m
 	local temp: U384
 	local borrow: u64 = 0
 	const for i in 0 ..< 12 do
@@ -334,9 +314,7 @@ export function u384_mod_neg(out: *U384, a: *const U384, m: *const U384)
 end
 
 export function u384_reduce_once(out: *U384, a: *const U384, m: *const U384)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
-	]=]
+	secret_mem out, a, m
 	local temp: U384
 	local borrow: u64 = 0
 	const for i in 0 ..< 12 do
@@ -481,10 +459,8 @@ function point_set_inf(out: *P384Point)
 end
 
 export function point_cswap(p: *P384Point, q: *P384Point, cond: u64)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-		// prove: secret abi.arg2
-	]=]
+	secret_mem p, q
+	secret cond
 	local mask = 0 - (cond & 1)
 	local left = p as *u64
 	local right = q as *u64

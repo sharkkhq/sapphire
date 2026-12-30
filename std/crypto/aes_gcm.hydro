@@ -47,9 +47,7 @@ end
 region text, align=16
 
 export function ghash_mul(x16: *u8, h16: *const u8)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem x16, h16
 	local x = x16 as *u64
 	local h = h16 as *const u64
 	local hi = bswap64(h[0])
@@ -92,9 +90,7 @@ inline function _bp_gf16_mul(a: u64, b: u64): u64
 end
 
 function _aes_sub_bytes(state: *u8)
-	asm [=[
-		// prove: secret_mem abi.arg0
-	]=]
+	secret_mem state
 	local p: [8]u16
 	local q: [8]u16
 	local i: usize = 0

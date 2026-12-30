@@ -4159,7 +4159,7 @@ _annotation:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
 		let f @ abi.s0, item @ abi.s1, hydro @ abi.s2, view @ abi.s3, start @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved: u64, table: u64, count: u64, errors: u64, suppressed: u64, last_msg: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved: u64, table: u64, count: u64, errors: u64, suppressed: u64, last_msg: u64, sec_next: u64), align 16
 			f = a0
 			item = a1
 			hydro = mem64[f + direct_expr.Function.hydro]
@@ -4254,10 +4254,34 @@ _annotation:
 				mov [rsp + frame.saved], r15
 				mov r15, @hydro // advise:ignore pin-clobber
 			end
-			a0 = mem32[item + defs.AstNode.a]
-			a1 = mem64[f + direct_expr.Function.fn]
-			a2 = 1
-			invoke codegen.emit_spec_expr
+			tmp = mem32[item + defs.AstNode.op]
+			if tmp == defs.FNC_SECRET then
+				goto .emit_secret_list
+			elseif tmp == defs.FNC_SECRET_MEM then
+			.emit_secret_list:
+				tmp = mem32[item + defs.AstNode.a]
+				while tmp ~= 0 do
+					a0 = tmp
+					invoke parser.node_ptr
+					other = mem32[r0 + defs.AstNode.next]
+					a1 = mem32[r0 + defs.AstNode.line]
+					a0 = mem64[r0 + defs.AstNode.val]
+					a2 = 0
+					mem64[stack + frame.sec_next] = other
+					invoke codegen.emit_spec_arg_reg
+					tmp = mem64[stack + frame.sec_next]
+					if tmp ~= 0 then
+						addr.near @a0, codegen.s_comma_sp
+						invoke hsys.out_cstr
+						tmp = mem64[stack + frame.sec_next]
+					end
+				end
+			else
+				a0 = mem32[item + defs.AstNode.a]
+				a1 = mem64[f + direct_expr.Function.fn]
+				a2 = 1
+				invoke codegen.emit_spec_expr
+			end
 			if_arch aarch64
 				ldr x28, [sp, frame.saved] // advise:ignore pin-clobber
 			elseif_arch x86
@@ -4292,6 +4316,12 @@ _annotation:
 				a1 = sapphire.PA_INVARIANT
 			elseif tmp == defs.FNC_DECREASES then
 				a1 = sapphire.PA_DECREASES
+			elseif tmp == defs.FNC_SECRET then
+				a1 = sapphire.PA_SECRET
+				a2 = mem32[item + defs.AstNode.line]
+			elseif tmp == defs.FNC_SECRET_MEM then
+				a1 = sapphire.PA_SECRET_MEM
+				a2 = mem32[item + defs.AstNode.line]
 			else
 				a1 = sapphire.PA_ASSUME
 				a2 = mem32[item + defs.AstNode.line]

@@ -5,7 +5,7 @@ module_version 1, 0, 0
 export const ASN1_BOOL: u32 = 0x01 // advise:ignore prefix-stutter
 export const ASN1_INT: u32 = 0x02 // advise:ignore prefix-stutter
 export const ASN1_BIT_STR: u32 = 0x03 // advise:ignore prefix-stutter
-asm [=[// Primitive string, null and object identifier tags.]=]
+// Primitive string, null and object identifier tags.
 export const ASN1_OCTET_STR: u32 = 0x04 // advise:ignore prefix-stutter
 export const ASN1_NULL: u32 = 0x05 // advise:ignore prefix-stutter
 export const ASN1_OID: u32 = 0x06 // advise:ignore prefix-stutter

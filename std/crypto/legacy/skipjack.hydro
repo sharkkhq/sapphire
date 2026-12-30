@@ -1,5 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
-]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 // std/crypto/legacy/skipjack.hydro — Layer 1: NSA Skipjack Block Cipher (80-bit key, 64-bit block, 32 rounds)
 // Exact Rule A / Rule B Feistel network and official 256-byte F-table.
 // Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)

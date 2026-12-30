@@ -1,5 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
-]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 // std/crypto/legacy/ripemd.hydro — Layer 1: RIPEMD-128, RIPEMD-160 (ISO/IEC 10118-3), RIPEMD-256 & RIPEMD-320
 // Dobbertin, Bosselaers & Preneel (1996).
 // Zero OS, zero syscalls, zero heap allocation, 0 bytes emitted on import, --no-simd, pin-safe.

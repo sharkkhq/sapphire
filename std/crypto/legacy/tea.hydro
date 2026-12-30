@@ -1,5 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
-]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 // std/crypto/legacy/tea.hydro — Layer 1: Wheeler & Needham TEA and XXTEA (Corrected Block TEA)
 // TEA: 64-bit block (2 x u32), 128-bit key (4 x u32), 32 cycles, delta 0x9E3779B9.
 // XXTEA: arbitrary n >= 2 u32 words (zero cap), 128-bit key (4 x u32).

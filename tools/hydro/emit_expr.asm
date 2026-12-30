@@ -2892,54 +2892,6 @@ can_eval_fp_rhs_first:
         ret
     end
 
-// Comment-only raw payloads are annotations, not machine code.
-contract _raw_has_code
-	inputs abi.arg0, abi.arg1
-	outputs abi.ret0
-	clobbers abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.t1, flags
-	stack_net 0
-end
-align 4
-_raw_has_code:
-	do
-		let p @ abi.arg0, n @ abi.arg1, rv @ abi.ret0, c @ abi.t0, line @ abi.t1
-		line = 0
-		while n ~= 0 do
-			c = mem8[p]
-			p += 1
-			n -= 1
-			if line ~= 0 then
-				if c == 10 then
-					line = 0
-				end
-			elseif c == 47 then
-				if n == 0 then
-					rv = 1
-					ret
-				end
-				c = mem8[p]
-				if c ~= 47 then
-					rv = 1
-					ret
-				end
-				p += 1
-				n -= 1
-				line = 1
-			elseif c ~= 32 then
-				if c ~= 9 then
-					if c ~= 10 then
-						if c ~= 13 then
-							rv = 1
-							ret
-						end
-					end
-				end
-			end
-		end
-		rv = 0
-		ret
-	end
-
 // assembly_mode(node_id: arg0, state) -> ret0 = 0 none, 1 raw, 2 bound arch, 3 bound ABI
 contract assembly_mode
     inputs    abi.arg0, state
@@ -2976,15 +2928,7 @@ assembly_mode:
 						mode = 2
 					end
 					goto .raw
-				when defs.NK_RAW_ASM then
-					a0 = mem64[node + defs.AstNode.ptr]
-					a1 = mem64[node + defs.AstNode.len]
-					invoke _raw_has_code
-					if r0 == 0 then
-						continue
-					end
-					goto .raw
-				when defs.NK_ASM_PORTABLE then
+				when defs.NK_RAW_ASM, defs.NK_ASM_PORTABLE then
 				.raw:
 					if mode == 0 then
 						mode = 1
@@ -3505,12 +3449,7 @@ ast_vol_clobber_mask:
                     end
 
                 elseif s_kind == defs.NK_RAW_ASM then
-                    a0 = mem64[s_np + defs.AstNode.ptr]
-                    a1 = mem64[s_np + defs.AstNode.len]
-                    invoke _raw_has_code
-                    if r0 ~= 0 then
-                        s_mask |= 63
-                    end
+                    s_mask |= 63
                 elseif s_kind == defs.NK_ASM_PORTABLE then
                     s_mask |= 63
                 elseif s_kind == defs.NK_ASM_BIND then

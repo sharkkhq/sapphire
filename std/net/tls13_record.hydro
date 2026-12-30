@@ -402,11 +402,9 @@ export function traffic_update_key(tr: *Tls13Traffic): bool
 	return true
 end
 
-asm [=[
-// prove: secret_mem abi.arg0
-// prove: secret abi.arg1
-]=]
 export function tls13_build_nonce(iv12: *const u8, seq: u64, out12: *u8)
+	secret_mem iv12
+	secret seq
 	requires no_uadd_ovf(iv12, 12)
 	requires no_uadd_ovf(out12, 12)
 	reads iv12, 12

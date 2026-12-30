@@ -621,7 +621,7 @@ end
 	end
 	export function swizzle_rb_row_avx2(pixels: *u32, count: u64)
 		if pixels == nil or count == 0 then return end
-		asm aarch64 () [=[ ]=]
+		asm aarch64 () [=[ nop ]=]
 		asm x86_64 (in(p = pixels @ abi.arg0, n = count @ abi.arg1), clobber(abi.volatile, flags)) [=[
 		_sr2_x64_entry:
 			if_abi win64_x64
@@ -674,7 +674,7 @@ end
 		local w = dims_wh & 0xffffffff
 		local h = dims_wh >> 32
 		if w == 0 or h == 0 then return end
-		asm aarch64 () [=[ ]=]
+		asm aarch64 () [=[ nop ]=]
 		asm x86_64 (in(p = pixels @ abi.arg0, stride = stride_px @ abi.arg1, dims = dims_wh @ abi.arg2, col = color @ abi.arg3), clobber(abi.volatile, flags)) [=[
 		_fr2_x64_entry:
 			if_abi win64_x64

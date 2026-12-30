@@ -163,15 +163,9 @@ end
 region text, align=16
 	emit tev.text
 end
-asm [=[
-
-]=]
 region text_doc, align=16
 	emit tdoc.text_doc
 end
-asm [=[
-
-]=]
 region text_simd, align=16
 	emit tsimd.text_simd
 end
@@ -312,9 +306,6 @@ elseif_arch x86_64
 	region text_writer_simd, requires=sse2, align=16
 		emit tw.text_simd
 	end
-	asm [=[
-
-	]=]
 	region text_writer_avx2, requires=avx2, align=16
 		emit tw.text_avx2
 	end

@@ -1,8 +1,5 @@
-asm [=[
 // std/toml/simd.hydro — Layer 1: TOML v1.0 SIMD & AVX2 fast-path scanners
 // Dependencies: std/toml/types.asm, std/toml/events.asm, std/toml/doc.asm, std/scan.asm, std/unicode.asm
-
-]=]
 module_version 1, 0, 0
 
 import "types.asm" as tt

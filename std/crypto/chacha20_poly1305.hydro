@@ -72,9 +72,7 @@ region text, align=16
 // ---- ChaCha20 Quarter Round: chacha20_qround(st, packed_offs) ----
 // packed_offs = oa | (ob << 8) | (oc << 16) | (od << 24), byte offsets into u32[16]
 export function chacha20_qround(st: *u32, packed_offs: u64)
-	asm [=[
-		// prove: secret_mem abi.arg0
-	]=]
+	secret_mem st
 	local ia: usize = ((packed_offs & 0xff) >> 2) as usize
 	local ib: usize = (((packed_offs >> 8) & 0xff) >> 2) as usize
 	local ic: usize = (((packed_offs >> 16) & 0xff) >> 2) as usize
@@ -180,9 +178,7 @@ end
 
 // ---- Poly1305: poly1305_init(st, key32) ----
 export function poly1305_init(st: *Poly1305State, key32: *const u8)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem st, key32
 	local r = &st.r[0]
 	local scaled = &st.s[0]
 	local pad = &st.pad[0]
@@ -214,10 +210,8 @@ end
 
 // ---- Poly1305: poly1305_block(st, blk16, hibit) ----
 export function poly1305_block(st: *Poly1305State, blk16: *const u8, hibit: u64)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-		// prove: secret abi.arg2
-	]=]
+	secret_mem st, blk16
+	secret hibit
 	local b32: *const u32 = blk16 as *const u32
 	local m0: u64 = b32[0] as u64
 	local m1: u64 = b32[1] as u64
@@ -274,9 +268,7 @@ end
 
 // ---- Poly1305: poly1305_finish(st, tag16) ----
 export function poly1305_finish(st: *Poly1305State, tag16: *u8)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem st, tag16
 	local h0: u64 = st.h[0]
 	local h1: u64 = st.h[1]
 	local h2: u64 = st.h[2]

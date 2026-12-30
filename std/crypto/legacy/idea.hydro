@@ -1,4 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 
 // std/crypto/legacy/idea.hydro — Layer 1: Lai & Massey IDEA Block Cipher (128-bit key, 64-bit block)
 // Exact mod 65537 multiplication (0 -> 65536) and extended Euclidean multiplicative inverse.

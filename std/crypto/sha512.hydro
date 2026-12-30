@@ -101,9 +101,7 @@ end
 region text, align=16
 
 export function init(ctx: *Sha512Ctx)
-	asm [=[
-		// prove: secret_mem abi.arg0
-	]=]
+	secret_mem ctx
 	local iv_address: u64 = 0
 	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
 		addr @p, _iv
@@ -120,9 +118,7 @@ export function init(ctx: *Sha512Ctx)
 end
 
 export function init_384(ctx: *Sha512Ctx)
-	asm [=[
-		// prove: secret_mem abi.arg0
-	]=]
+	secret_mem ctx
 	local iv_address: u64 = 0
 	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
 		addr @p, sha384_iv
@@ -139,9 +135,7 @@ export function init_384(ctx: *Sha512Ctx)
 end
 
 export function compress(state: *u64, block: *const u8)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem state, block
 	local k_address: u64 = 0
 	asm portable (out(p = k_address @ abi.ret0), clobber()) [=[
 		addr @p, _k

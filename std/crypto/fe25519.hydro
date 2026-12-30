@@ -18,18 +18,14 @@ region text, align=16
 export function zero(out: *Fe25519)
 	requires no_uadd_ovf(out as usize, 40)
 	writes out, 40
-	asm [=[
-		// prove: secret_mem abi.arg0
-	]=]
+	secret_mem out
 	const for i in 0 ..< 5 do out.v[i] = 0 end
 end
 
 export function one(out: *Fe25519)
 	requires no_uadd_ovf(out as usize, 40)
 	writes out, 40
-	asm [=[
-		// prove: secret_mem abi.arg0
-	]=]
+	secret_mem out
 	out.v[0] = 1
 	const for i in 1 ..< 5 do out.v[i] = 0 end
 end
@@ -39,9 +35,7 @@ export function copy(out: *Fe25519, a: *const Fe25519)
 	requires no_uadd_ovf(a as usize, 40)
 	writes out, 40
 	reads a, 40
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem out, a
 	if (out as usize) < (a as usize) then
 		const for i in 0 ..< 5 do out.v[i] = a.v[i] end
 	else
@@ -54,9 +48,7 @@ export function from_bytes(out: *Fe25519, in32: *const u8)
 	requires no_uadd_ovf(in32 as usize, 32)
 	writes out, 40
 	reads in32, 32
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem out, in32
 	local p = in32 as *const u64
 	local a = p[0]
 	local b = p[1]
@@ -74,9 +66,7 @@ export function to_bytes(out32: *u8, a: *const Fe25519)
 	requires no_uadd_ovf(a as usize, 40)
 	writes out32, 32
 	reads a, 40
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem out32, a
 	local limb0 = a.v[0]
 	local limb1 = a.v[1]
 	local limb2 = a.v[2]
@@ -118,9 +108,7 @@ export function add(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
 	writes out, 40
 	reads a, 40
 	reads b, 40
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
-	]=]
+	secret_mem out, a, b
 	local dst = out as *u64
 	local limb0 = a.v[0] + b.v[0]
 	local limb1 = a.v[1] + b.v[1] + (limb0 >> 51)
@@ -141,9 +129,7 @@ export function sub(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
 	writes out, 40
 	reads a, 40
 	reads b, 40
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
-	]=]
+	secret_mem out, a, b
 	local dst = out as *u64
 	local limb0 = a.v[0] + FE25519_BIAS0 - b.v[0]
 	local limb1 = a.v[1] + FE25519_BIAS1 - b.v[1] + (limb0 >> 51)
@@ -162,9 +148,7 @@ export function neg(out: *Fe25519, a: *const Fe25519)
 	requires no_uadd_ovf(a as usize, 40)
 	writes out, 40
 	reads a, 40
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem out, a
 	local dst = out as *u64
 	local limb0 = FE25519_BIAS0 - a.v[0]
 	local limb1 = FE25519_BIAS1 - a.v[1] + (limb0 >> 51)
@@ -179,9 +163,7 @@ export function neg(out: *Fe25519, a: *const Fe25519)
 end
 
 export function mul(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
-	]=]
+	secret_mem out, a, b
 	// Stage one operand so both halves of each product stay in registers.
 	local left: Fe25519
 	const for i in 0 ..< 5 do left.v[i] = a.v[i] end
@@ -212,9 +194,7 @@ export function mul(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
 end
 
 export function square(out: *Fe25519, a: *const Fe25519)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem out, a
 	local temp: Fe25519
 	local lo: u64 = 0
 	const for k in 0 ..< 5 do
@@ -246,9 +226,7 @@ export function square(out: *Fe25519, a: *const Fe25519)
 end
 
 export function mul_a24(out: *Fe25519, a: *const Fe25519)
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-	]=]
+	secret_mem out, a
 	local temp: Fe25519
 	local carry: u64 = 0
 	const for i in 0 ..< 5 do
@@ -272,10 +250,8 @@ export function cswap(a: *Fe25519, b: *Fe25519, swap: u64)
 	requires no_uadd_ovf(b as usize, 40)
 	writes a, 40
 	writes b, 40
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-		// prove: secret abi.arg2
-	]=]
+	secret_mem a, b
+	secret swap
 	local mask = 0 - (swap & 1)
 	local left = a as *u64
 	local right = b as *u64
@@ -293,10 +269,8 @@ export function cmov(dst: *Fe25519, src: *const Fe25519, cond: u64)
 	requires no_uadd_ovf(src as usize, 40)
 	writes dst, 40
 	reads src, 40
-	asm [=[
-		// prove: secret_mem abi.arg0, abi.arg1
-		// prove: secret abi.arg2
-	]=]
+	secret_mem dst, src
+	secret cond
 	local mask = 0 - (cond & 1)
 	const for i in 0 ..< 5 do dst.v[i] ^= (dst.v[i] ^ src.v[i]) & mask end
 end

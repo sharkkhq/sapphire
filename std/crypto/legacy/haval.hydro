@@ -1,4 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 
 // std/crypto/legacy/haval.hydro — Layer 1: Zheng, Pieprzyk & Seberry HAVAL (1992)
 // Parameterized passes in {3, 4, 5} and digest_bits in {128, 160, 192, 224, 256}.

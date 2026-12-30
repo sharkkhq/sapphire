@@ -1,5 +1,4 @@
-asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
-]=]
+// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
 // std/crypto/legacy/zipcrypto.hydro — Layer 1: PKZIP APPNOTE Traditional 3-Key Stream Cipher
 // Uses std/hash/crc32.asm (IEEE 802.3 polynomial 0xEDB88320).
 // Dependencies: std/hash/crc32.asm (freestanding, zero OS, zero heap, zero hidden mutable globals)

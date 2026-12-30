@@ -551,6 +551,8 @@ FNC_TRUSTED       = 11
 FNC_INVARIANT     = 12
 FNC_DECREASES     = 13
 FNC_ASSUME        = 14
+FNC_SECRET        = 15  // a = list of NK_IDENT parameters, val = incoming GP word on each identifier
+FNC_SECRET_MEM    = 16
 
 SH_STAGE_COMPUTE  = 0
 SH_STAGE_VERTEX   = 1
