@@ -1080,13 +1080,13 @@ _tiny_materialize_exprs:
 
 align 4
 // inline_tiny_callees(arg0=AdviseCtx*) -> ret0=number of call sites inlined
-// O(N) two-pass rebuild of ST_STMTS (or active object-mode RG_STMTS) with metadata remapping.
+// Count direct calls, then rebuild ST_STMTS (or active object-mode RG_STMTS) with metadata remapping.
 inline_tiny_callees:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, old_stmts @ abi.s1, old_len @ abi.s2, idx @ abi.s3, dst @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2n: u64, call_lbl: u64, new_buf: u64, new_len: u64, new_capacity: u64, inlined: u64, reg_ptr: u64, src_st: u64, dst_st: u64, call_st: u64, j: u64, cnt: u64, emitted: u64, ins_old: u64, cpy_b: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2n: u64, call_lbl: u64, call_cnt: u64, callee_cnt: u64, callee_lbl: u64, new_buf: u64, new_len: u64, new_capacity: u64, inlined: u64, reg_ptr: u64, src_st: u64, dst_st: u64, call_st: u64, j: u64, cnt: u64, emitted: u64, ins_old: u64, cpy_b: u64), align 16
 			ctx = a0
 			old_stmts = mem64[state + sapphire.ST_STMTS]
 			old_len = mem64[state + sapphire.ST_STMT_LEN]
@@ -1111,6 +1111,37 @@ inline_tiny_callees:
 			invoke sys.alloc
 			mem64[stack + frame.call_lbl] = r0
 
+			// sys.alloc zeroes all three tables. callee_cnt: 0 unseen, -1 ineligible, >0 payload.
+			dst = mem64[state + sapphire.ST_SYM_LEN]
+			dst <<= 3
+			a0 = dst
+			invoke sys.alloc
+			mem64[stack + frame.call_cnt] = r0
+			a0 = dst
+			invoke sys.alloc
+			mem64[stack + frame.callee_cnt] = r0
+			a0 = dst
+			invoke sys.alloc
+			mem64[stack + frame.callee_lbl] = r0
+
+			// Keep resolved symbols in call_lbl until pass 1 replaces them with label indices.
+			dst = old_stmts
+			idx = 0
+			while idx <s old_len do
+				a0 = dst
+				invoke _tiny_call_target_sym
+				t0 = mem64[stack + frame.call_lbl]
+				mem64[t0 + idx * 8] = r0
+				if r0 >=s 0 then
+					t0 = mem64[stack + frame.call_cnt]
+					t1 = mem64[t0 + r0 * 8]
+					t1 += 1
+					mem64[t0 + r0 * 8] = t1
+				end
+				dst += sapphire.SN_SIZE
+				idx += 1
+			end
+
 			// Pass 1: identify eligible call sites & compute old_to_new mapping
 			dst = 0
 			t0 = 0
@@ -1120,28 +1151,53 @@ inline_tiny_callees:
 				t0 = mem64[stack + frame.o2n]
 				mem64[t0 + idx * 8] = dst
 				t0 = mem64[stack + frame.call_lbl]
-				t1 = -1
-				mem64[t0 + idx * 8] = t1
-
-				t0 = sapphire.SN_SIZE
-				a0 = idx
-				a0 *= t0
-				a0 += old_stmts
-				invoke _tiny_call_target_sym
-				if r0 >=s 0 then
-					a1 = r0
+				t1 = mem64[t0 + idx * 8]
+				if t1 <s 0 then
+					goto .keep
+				end
+				t0 = mem64[stack + frame.callee_cnt]
+				r0 = mem64[t0 + t1 * 8]
+				if r0 == 0 then
+					a1 = t1
 					a0 = ctx
 					invoke _tiny_callee_body
-					if r0 >s 0 then
-						t0 = mem64[stack + frame.call_lbl]
-						mem64[t0 + idx * 8] = r1
-						dst += r0
-						t0 = mem64[stack + frame.inlined]
-						t0 += 1
-						mem64[stack + frame.inlined] = t0
-						goto .p1_nx
+					t0 = mem64[stack + frame.call_lbl]
+					t1 = mem64[t0 + idx * 8]
+					if r0 == 0 then
+						r0 = -1
+					end
+					t0 = mem64[stack + frame.callee_cnt]
+					mem64[t0 + t1 * 8] = r0
+					t0 = mem64[stack + frame.callee_lbl]
+					mem64[t0 + t1 * 8] = r1
+				end
+				if r0 <s 0 then
+					goto .reject
+				end
+				if r0 >s 3 then
+					t0 = mem64[stack + frame.call_cnt]
+					t0 = mem64[t0 + t1 * 8]
+					if t0 >s 6 then
+						a0 = sapphire.OS_INLINE_REJ_SIZE
+						a1 = 1
+						invoke core_opt.stats_add
+						goto .reject
 					end
 				end
+				t0 = mem64[stack + frame.callee_lbl]
+				t1 = mem64[t0 + t1 * 8]
+				t0 = mem64[stack + frame.call_lbl]
+				mem64[t0 + idx * 8] = t1
+				dst += r0
+				t0 = mem64[stack + frame.inlined]
+				t0 += 1
+				mem64[stack + frame.inlined] = t0
+				goto .p1_nx
+				.reject:
+				t0 = mem64[stack + frame.call_lbl]
+				t1 = -1
+				mem64[t0 + idx * 8] = t1
+				.keep:
 				dst += 1
 				.p1_nx:
 				idx += 1

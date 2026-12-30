@@ -703,8 +703,8 @@ parse_while:
 				a1 = top_lbl
 				a2 = line
 				invoke ext_emit.emit_jump_priv
-				// Align rotated loop body to 32B op-cache window on x86-64 only (sits after unconditional jmp
-				// so 0 NOPs execute in the loop body — #236). On AArch64 (no DSB op-cache, 64B L1I lines),
+				// Align rotated loop body to a 16B fetch window on x86-64 only (sits after unconditional jmp
+				// so 0 NOPs execute in the loop body). On AArch64 (no DSB op-cache, 64B L1I lines),
 				// per-while NOP padding bloats .text & shifts hot loops off 64B boundaries (#247).
 				t0 = mem64[state + sapphire.ST_ARCH]
 				if t0 ~= sapphire.ARCH_AARCH64 then
@@ -723,7 +723,7 @@ parse_while:
 						a4 = mem64[a4]
 						a5 = mem64[ctx + ext.EC_BITS]
 						invoke core.add_stmt
-						t0 = 32
+						t0 = 16
 						mem64[r0 + sapphire.SN_ARG1] = t0
 						t0 = sapphire.ALIGN_FILL_NOP
 						mem64[r0 + sapphire.SN_ARG2] = t0

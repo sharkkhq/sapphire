@@ -1088,6 +1088,7 @@ include once "compiler/machine/opt_lowreg.asm" as opt_lowreg
 alias opt_x64_lowreg_pass = opt_lowreg.opt_x64_lowreg_pass
 
 include once "compiler/machine/opt_inline.asm" as opt_inline
+include once "compiler/machine/opt_max_bb.asm" as opt_max_bb
 alias inline_tiny_callees = opt_inline.inline_tiny_callees
 
 align 4
@@ -1432,6 +1433,28 @@ run_opt_stream:
 					goto .refine
 				end
 				goto .pass_lp
+			end
+			// Under --opt max, run basic-block const/copy/zero-store/4-op-fold/dead-def pass (gated by OPTSKIP_CFG_FOLD)
+			t0 = skip
+			t0 &= sapphire.OPTSKIP_CFG_FOLD
+			if t0 == 0 then
+				t0 = mem64[state + sapphire.ST_OPT_LEVEL]
+				if t0 >=u sapphire.OPT_LVL_MAX then
+					a0 = ctx
+					invoke opt_max_bb.opt_max_bb_pass
+					if r0 ~= 0 then
+						total += r0
+						a1 = r0
+						a0 = sapphire.OS_CFG_FOLD
+						invoke stats_add
+						a0 = ctx
+						invoke _refresh_opt_cfg
+						if r0 ~= 0 then
+							goto .refine
+						end
+						goto .pass_lp
+					end
+				end
 			end
 			.branch_passes:
 			// Invert branch-over-jmp (`jcc/b.cc .skip; jmp/b .tgt; .skip:` -> `j!cc/b.!cc .tgt`) under --opt safe & --opt max

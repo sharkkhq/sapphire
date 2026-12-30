@@ -228,7 +228,7 @@ opt_thread_jumps:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, cfg @ abi.s1, idx @ abi.s2, st @ abi.s3, chg @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slen: u64, t1_idx: u64, p_idx: u64, p_st: u64, tgt2_ex: u64, sym2: u64, t2_idx: u64, new_ex: u64, br_op: u64, hop: u64, cur_t: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slen: u64, t1_idx: u64, p_idx: u64, p_st: u64, tgt2_ex: u64, sym2: u64, new_ex: u64, br_op: u64, hop: u64, cur_t: u64, seen: u64[17]), align 16
 			ctx = a0
 			cfg = mem64[ctx + advise.AC_CFG]
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
@@ -273,8 +273,17 @@ opt_thread_jumps:
 				goto .nx
 			end
 			mem64[stack + frame.t1_idx] = t0
+			mem64[stack + frame.cur_t] = t0
+			t0 = 1
+			mem64[stack + frame.hop] = t0
 
-			// Advance past STMT_LABEL / STMT_ANCHOR at t1_idx to find first real stmt p_idx
+			// Follow up to 16 jumps; the first trampoline plus 16 targets can include a terminal stmt.
+			.walk:
+			t0 = mem64[stack + frame.hop]
+			if t0 >s 17 then
+				goto .nx
+			end
+			t0 = mem64[stack + frame.cur_t]
 			t1 = mem64[stack + frame.slen]
 			while t0 <s t1 do
 				a0 = t0
@@ -290,7 +299,7 @@ opt_thread_jumps:
 				t0 += 1
 				t1 = mem64[stack + frame.slen]
 			end
-			goto .nx
+			goto .terminal
 
 			.found_p:
 			t0 = mem64[stack + frame.p_idx]
@@ -300,11 +309,14 @@ opt_thread_jumps:
 			a0 = mem64[stack + frame.p_st]
 			t1:32 = mem32[a0 + sapphire.SN_KIND]
 			if t1 ~= sapphire.STMT_INSN then
-				goto .nx
+				goto .terminal
 			end
-			t1:32 = mem16[a0 + sapphire.SN_BITS]
-			if t1 ~= 64 then
-				goto .nx
+			t1 = mem64[stack + frame.hop]
+			if t1 == 1 then
+				t1:32 = mem16[a0 + sapphire.SN_BITS]
+				if t1 ~= 64 then
+					goto .nx
+				end
 			end
 			t1 = advise.CF_SIZE
 			t0 *= t1
@@ -312,9 +324,54 @@ opt_thread_jumps:
 			t1 = mem64[t0 + advise.CF_META]
 			t1 &= advise.CFM_UNCOND
 			if t1 == 0 then
+				goto .terminal
+			end
+
+			// Track real trampoline statements, so aliases for the same instruction also detect cycles.
+			addr_stack @t0, frame.seen
+			a1 = 0
+			t1 = mem64[stack + frame.hop]
+			t1 -= 1
+			a2 = mem64[stack + frame.p_idx]
+			while a1 <s t1 do
+				a0 = mem64[t0 + a1 * 8]
+				if a0 == a2 then
+					goto .nx
+				end
+				a1 += 1
+			end
+			mem64[t0 + t1 * 8] = a2
+
+			// Read the live operand: earlier statements in this pass may already have been retargeted.
+			a0 = mem64[stack + frame.p_st]
+			t0 = mem64[a0 + sapphire.SN_ARG1]
+			if t0 == 0 then
 				goto .nx
 			end
-			a1 = mem64[t0 + advise.CF_BRTGT]
+			t1 = mem64[state + sapphire.ST_ARCH]
+			if t1 == sapphire.ARCH_AARCH64 then
+				t1 = mem64[t0 + a64_enc.AI_NOPS]
+				if t1 ~= 1 then
+					goto .nx
+				end
+				t0 += a64_enc.AI_OPS
+				t1:32 = mem16[t0 + a64_enc.AO_KIND]
+				if t1 ~= a64_enc.AOP_IMM then
+					goto .nx
+				end
+				a1 = mem64[t0 + a64_enc.AO_E]
+			else
+				t1:32 = mem8[t0 + x86_enc.XI_NOPS]
+				if t1 ~= 1 then
+					goto .nx
+				end
+				t0 += x86_enc.XI_OPS
+				t1:32 = mem8[t0 + x86_enc.XO_KIND]
+				if t1 ~= x86_enc.XOP_IMM then
+					goto .nx
+				end
+				a1 = mem64[t0 + x86_enc.XO_BASE_CLS]
+			end
 			if a1 == 0 then
 				goto .nx
 			end
@@ -331,79 +388,20 @@ opt_thread_jumps:
 			end
 			t1 = mem64[stack + frame.t1_idx]
 			if t0 == t1 then
-				goto .nx                            // self-loop trampoline
-			end
-			if t0 == idx then
-				goto .nx                            // direct 2-cycle with idx
-			end
-			mem64[stack + frame.t2_idx] = t0
-
-			// Guard general trampoline cycles (any length): walk up to 16 unconditional-jump hops from t2_idx;
-			// reject if the chain revisits idx/t1_idx/t2_idx or fails to terminate at a non-trampoline.
-			mem64[stack + frame.cur_t] = t0
-			t0 = 0
-			mem64[stack + frame.hop] = t0
-			.cyc_lp:
-			t0 = mem64[stack + frame.hop]
-			if t0 >=s 16 then
 				goto .nx
 			end
-			t0 = mem64[stack + frame.cur_t]
-			t1 = mem64[stack + frame.slen]
-			while t0 <s t1 do
-				a0 = t0
-				invoke core.stmt_ptr
-				a1:32 = mem32[r0 + sapphire.SN_KIND]
-				if a1 ~= 0 then
-					if a1 ~= sapphire.STMT_ANCHOR then
-						if a1 == sapphire.STMT_INSN then
-							a1 = advise.CF_SIZE
-							t0 *= a1
-							t0 += cfg
-							a1 = mem64[t0 + advise.CF_META]
-							a1 &= advise.CFM_UNCOND
-							if a1 ~= 0 then
-								a1 = mem64[t0 + advise.CF_SUCC0]
-								if a1 <s 0 then
-									goto .cyc_ok
-								end
-								if a1 == idx then
-									goto .nx
-								end
-								t1 = mem64[stack + frame.t1_idx]
-								if a1 == t1 then
-									goto .nx
-								end
-								t1 = mem64[stack + frame.t2_idx]
-								if a1 == t1 then
-									goto .nx
-								end
-								mem64[stack + frame.cur_t] = a1
-								t0 = mem64[stack + frame.hop]
-								t0 += 1
-								mem64[stack + frame.hop] = t0
-								goto .cyc_lp
-							end
-						end
-						goto .cyc_ok
-					end
-				end
-				t0 += 1
-				t1 = mem64[stack + frame.slen]
+			if t0 == idx then
+				goto .nx
 			end
-			.cyc_ok:
-
-			// Build safe replacement Expr*: SYM_PRIVATE_LABEL -> make_priv_sym; else require same mod+scope
+			t1 = mem64[stack + frame.p_idx]
+			if t0 == t1 then
+				goto .nx
+			end
+			mem64[stack + frame.cur_t] = t0
 			a0 = mem64[stack + frame.sym2]
 			invoke core.sym_ptr
 			t0 = mem64[r0 + sapphire.SM_KIND]
-			if t0 == sapphire.SYM_PRIVATE_LABEL then
-				a0 = mem64[stack + frame.sym2]
-				a1 = mem64[st + sapphire.SN_LINE]
-				a2 = mem64[st + sapphire.SN_FILE]
-				invoke expr.make_priv_sym
-				mem64[stack + frame.new_ex] = r0
-			else
+			if t0 ~= sapphire.SYM_PRIVATE_LABEL then
 				a0 = mem64[stack + frame.p_st]
 				t0 = mem64[a0 + sapphire.SN_MOD]
 				t1 = mem64[st + sapphire.SN_MOD]
@@ -415,6 +413,29 @@ opt_thread_jumps:
 				if t0 ~= t1 then
 					goto .nx
 				end
+			end
+			t0 = mem64[stack + frame.hop]
+			t0 += 1
+			mem64[stack + frame.hop] = t0
+			goto .walk
+
+			.terminal:
+			t0 = mem64[stack + frame.hop]
+			if t0 == 1 then
+				goto .nx
+			end
+
+			// Build the final replacement Expr*: private labels need the branch's line/file.
+			a0 = mem64[stack + frame.sym2]
+			invoke core.sym_ptr
+			t0 = mem64[r0 + sapphire.SM_KIND]
+			if t0 == sapphire.SYM_PRIVATE_LABEL then
+				a0 = mem64[stack + frame.sym2]
+				a1 = mem64[st + sapphire.SN_LINE]
+				a2 = mem64[st + sapphire.SN_FILE]
+				invoke expr.make_priv_sym
+				mem64[stack + frame.new_ex] = r0
+			else
 				t0 = mem64[stack + frame.tgt2_ex]
 				mem64[stack + frame.new_ex] = t0
 			end
