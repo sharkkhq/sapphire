@@ -75,3653 +75,795 @@ export const TW_COMPACT_EQ: u64 = 1 << 35
 export const TW_WROTE_ANY: u64 = 1 << 36
 export const TW_DEPTH_MASK: u64 = 0xffffffff
 export const TW_MAX_DEPTH: u64 = 0xffffffff
-asm [=[
-// ============================================================================
-// Contracts — Public API (Region text, portable 6-ABI)
-// ============================================================================
-
-// hydro: function writer_init(w: *TomlWriter, buf: *u8, cap: usize)
-contract writer_init
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 0
-	stack_net 0
-end
-
-// hydro: function writer_set_stack(w: *TomlWriter, stack_buf: *u8, stack_cap: usize)
-contract writer_set_stack
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 0
-	stack_net 0
-end
-
-// hydro: function writer_len(w: *const TomlWriter): usize
-contract writer_len
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.t0, abi.t1, flags
-	stack_max 0
-	stack_net 0
-end
-
-// hydro: function writer_ok(w: *const TomlWriter): bool
-contract writer_ok
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.arg3, abi.t0, flags
-	stack_max 0
-	stack_net 0
-end
-
-// hydro: function writer_table(w: *TomlWriter, name: *const u8, len: usize): bool
-contract writer_table
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 288
-	stack_net 0
-end
-
-// hydro: function writer_array_table(w: *TomlWriter, name: *const u8, len: usize): bool
-contract writer_array_table
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 288
-	stack_net 0
-end
-
-// hydro: function writer_key(w: *TomlWriter, key: *const u8, len: usize): bool
-contract writer_key
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 336
-	stack_net 0
-end
-
-// hydro: function writer_str(w: *TomlWriter, ptr: *const u8, len: usize): bool
-contract writer_str
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 272
-	stack_net 0
-end
-
-// hydro: function writer_literal_str(w: *TomlWriter, ptr: *const u8, len: usize): bool
-contract writer_literal_str
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 272
-	stack_net 0
-end
-
-// hydro: function writer_i64(w: *TomlWriter, val: i64): bool
-contract writer_i64
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 224
-	stack_net 0
-end
-
-// hydro: function writer_u64(w: *TomlWriter, val: u64): bool
-contract writer_u64
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 224
-	stack_net 0
-end
-
-// hydro: function writer_hex_u64(w: *TomlWriter, val: u64): bool
-contract writer_hex_u64
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 224
-	stack_net 0
-end
-
-// hydro: function writer_bool(w: *TomlWriter, val: bool): bool
-contract writer_bool
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 224
-	stack_net 0
-end
-
-// hydro: function writer_f64_bits(w: *TomlWriter, bits: u64): bool
-contract writer_f64_bits
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 672
-	stack_net 0
-end
-
-// hydro: function writer_datetime(w: *TomlWriter, dt: *const TomlDateTime): bool
-contract writer_datetime
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 512
-	stack_net 0
-end
-
-// hydro: function writer_array_begin(w: *TomlWriter): bool
-contract writer_array_begin
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 240
-	stack_net 0
-end
-
-// hydro: function writer_array_end(w: *TomlWriter): bool
-contract writer_array_end
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 240
-	stack_net 0
-end
-
-// hydro: function writer_inline_table_begin(w: *TomlWriter): bool
-contract writer_inline_table_begin
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 240
-	stack_net 0
-end
-
-// hydro: function writer_inline_table_end(w: *TomlWriter): bool
-contract writer_inline_table_end
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 240
-	stack_net 0
-end
-
-// hydro: function writer_kv_i64(w: *TomlWriter, key: *const u8, klen: usize, val: i64): bool
-contract writer_kv_i64
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 544
-	stack_net 0
-end
-
-// hydro: function writer_kv_u64(w: *TomlWriter, key: *const u8, klen: usize, val: u64): bool
-contract writer_kv_u64
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 544
-	stack_net 0
-end
-
-// hydro: function writer_kv_bool(w: *TomlWriter, key: *const u8, klen: usize, val: bool): bool
-contract writer_kv_bool
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 544
-	stack_net 0
-end
-
-// hydro: function writer_kv_f64_bits(w: *TomlWriter, key: *const u8, klen: usize, bits: u64): bool
-contract writer_kv_f64_bits
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 672
-	stack_net 0
-end
-
-// hydro: function writer_kv_datetime(w: *TomlWriter, key: *const u8, klen: usize, dt: *const TomlDateTime): bool
-contract writer_kv_datetime
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 512
-	stack_net 0
-end
-
-// hydro: function writer_kv_str(w: *TomlWriter, kv: *const TomlStrKv): bool
-contract writer_kv_str
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 288
-	stack_net 0
-end
-
-// hydro: function writer_kv_str_batch(w: *TomlWriter, kvs: *const TomlStrKv, count: usize): bool
-contract writer_kv_str_batch
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 288
-	stack_net 0
-end
-
-// ============================================================================
-// Contracts — Internal Scalar Helpers
-// ============================================================================
-
-contract _tw_top_kind
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 32
-	stack_net 0
-end
-
-contract _tw_copy
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
-	clobbers  abi.volatile_gp, flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _tw_push
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 80
-	stack_net 0
-end
-
-contract _tw_key_prologue
-	inputs    abi.arg0
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_max 112
-	stack_net 0
-end
-
-contract _tw_val_state
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_max 112
-	stack_net 0
-end
-
-contract _tw_key_emit
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_max 272
-	stack_net 0
-end
-
-contract _tw_container_begin
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 208
-	stack_net 0
-end
-
-contract _tw_container_end
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 192
-	stack_net 0
-end
-
-contract _tw_table_header
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 288
-	stack_net 0
-end
-
-contract _tw_kv_begin
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_max 400
-	stack_net 0
-end
-
-contract _tw_fmt_f64
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_max 544
-	stack_net 0
-end
-
-contract _tw_fmt_datetime
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_max 384
-	stack_net 0
-end
-
-// ============================================================================
-// Region text — GP-Only Scalar API (Portable 6-ABI)
-// ============================================================================
-
-]=]
+// Region text: GP-only scalar API (portable 6-ABI).
 region text, align=16
-asm [=[
-align 4
-writer_init:
-	do
-		let w @ abi.arg0, buf @ abi.arg1, cap @ abi.arg2, a3 @ abi.arg3
-		let t0 @ abi.t0, t1 @ abi.t1
-		mem64[w + TomlWriter.buf] = buf
-		mem64[w + TomlWriter.cur] = buf
-		t0 = 0
-		mem64[w + TomlWriter.inline_mask] = t0
-		mem64[w + TomlWriter.ext_stack] = t0
-		mem64[w + TomlWriter.ext_cap] = t0
-		t1 = 0
-		t0 = buf
-		t0 += cap
-		if buf == 0 then
-			if cap ~= 0 then
-				movi @t1, TW_ERR
-			end
-			t0 = 0
-		elseif t0 <u buf then
-			movi @t1, TW_ERR
-			t0 = buf
-		end
-		mem64[w + TomlWriter.end_ptr] = t0
-		mem64[w + TomlWriter.flags_depth] = t1
-		ret
-	end
 
-align 4
-writer_set_stack:
-	do
-		let w @ abi.arg0, sbuf @ abi.arg1, scap @ abi.arg2, a3 @ abi.arg3
-		mem64[w + TomlWriter.ext_stack] = sbuf
-		mem64[w + TomlWriter.ext_cap] = scap
-		ret
+export function writer_init(w: *TomlWriter, buf: *u8, cap: usize)
+	local start = buf as u64
+	w.buf = start
+	w.cur = start
+	w.inline_mask = 0
+	w.ext_stack = 0
+	w.ext_cap = 0
+	local limit = start + (cap as u64)
+	local flags: u64 = 0
+	if start == 0 then
+		if cap ~= 0 then flags = TW_ERR end
+		limit = 0
+	elseif limit < start then
+		flags = TW_ERR
+		limit = start
 	end
+	w.end_ptr = limit
+	w.flags_depth = flags
+end
 
-align 4
-writer_len:
-	do
-		let w @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1, a3 @ abi.arg3
-		t0 = mem64[w + TomlWriter.cur]
-		t1 = mem64[w + TomlWriter.buf]
-		t0 -= t1
-		r0 = t0
-		ret
+export function writer_set_stack(w: *TomlWriter, stack_buf: *u8, stack_cap: usize)
+	w.ext_stack = stack_buf as u64
+	w.ext_cap = stack_cap as u64
+end
+
+export function writer_len(w: *const TomlWriter): usize
+	return (w.cur - w.buf) as usize
+end
+
+export function writer_ok(w: *const TomlWriter): bool
+	return (w.flags_depth & TW_ERR) == 0
+end
+
+function _tw_top_kind(w: *TomlWriter, depth: u64): u64
+	if depth == 0 then return 2 end
+	if depth <= 64 then return (w.inline_mask >> (depth - 1)) & 1 end
+	local index = (depth - 65) >> 3
+	if w.ext_stack == 0 or index >= w.ext_cap then return 2 end
+	local stack = w.ext_stack as *const u8
+	return ((stack[index] as u64) >> ((depth - 65) & 7)) & 1
+end
+
+inline function _tw_put(cur: usize, value: u8)
+	local dst = cur as *u8
+	dst[0] = value
+end
+
+function _tw_copy(dst: *u8, src: *const u8, len: usize)
+	local index: usize = 0
+	local dst_words = dst as *u64
+	local src_words = src as *const u64
+	while len - index >= 8 do
+		dst_words[index >> 3] = src_words[index >> 3]
+		index += 8
 	end
+	while index < len do
+		dst[index] = src[index]
+		index += 1
+	end
+end
 
-align 4
-writer_ok:
-	do
-		let w @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, a3 @ abi.arg3
-		t0 = mem64[w + TomlWriter.flags_depth]
-		movi @a3, TW_ERR
-		t0 &= a3
-		if t0 == 0 then
-			r0 = 1
+function _tw_push(w: *TomlWriter, flags: u64, kind: u64): bool
+	local depth = flags & TW_DEPTH_MASK
+	if depth == TW_MAX_DEPTH then return false end
+	if depth < 64 then
+		local bit = (1 as u64) << depth
+		if kind ~= 0 then
+			w.inline_mask = w.inline_mask | bit
 		else
-			r0 = 0
+			w.inline_mask = w.inline_mask & ~bit
 		end
-		ret
+	else
+		local index = (depth - 64) >> 3
+		if w.ext_stack == 0 or index >= w.ext_cap then return false end
+		local stack = w.ext_stack as *u8
+		local bit = (1 as u8) << (((depth - 64) & 7) as u8)
+		if kind ~= 0 then
+			stack[index] = stack[index] | bit
+		else
+			stack[index] = stack[index] & ~bit
+		end
 	end
+	w.flags_depth = (flags & ~TW_DEPTH_MASK) | (depth + 1)
+	return true
+end
 
-// _tw_top_kind(w, depth) -> 0 ARRAY, 1 INLINE_TABLE, 2 invalid (depth >= 1)
-align 4
-_tw_top_kind:
-	do
-		let w @ abi.arg0, depth @ abi.arg1, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+// State: 0 error, 1 no prefix, 2 comma and space.
+function _tw_key_prologue(w: *TomlWriter): (u64, u64)
+	local flags = w.flags_depth
+	if (flags & TW_ERR) ~= 0 then return flags, 0 end
+	if (flags & TW_AFTER_KEY) ~= 0 then return flags | TW_ERR, 0 end
+	local depth = flags & TW_DEPTH_MASK
+	if depth == 0 then return (flags | TW_AFTER_KEY) & ~TW_NEED_COMMA, 1 end
+	if _tw_top_kind(w, depth) ~= 1 then return flags | TW_ERR, 0 end
+	local state: u64 = 1
+	if (flags & TW_NEED_COMMA) ~= 0 then state = 2 end
+	return (flags | TW_AFTER_KEY) & ~TW_NEED_COMMA, state
+end
+
+// State: 0 error, 1 none, 2 comma prefix, 3 newline suffix.
+function _tw_val_state(w: *TomlWriter, flags: u64): (u64, u64)
+	if (flags & TW_ERR) ~= 0 then return flags, 0 end
+	local depth = flags & TW_DEPTH_MASK
+	if depth == 0 then
+		if (flags & TW_AFTER_KEY) == 0 then return flags | TW_ERR, 0 end
+		return (flags | TW_WROTE_ANY) & ~(TW_AFTER_KEY | TW_NEED_COMMA), 3
+	end
+	local kind = _tw_top_kind(w, depth)
+	if kind == 2 then return flags | TW_ERR, 0 end
+	if kind == 1 then
+		if (flags & TW_AFTER_KEY) == 0 then return flags | TW_ERR, 0 end
+		return (flags | TW_NEED_COMMA) & ~TW_AFTER_KEY, 1
+	end
+	local state: u64 = 1
+	if (flags & TW_NEED_COMMA) ~= 0 then state = 2 end
+	return (flags | TW_NEED_COMMA) & ~TW_AFTER_KEY, state
+end
+
+function _tw_sep(flags: u64): usize
+	if (flags & TW_COMPACT_EQ) ~= 0 then return 1 end
+	return 3
+end
+
+inline function _tw_separator(cur: usize, sep: usize): usize
+	if sep == 1 then
+		_tw_put(cur, 61)
+	else
+		_tw_put(cur, 32)
+		_tw_put(cur + 1, 61)
+		_tw_put(cur + 2, 32)
+	end
+	return cur + sep
+end
+
+function _tw_key_emit(w: *TomlWriter, key: *const u8, klen: usize, cur: usize): (usize, u64)
+	local original = w.flags_depth
+	local start = cur
+	if (original & TW_ERR) ~= 0 then return cur, original end
+	if klen ~= 0 and (key as usize) == 0 then return cur, original | TW_ERR end
+	local flags, state = _tw_key_prologue(w)
+	if state == 0 then return cur, original | TW_ERR end
+	if cur > (w.end_ptr as usize) then return cur, original | TW_ERR end
+	local remaining = (w.end_ptr as usize) - cur
+	if state == 2 then
+		if remaining < 2 then return cur, original | TW_ERR end
+		_tw_put(cur, 44)
+		_tw_put(cur + 1, 32)
+		cur += 2
+		remaining -= 2
+	end
+	local sep = _tw_sep(flags)
+	if klen ~= 0 and scan.scan_bare_key(key, klen) == klen then
+		if remaining < sep or klen > remaining - sep then return start, original | TW_ERR end
+		_tw_copy(cur as *u8, key, klen)
+		cur += klen
+	else
+		if remaining < sep + 2 then return start, original | TW_ERR end
+		_tw_put(cur, 34)
+		local count, ok = scan.copy_escape_quoted((cur + 1) as *u8, remaining - 2 - sep, key, klen)
+		if not ok then return start, original | TW_ERR end
+		cur += 1 + count
+		_tw_put(cur, 34)
+		cur += 1
+	end
+	return _tw_separator(cur, sep), flags
+end
+
+export function writer_key(w: *TomlWriter, key: *const u8, len: usize): bool
+	if (w as usize) == 0 then return false end
+	local cur, flags = _tw_key_emit(w, key, len, w.cur as usize)
+	w.cur = cur as u64
+	w.flags_depth = flags
+	return (flags & TW_ERR) == 0
+end
+
+inline function _tw_fail(w: *TomlWriter, flags: u64): bool
+	w.flags_depth = flags | TW_ERR
+	return false
+end
+
+// Kinds: 1 signed, 2 unsigned, 3 hex, 4 bool, 5 float, 6 quoted, 7 literal, 8 datetime.
+function _tw_value(w: *TomlWriter, kind: u64, value: u64, source: *const u8, len: usize): bool
+	if (w as usize) == 0 then return false end
+	local original = w.flags_depth
+	if (original & TW_ERR) ~= 0 then return false end
+	if (kind == 6 or kind == 7) and len ~= 0 and (source as usize) == 0 then return _tw_fail(w, original) end
+	if kind == 8 and value == 0 then return _tw_fail(w, original) end
+	local flags, state = _tw_val_state(w, original)
+	if state == 0 then
+		w.flags_depth = flags
+		return false
+	end
+	local cur = w.cur as usize
+	if cur > (w.end_ptr as usize) then return _tw_fail(w, original) end
+	local remaining = (w.end_ptr as usize) - cur
+	if state == 2 then
+		if remaining < 2 then return _tw_fail(w, original) end
+		_tw_put(cur, 44)
+		_tw_put(cur + 1, 32)
+		cur += 2
+		remaining -= 2
+	end
+	local post: usize = 0
+	if state == 3 then post = 1 end
+	if remaining < post then return _tw_fail(w, original) end
+	remaining -= post
+	local dst = cur as *u8
+	local count: usize = 0
+	local ok = true
+	if kind == 1 then
+		local result, success = fmt.i64_dec(dst, remaining, value as i64)
+		count = result
+		ok = success
+	elseif kind == 2 then
+		local result, success = fmt.u64_dec(dst, remaining, value)
+		count = result
+		ok = success
+	elseif kind == 3 then
+		if remaining < 3 then return _tw_fail(w, original) end
+		_tw_put(cur, 48)
+		_tw_put(cur + 1, 120)
+		local result, success = fmt.u64_hex((cur + 2) as *u8, remaining - 2, value)
+		count = result
+		ok = success
+		if ok then count += 2 end
+	elseif kind == 4 then
+		count = 5
+		if value ~= 0 then count = 4 end
+		if remaining < count then return _tw_fail(w, original) end
+		if value ~= 0 then
+			_tw_put(cur, 116)
+			_tw_put(cur + 1, 114)
+			_tw_put(cur + 2, 117)
+			_tw_put(cur + 3, 101)
+		else
+			_tw_put(cur, 102)
+			_tw_put(cur + 1, 97)
+			_tw_put(cur + 2, 108)
+			_tw_put(cur + 3, 115)
+			_tw_put(cur + 4, 101)
+		end
+	elseif kind == 5 then
+		local result, success = _tw_fmt_f64(dst, remaining, value)
+		count = result
+		ok = success
+	elseif kind == 6 or kind == 7 then
+		if remaining < 2 then return _tw_fail(w, original) end
+		local literal = kind == 7 and (len == 0 or scan.scan_lit_str(source, len) == len)
+		if literal then
+			if len > remaining - 2 then return _tw_fail(w, original) end
+			_tw_put(cur, 39)
+			_tw_copy((cur + 1) as *u8, source, len)
+			_tw_put(cur + 1 + len, 39)
+			count = len + 2
+		else
+			_tw_put(cur, 34)
+			local result, success = scan.copy_escape_quoted((cur + 1) as *u8, remaining - 2, source, len)
+			count = result
+			ok = success
+			if not ok then return _tw_fail(w, original) end
+			_tw_put(cur + 1 + count, 34)
+			count += 2
+		end
+	else
+		local result, success = _tw_fmt_datetime(dst, remaining, value as *const TomlDateTime)
+		count = result
+		ok = success
+	end
+	if not ok then return _tw_fail(w, original) end
+	cur += count
+	if post ~= 0 then
+		_tw_put(cur, 10)
+		cur += 1
+	end
+	w.cur = cur as u64
+	w.flags_depth = flags
+	return true
+end
+
+export function writer_str(w: *TomlWriter, ptr: *const u8, len: usize): bool
+	return _tw_value(w, 6, 0, ptr, len)
+end
+
+export function writer_literal_str(w: *TomlWriter, ptr: *const u8, len: usize): bool
+	return _tw_value(w, 7, 0, ptr, len)
+end
+
+export function writer_i64(w: *TomlWriter, val: i64): bool
+	return _tw_value(w, 1, val as u64, 0 as *const u8, 0)
+end
+
+export function writer_u64(w: *TomlWriter, val: u64): bool
+	return _tw_value(w, 2, val, 0 as *const u8, 0)
+end
+
+export function writer_hex_u64(w: *TomlWriter, val: u64): bool
+	return _tw_value(w, 3, val, 0 as *const u8, 0)
+end
+
+export function writer_bool(w: *TomlWriter, val: bool): bool
+	local value: u64 = 0
+	if val then value = 1 end
+	return _tw_value(w, 4, value, 0 as *const u8, 0)
+end
+
+export function writer_f64_bits(w: *TomlWriter, bits: u64): bool
+	return _tw_value(w, 5, bits, 0 as *const u8, 0)
+end
+
+function _tw_fmt_f64(dst: *u8, cap: usize, bits: u64): (usize, bool)
+	local exponent = (bits >> 52) & 0x7ff
+	if exponent == 0x7ff then
+		if (bits & 0x000fffffffffffff) ~= 0 then
+			if cap < 3 then return 0, false end
+			dst[0] = 110
+			dst[1] = 97
+			dst[2] = 110
+			return 3, true
+		end
+		local pos: usize = 0
+		if (bits >> 63) ~= 0 then
+			if cap < 4 then return 0, false end
+			dst[0] = 45
+			pos = 1
+		elseif cap < 3 then
+			return 0, false
+		end
+		dst[pos] = 105
+		dst[pos + 1] = 110
+		dst[pos + 2] = 102
+		return pos + 3, true
+	end
+	if (bits & 0x7fffffffffffffff) == 0 then
+		local pos: usize = 0
+		if (bits >> 63) ~= 0 then
+			if cap < 4 then return 0, false end
+			dst[0] = 45
+			pos = 1
+		elseif cap < 3 then
+			return 0, false
+		end
+		dst[pos] = 48
+		dst[pos + 1] = 46
+		dst[pos + 2] = 48
+		return pos + 3, true
+	end
+	local count, ok = ff.write_f64_shortest(bits, dst, cap)
+	if not ok then return 0, false end
+	for i in 0 ..< count do
+		if dst[i] == 46 or dst[i] == 101 or dst[i] == 69 then return count, true end
+	end
+	if cap < count or cap - count < 2 then return 0, false end
+	dst[count] = 46
+	dst[count + 1] = 48
+	return count + 2, true
+end
+
+function _tw_fmt_datetime(dst: *u8, cap: usize, dt: *const TomlDateTime): (usize, bool)
+	if (dt as usize) == 0 then return 0, false end
+	local year = dt.year as u64
+	local month = dt.month as u64
+	local day = dt.day as u64
+	local hour = dt.hour as u64
+	local minute = dt.minute as u64
+	local second = dt.second as u64
+	local kind = dt.kind as u64
+	local nsec = dt.nsec as u64
+	local zone = dt.tz_offset as i64
+	local zone_z = dt.tz_is_z ~= 0
+	if kind >= 11 and kind <= 14 then kind -= 10 end
+	if kind == 0 or kind > 4 then return 0, false end
+	if kind <= 3 then
+		if year > 9999 or month < 1 or month > 12 or day < 1 or day > 31 then return 0, false end
+		local days: u64 = 31
+		if month == 2 then
+			days = 28
+			if (year & 3) == 0 and (year % 100 ~= 0 or year % 400 == 0) then days = 29 end
+		elseif month == 4 or month == 6 or month == 9 or month == 11 then
+			days = 30
+		end
+		if day > days then return 0, false end
+	end
+	if kind ~= 3 then
+		if hour > 23 or minute > 59 or second > 60 or nsec > 999999999 then return 0, false end
+	end
+	if kind == 1 and not zone_z and (zone < -1439 or zone > 1439) then return 0, false end
+	local text: [48]u8
+	local pos: usize = 0
+	if kind ~= 4 then
+		local _, _ = fmt.u64_dec4(&text[pos], 48, year)
+		pos += 4
+		text[pos] = 45
+		pos += 1
+		local _, _ = fmt.u64_dec2(&text[pos], 48, month)
+		pos += 2
+		text[pos] = 45
+		pos += 1
+		local _, _ = fmt.u64_dec2(&text[pos], 48, day)
+		pos += 2
+	end
+	if kind == 1 or kind == 2 then
+		text[pos] = 84
+		pos += 1
+	end
+	if kind ~= 3 then
+		local _, _ = fmt.u64_dec2(&text[pos], 48, hour)
+		pos += 2
+		text[pos] = 58
+		pos += 1
+		local _, _ = fmt.u64_dec2(&text[pos], 48, minute)
+		pos += 2
+		text[pos] = 58
+		pos += 1
+		local _, _ = fmt.u64_dec2(&text[pos], 48, second)
+		pos += 2
+		if nsec ~= 0 then
+			local fraction: [9]u8
+			for i in 0 ..< 9 do
+				local index: usize = 8
+				fraction[index - (i as usize)] = (nsec % 10 + 48) as u8
+				nsec /= 10
+			end
+			local length: usize = 9
+			while length > 0 and fraction[length - 1] == 48 do length -= 1 end
+			text[pos] = 46
+			pos += 1
+			for i in 0 ..< length do
+				text[pos] = fraction[i]
+				pos += 1
+			end
+		end
+	end
+	if kind == 1 then
+		if zone_z then
+			text[pos] = 90
+			pos += 1
+		else
+			text[pos] = 43
+			if zone < 0 then
+				text[pos] = 45
+				zone = -zone
+			end
+			pos += 1
+			local offset = zone as u64
+			local _, _ = fmt.u64_dec2(&text[pos], 48, offset / 60)
+			pos += 2
+			text[pos] = 58
+			pos += 1
+			local _, _ = fmt.u64_dec2(&text[pos], 48, offset % 60)
+			pos += 2
+		end
+	end
+	if cap < pos then return 0, false end
+	_tw_copy(dst, &text[0], pos)
+	return pos, true
+end
+
+export function writer_datetime(w: *TomlWriter, dt: *const TomlDateTime): bool
+	return _tw_value(w, 8, dt as u64, 0 as *const u8, 0)
+end
+
+function _tw_container_begin(w: *TomlWriter, is_inline: u64): bool
+	if (w as usize) == 0 then return false end
+	local flags = w.flags_depth
+	if (flags & TW_ERR) ~= 0 then return false end
+	local cur = w.cur as usize
+	if cur > (w.end_ptr as usize) then return _tw_fail(w, flags) end
+	local depth = flags & TW_DEPTH_MASK
+	local prefix: usize = 0
+	if depth ~= 0 then
+		local kind = _tw_top_kind(w, depth)
+		if kind == 2 then return _tw_fail(w, flags) end
+		if kind == 1 then
+			if (flags & TW_AFTER_KEY) == 0 then return _tw_fail(w, flags) end
+		elseif (flags & TW_NEED_COMMA) ~= 0 then
+			prefix = 2
+		end
+	elseif (flags & TW_AFTER_KEY) == 0 then
+		return _tw_fail(w, flags)
+	end
+	if (w.end_ptr as usize) - cur < prefix + 1 then return _tw_fail(w, flags) end
+	if prefix ~= 0 then
+		_tw_put(cur, 44)
+		_tw_put(cur + 1, 32)
+		cur += 2
+	end
+	if is_inline ~= 0 then _tw_put(cur, 123) else _tw_put(cur, 91) end
+	cur += 1
+	local pushed = flags & ~(TW_AFTER_KEY | TW_NEED_COMMA)
+	if not _tw_push(w, pushed, is_inline) then return _tw_fail(w, flags) end
+	w.cur = cur as u64
+	return true
+end
+
+function _tw_container_end(w: *TomlWriter, expected: u64): bool
+	if (w as usize) == 0 then return false end
+	local flags = w.flags_depth
+	if (flags & TW_ERR) ~= 0 then return false end
+	local depth = flags & TW_DEPTH_MASK
+	if depth == 0 or (flags & TW_AFTER_KEY) ~= 0 then return _tw_fail(w, flags) end
+	if _tw_top_kind(w, depth) ~= expected then return _tw_fail(w, flags) end
+	local cur = w.cur as usize
+	if cur > (w.end_ptr as usize) then return _tw_fail(w, flags) end
+	local needed: usize = 1
+	if depth == 1 then needed = 2 end
+	if (w.end_ptr as usize) - cur < needed then return _tw_fail(w, flags) end
+	if expected ~= 0 then _tw_put(cur, 125) else _tw_put(cur, 93) end
+	if depth == 1 then _tw_put(cur + 1, 10) end
+	cur += needed
+	depth -= 1
+	local next = (flags & ~(TW_DEPTH_MASK | TW_AFTER_KEY)) | depth
+	if depth == 0 then
+		next = (next & ~TW_NEED_COMMA) | TW_WROTE_ANY
+	else
+		next = next | TW_NEED_COMMA
+	end
+	w.cur = cur as u64
+	w.flags_depth = next
+	return true
+end
+
+export function writer_array_begin(w: *TomlWriter): bool
+	return _tw_container_begin(w, 0)
+end
+
+export function writer_array_end(w: *TomlWriter): bool
+	return _tw_container_end(w, 0)
+end
+
+export function writer_inline_table_begin(w: *TomlWriter): bool
+	return _tw_container_begin(w, 1)
+end
+
+export function writer_inline_table_end(w: *TomlWriter): bool
+	return _tw_container_end(w, 1)
+end
+
+function _tw_table_header(w: *TomlWriter, name: *const u8, len: usize, is_array: u64): bool
+	if (w as usize) == 0 then return false end
+	local flags = w.flags_depth
+	if (flags & TW_ERR) ~= 0 then return false end
+	if (flags & (TW_DEPTH_MASK | TW_AFTER_KEY)) ~= 0 then return _tw_fail(w, flags) end
+	if len ~= 0 and (name as usize) == 0 then return _tw_fail(w, flags) end
+	local cur = w.cur as usize
+	local limit = w.end_ptr as usize
+	if cur > limit then return _tw_fail(w, flags) end
+	local remaining = limit - cur
+	local opening: usize = 1
+	local closing: usize = 2
+	if is_array ~= 0 then
+		opening = 2
+		closing = 3
+	end
+	if remaining < opening + closing then return _tw_fail(w, flags) end
+	if len ~= 0 and scan.scan_bare_key(name, len) == len then
+		if len > remaining - opening - closing then return _tw_fail(w, flags) end
+		_tw_put(cur, 91)
+		if is_array ~= 0 then _tw_put(cur + 1, 91) end
+		cur += opening
+		_tw_copy(cur as *u8, name, len)
+		cur += len
+	else
+		_tw_put(cur, 91)
+		if is_array ~= 0 then _tw_put(cur + 1, 91) end
+		cur += opening
+		local start: usize = 0
+		local index: usize = 0
+		local first = true
+		while true do
+			if index < len and name[index] ~= 46 then
+				index += 1
+				continue
+			end
+			if not first then
+				if cur >= limit or limit - cur < closing + 1 then return _tw_fail(w, flags) end
+				_tw_put(cur, 46)
+				cur += 1
+			end
+			first = false
+			local segment = index - start
+			local part = (name as usize + start) as *const u8
+			if cur > limit then return _tw_fail(w, flags) end
+			remaining = limit - cur
+			if segment ~= 0 and scan.scan_bare_key(part, segment) == segment then
+				if remaining < closing or segment > remaining - closing then return _tw_fail(w, flags) end
+				_tw_copy(cur as *u8, part, segment)
+				cur += segment
+			else
+				if remaining < closing + 2 then return _tw_fail(w, flags) end
+				_tw_put(cur, 34)
+				local count, ok = scan.copy_escape_quoted((cur + 1) as *u8, remaining - closing - 2, part, segment)
+				if not ok then return _tw_fail(w, flags) end
+				cur += 1 + count
+				_tw_put(cur, 34)
+				cur += 1
+			end
+			if index == len then break end
+			index += 1
+			start = index
+		end
+	end
+	_tw_put(cur, 93)
+	if is_array ~= 0 then _tw_put(cur + 1, 93) end
+	_tw_put(cur + closing - 1, 10)
+	w.cur = (cur + closing) as u64
+	w.flags_depth = (flags & ~(TW_DEPTH_MASK | TW_NEED_COMMA | TW_AFTER_KEY)) | TW_WROTE_ANY
+	return true
+end
+
+export function writer_table(w: *TomlWriter, name: *const u8, len: usize): bool
+	return _tw_table_header(w, name, len, 0)
+end
+
+export function writer_array_table(w: *TomlWriter, name: *const u8, len: usize): bool
+	return _tw_table_header(w, name, len, 1)
+end
+
+function _tw_kv_begin(w: *TomlWriter, key: *const u8, klen: usize): (usize, u64)
+	if (w as usize) == 0 then return 0, TW_ERR end
+	local flags = w.flags_depth
+	if (flags & TW_ERR) ~= 0 then return w.cur as usize, flags end
+	local cur, next = _tw_key_emit(w, key, klen, w.cur as usize)
+	if (next & TW_ERR) ~= 0 then return cur, next end
+	if (next & TW_DEPTH_MASK) == 0 then
+		next = (next | TW_WROTE_ANY) & ~TW_NEED_COMMA
+	else
+		next = next | TW_NEED_COMMA
+	end
+	return cur, next & ~TW_AFTER_KEY
+end
+
+function _tw_kv_value(w: *TomlWriter, key: *const u8, klen: usize, kind: u64, value: u64): bool
+	if (w as usize) == 0 then return false end
+	local original = w.flags_depth
+	if (original & TW_ERR) ~= 0 then return false end
+	if kind == 8 and value == 0 then return _tw_fail(w, original) end
+	local cur, flags = _tw_kv_begin(w, key, klen)
+	if (flags & TW_ERR) ~= 0 then
+		w.flags_depth = flags
+		return false
+	end
+	local post: usize = 0
+	if (flags & TW_DEPTH_MASK) == 0 then post = 1 end
+	if cur > (w.end_ptr as usize) or (w.end_ptr as usize) - cur < post then return _tw_fail(w, original) end
+	local remaining = (w.end_ptr as usize) - cur - post
+	local dst = cur as *u8
+	local count: usize = 0
+	local ok = true
+	if kind == 1 then
+		local result, success = fmt.i64_dec(dst, remaining, value as i64)
+		count = result
+		ok = success
+	elseif kind == 2 then
+		local result, success = fmt.u64_dec(dst, remaining, value)
+		count = result
+		ok = success
+	elseif kind == 4 then
+		count = 5
+		if value ~= 0 then count = 4 end
+		if remaining < count then return _tw_fail(w, original) end
+		if value ~= 0 then
+			_tw_put(cur, 116)
+			_tw_put(cur + 1, 114)
+			_tw_put(cur + 2, 117)
+			_tw_put(cur + 3, 101)
+		else
+			_tw_put(cur, 102)
+			_tw_put(cur + 1, 97)
+			_tw_put(cur + 2, 108)
+			_tw_put(cur + 3, 115)
+			_tw_put(cur + 4, 101)
+		end
+	elseif kind == 5 then
+		local result, success = _tw_fmt_f64(dst, remaining, value)
+		count = result
+		ok = success
+	else
+		local result, success = _tw_fmt_datetime(dst, remaining, value as *const TomlDateTime)
+		count = result
+		ok = success
+	end
+	if not ok then return _tw_fail(w, original) end
+	cur += count
+	if post ~= 0 then
+		_tw_put(cur, 10)
+		cur += 1
+	end
+	w.cur = cur as u64
+	w.flags_depth = flags
+	return true
+end
+
+export function writer_kv_i64(w: *TomlWriter, key: *const u8, klen: usize, val: i64): bool
+	return _tw_kv_value(w, key, klen, 1, val as u64)
+end
+
+export function writer_kv_u64(w: *TomlWriter, key: *const u8, klen: usize, val: u64): bool
+	return _tw_kv_value(w, key, klen, 2, val)
+end
+
+export function writer_kv_bool(w: *TomlWriter, key: *const u8, klen: usize, val: bool): bool
+	local value: u64 = 0
+	if val then value = 1 end
+	return _tw_kv_value(w, key, klen, 4, value)
+end
+
+export function writer_kv_f64_bits(w: *TomlWriter, key: *const u8, klen: usize, bits: u64): bool
+	return _tw_kv_value(w, key, klen, 5, bits)
+end
+
+export function writer_kv_datetime(w: *TomlWriter, key: *const u8, klen: usize, dt: *const TomlDateTime): bool
+	return _tw_kv_value(w, key, klen, 8, dt as u64)
+end
+
+export function writer_kv_str_batch(w: *TomlWriter, kvs: *const TomlStrKv, count: usize): bool
+	if (w as usize) == 0 then return false end
+	local flags = w.flags_depth
+	if (flags & TW_ERR) ~= 0 then return false end
+	local original = flags
+	local depth = flags & TW_DEPTH_MASK
+	if (flags & TW_AFTER_KEY) ~= 0 then return _tw_fail(w, original) end
+	if depth ~= 0 and _tw_top_kind(w, depth) ~= 1 then return _tw_fail(w, original) end
+	if count == 0 then return true end
+	if (kvs as usize) == 0 then return _tw_fail(w, original) end
+	local cur = w.cur as usize
+	local limit = w.end_ptr as usize
+	local sep = _tw_sep(flags)
+	local post: usize = 0
+	if depth == 0 then post = 1 end
+	for i in 0 ..< count do
+		local kv = &kvs[i]
+		local key = kv.key_ptr as *const u8
+		local klen = kv.key_len as usize
+		local value = kv.val_ptr as *const u8
+		local vlen = kv.val_len as usize
+		if klen ~= 0 and (key as usize) == 0 then return _tw_fail(w, original) end
+		if vlen ~= 0 and (value as usize) == 0 then return _tw_fail(w, original) end
+		if depth ~= 0 and (flags & TW_NEED_COMMA) ~= 0 then
+			if cur > limit or limit - cur < 2 then return _tw_fail(w, original) end
+			_tw_put(cur, 44)
+			_tw_put(cur + 1, 32)
+			cur += 2
+		end
+		if cur > limit then return _tw_fail(w, original) end
+		local remaining = limit - cur
+		if klen ~= 0 and scan.scan_bare_key(key, klen) == klen then
+			if remaining < sep or klen > remaining - sep then return _tw_fail(w, original) end
+			_tw_copy(cur as *u8, key, klen)
+			cur += klen
+		else
+			if remaining < sep + 2 then return _tw_fail(w, original) end
+			_tw_put(cur, 34)
+			local written, ok = scan.copy_escape_quoted((cur + 1) as *u8, remaining - sep - 2, key, klen)
+			if not ok then return _tw_fail(w, original) end
+			cur += 1 + written
+			_tw_put(cur, 34)
+			cur += 1
+		end
+		cur = _tw_separator(cur, sep)
+		if cur > limit or limit - cur < post + 2 then return _tw_fail(w, original) end
+		remaining = limit - cur - post - 2
+		_tw_put(cur, 34)
+		local written, ok = scan.copy_escape_quoted((cur + 1) as *u8, remaining, value, vlen)
+		if not ok then return _tw_fail(w, original) end
+		cur += 1 + written
+		_tw_put(cur, 34)
+		cur += 1
+		if post ~= 0 then
+			_tw_put(cur, 10)
+			cur += 1
+		end
 		if depth == 0 then
-			r0 = 2
-			ret
+			flags = (flags & ~TW_NEED_COMMA) | TW_WROTE_ANY
+		else
+			flags = flags | TW_NEED_COMMA
 		end
-		if depth <=u 64 then
-			r0 = mem64[w + TomlWriter.inline_mask]
-			t1 = depth
-			t1 -= 1
-			if_arch x86_64
-				mov rcx, @t1
-				shr @r0, cl
-			elseif_arch aarch64
-				lsr @r0, @r0, @t1
-			end
-			movi @a3, 1
-			r0 &= a3
-			ret
-		end
-		t0 = mem64[w + TomlWriter.ext_stack]
-		if t0 == 0 then
-			r0 = 2
-			ret
-		end
-		a3 = mem64[w + TomlWriter.ext_cap]
-		t1 = depth
-		t1 -= 65
-		r0 = t1
-		r0 >>= 1
-		r0 >>= 1
-		r0 >>= 1
-		if r0 >=u a3 then
-			r0 = 2
-			ret
-		end
-		t0 += r0
-		t0 = mem8[t0]
-		movi @a3, 7
-		t1 &= a3
-		if_arch x86_64
-			mov rcx, @t1
-			shr @t0, cl
-		elseif_arch aarch64
-			lsr @t0, @t0, @t1
-		end
-		movi @a3, 1
-		t0 &= a3
-		r0 = t0
-		ret
 	end
+	w.cur = cur as u64
+	w.flags_depth = flags
+	return true
+end
 
-// _tw_copy(dst, src, len)
-align 4
-_tw_copy:
-	do
-		let dst @ abi.arg0, src @ abi.arg1, len @ abi.arg2, a3 @ abi.arg3
-		let t0 @ abi.t0
-		while len >=u 8 do
-			t0 = mem64[src]
-			mem64[dst] = t0
-			src += 8
-			dst += 8
-			len -= 8
-		end
-		while len ~= 0 do
-			t0 = mem8[src]
-			mem8[dst] = t0
-			src += 1
-			dst += 1
-			len -= 1
-		end
-		ret
-	end
+export function writer_kv_str(w: *TomlWriter, kv: *const TomlStrKv): bool
+	return writer_kv_str_batch(w, kv, 1)
+end
 
-// _tw_push(w, flags_for_push, kind) -> 1 ok / 0 depth overflow (no writes on failure)
-align 4
-_tw_push:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2
-		frame save abi.s0, abi.s1, abi.s2, locals(depth_v: u64, mask_v: u64, idx_v: u64), align 16
-			sv0 = a0
-			sv1 = a1
-			sv2 = a2
-			t0 = sv1
-			movi @a3, TW_DEPTH_MASK
-			t0 &= a3
-			mem64[stack + frame.depth_v] = t0
-			movi @a3, TW_MAX_DEPTH
-			if t0 == a3 then
-				r0 = 0
-				goto .done
-			end
-			if t0 <u 64 then
-				t1 = 1
-				if_arch x86_64
-					mov rcx, @t0
-					shl @t1, cl
-				elseif_arch aarch64
-					lsl @t1, @t1, @t0
-				end
-				t0 = mem64[sv0 + TomlWriter.inline_mask]
-				mem64[stack + frame.mask_v] = t0
-				if sv2 ~= 0 then
-					t0 = mem64[stack + frame.mask_v]
-					t0 |= t1
-					mem64[stack + frame.mask_v] = t0
-				else
-					t0 = mem64[stack + frame.mask_v]
-					t1 = ~t1
-					t0 &= t1
-					mem64[stack + frame.mask_v] = t0
-				end
-				t0 = mem64[stack + frame.mask_v]
-				mem64[sv0 + TomlWriter.inline_mask] = t0
-			else
-				t1 = mem64[sv0 + TomlWriter.ext_stack]
-				if t1 == 0 then
-					r0 = 0
-					goto .done
-				end
-				t0 = mem64[stack + frame.depth_v]
-				t0 -= 64
-				mem64[stack + frame.idx_v] = t0
-				t1 = t0
-				t1 >>= 1
-				t1 >>= 1
-				t1 >>= 1
-				t0 = mem64[sv0 + TomlWriter.ext_cap]
-				if t1 >=u t0 then
-					r0 = 0
-					goto .done
-				end
-				t0 = mem64[sv0 + TomlWriter.ext_stack]
-				t0 += t1
-				t0 = mem8[t0]
-				mem64[stack + frame.mask_v] = t0
-				t1 = mem64[stack + frame.idx_v]
-				movi @a3, 7
-				t1 &= a3
-				t0 = 1
-				if_arch x86_64
-					mov rcx, @t1
-					shl @t0, cl
-				elseif_arch aarch64
-					lsl @t0, @t0, @t1
-				end
-				if sv2 ~= 0 then
-					t1 = mem64[stack + frame.mask_v]
-					t1 |= t0
-					mem64[stack + frame.mask_v] = t1
-				else
-					t1 = mem64[stack + frame.mask_v]
-					t0 = ~t0
-					t1 &= t0
-					mem64[stack + frame.mask_v] = t1
-				end
-				t1 = mem64[stack + frame.idx_v]
-				t1 >>= 1
-				t1 >>= 1
-				t1 >>= 1
-				t0 = mem64[sv0 + TomlWriter.ext_stack]
-				t0 += t1
-				t1 = mem64[stack + frame.mask_v]
-				mem8[t0] = t1
-			end
-			t0 = mem64[stack + frame.depth_v]
-			t0 += 1
-			t1 = sv1
-			movi @a3, ~TW_DEPTH_MASK
-			t1 &= a3
-			t1 |= t0
-			mem64[sv0 + TomlWriter.flags_depth] = t1
-			r0 = 1
-			.done:
-		end
-		ret
-	end
-
-// _tw_key_prologue(w) -> (new_flags, state: 0=err, 1=no prefix, 2=emit ", ")
-align 4
-_tw_key_prologue:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, align 16
-			sv0 = a0
-			t0 = mem64[sv0 + TomlWriter.flags_depth]
-			t1 = t0
-			movi @a3, TW_ERR
-			t1 &= a3
-			if t1 ~= 0 then
-				r0 = t0
-				r1 = 0
-				goto .done
-			end
-			t1 = t0
-			movi @a3, TW_AFTER_KEY
-			t1 &= a3
-			if t1 ~= 0 then
-				movi @a3, TW_ERR
-				t0 |= a3
-				r0 = t0
-				r1 = 0
-				goto .done
-			end
-			t1 = t0
-			movi @a3, TW_DEPTH_MASK
-			t1 &= a3
-			if t1 == 0 then
-				movi @a3, TW_AFTER_KEY
-				t0 |= a3
-				movi @a3, ~TW_NEED_COMMA
-				t0 &= a3
-				r0 = t0
-				r1 = 1
-				goto .done
-			end
-			a0 = sv0
-			a1 = t1
-			invoke _tw_top_kind
-			if r0 ~= 1 then
-				t0 = mem64[sv0 + TomlWriter.flags_depth]
-				movi @a3, TW_ERR
-				t0 |= a3
-				r0 = t0
-				r1 = 0
-				goto .done
-			end
-			t0 = mem64[sv0 + TomlWriter.flags_depth]
-			t1 = t0
-			movi @a3, TW_NEED_COMMA
-			t1 &= a3
-			if t1 ~= 0 then
-				r1 = 2
-			else
-				r1 = 1
-			end
-			movi @a3, TW_AFTER_KEY
-			t0 |= a3
-			movi @a3, ~TW_NEED_COMMA
-			t0 &= a3
-			r0 = t0
-			.done:
-		end
-		ret
-	end
-
-// _tw_val_state(w, flags) -> (new_flags, state: 0=err, 1=none, 2=", ", 3="\n")
-align 4
-_tw_val_state:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			sv0 = a0
-			sv1 = a1
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = sv1
-				r1 = 0
-				goto .done
-			end
-			t0 = sv1
-			movi @a3, TW_DEPTH_MASK
-			t0 &= a3
-			if t0 == 0 then
-				t0 = sv1
-				movi @a3, TW_AFTER_KEY
-				t0 &= a3
-				if t0 == 0 then
-					t0 = sv1
-					movi @a3, TW_ERR
-					t0 |= a3
-					r0 = t0
-					r1 = 0
-					goto .done
-				end
-				t0 = sv1
-				movi @a3, TW_WROTE_ANY
-				t0 |= a3
-				movi @a3, ~TW_AFTER_KEY
-				t0 &= a3
-				movi @a3, ~TW_NEED_COMMA
-				t0 &= a3
-				r0 = t0
-				r1 = 3
-				goto .done
-			end
-			t0 = sv1
-			movi @a3, TW_DEPTH_MASK
-			t0 &= a3
-			a0 = sv0
-			a1 = t0
-			invoke _tw_top_kind
-			if r0 == 2 then
-				t0 = sv1
-				movi @a3, TW_ERR
-				t0 |= a3
-				r0 = t0
-				r1 = 0
-				goto .done
-			end
-			if r0 == 1 then
-				t0 = sv1
-				movi @a3, TW_AFTER_KEY
-				t0 &= a3
-				if t0 == 0 then
-					t0 = sv1
-					movi @a3, TW_ERR
-					t0 |= a3
-					r0 = t0
-					r1 = 0
-					goto .done
-				end
-				t0 = sv1
-				movi @a3, TW_NEED_COMMA
-				t0 |= a3
-				movi @a3, ~TW_AFTER_KEY
-				t0 &= a3
-				r0 = t0
-				r1 = 1
-				goto .done
-			end
-			t1 = sv1
-			movi @a3, TW_NEED_COMMA
-			t1 &= a3
-			if t1 ~= 0 then
-				r1 = 2
-			else
-				r1 = 1
-			end
-			t0 = sv1
-			movi @a3, TW_NEED_COMMA
-			t0 |= a3
-			movi @a3, ~TW_AFTER_KEY
-			t0 &= a3
-			r0 = t0
-			.done:
-		end
-		ret
-	end
-
-// _tw_key_emit(w, key, klen, cur) -> (new_cur, new_flags; TW_ERR on failure)
-align 4
-_tw_key_emit:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w_v: u64, cur_v: u64, orig_f: u64, key_p: u64, key_n: u64, state: u64), align 16
-			mem64[stack + frame.w_v] = a0
-			mem64[stack + frame.cur_v] = a3
-			mem64[stack + frame.key_p] = a1
-			mem64[stack + frame.key_n] = a2
-			sv0 = a3
-			sv1 = mem64[a0 + TomlWriter.flags_depth]
-			mem64[stack + frame.orig_f] = sv1
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = sv0
-				r1 = sv1
-				goto .done
-			end
-			if a2 ~= 0 then
-				if a1 == 0 then
-					goto .fail
-				end
-			end
-			a0 = mem64[stack + frame.w_v]
-			invoke _tw_key_prologue
-			if r1 == 0 then
-				goto .fail
-			end
-			sv1 = r0
-			mem64[stack + frame.state] = r1
-			t0 = mem64[stack + frame.w_v]
-			sv2 = mem64[t0 + TomlWriter.end_ptr]
-			if sv0 >u sv2 then
-				goto .fail
-			end
-			sv3 = sv2
-			sv3 -= sv0
-			t0 = mem64[stack + frame.state]
-			if t0 == 2 then
-				if sv3 <u 2 then
-					goto .fail
-				end
-				t0 = ','
-				mem8[sv0] = t0
-				t0 = ' '
-				mem8[sv0 + 1] = t0
-				sv0 += 2
-				sv3 -= 2
-			end
-			t0 = sv1
-			movi @a3, TW_COMPACT_EQ
-			t0 &= a3
-			if t0 ~= 0 then
-				sv4 = 1
-			else
-				sv4 = 3
-			end
-			t0 = mem64[stack + frame.key_n]
-			if t0 == 0 then
-				goto .quoted
-			end
-			a0 = mem64[stack + frame.key_p]
-			a1 = t0
-			invoke scan.scan_bare_key
-			t0 = mem64[stack + frame.key_n]
-			if r0 ~= t0 then
-				goto .quoted
-			end
-			t0 = sv4
-			if sv3 <u t0 then
-				goto .fail
-			end
-			sv3 -= t0
-			t0 = mem64[stack + frame.key_n]
-			if t0 >u sv3 then
-				goto .fail
-			end
-			a0 = sv0
-			a1 = mem64[stack + frame.key_p]
-			a2 = t0
-			invoke _tw_copy
-			t0 = mem64[stack + frame.key_n]
-			sv0 += t0
-			sv3 -= t0
-			goto .sep
-			.quoted:
-			t0 = sv4
-			t0 += 2
-			if sv3 <u t0 then
-				goto .fail
-			end
-			t0 = '"'
-			mem8[sv0] = t0
-			a0 = sv0
-			a0 += 1
-			a1 = sv3
-			a1 -= 2
-			a1 -= sv4
-			a2 = mem64[stack + frame.key_p]
-			a3 = mem64[stack + frame.key_n]
-			invoke scan.copy_escape_quoted
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv0 += 1
-			sv0 += t0
-			sv3 -= 1
-			sv3 -= t0
-			t0 = '"'
-			mem8[sv0] = t0
-			sv0 += 1
-			sv3 -= 1
-			.sep:
-			if sv4 == 1 then
-				t0 = '='
-				mem8[sv0] = t0
-			else
-				t0 = ' '
-				mem8[sv0] = t0
-				t0 = '='
-				mem8[sv0 + 1] = t0
-				t0 = ' '
-				mem8[sv0 + 2] = t0
-			end
-			sv0 += sv4
-			r0 = sv0
-			r1 = sv1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			r1 = t0
-			r0 = mem64[stack + frame.cur_v]
-			.done:
-		end
-		ret
-	end
-
-// writer_key(w, key, klen)
-align 4
-writer_key:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, t0 @ abi.t0
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, align 16
-			sv0 = a0
-			a3 = mem64[sv0 + TomlWriter.cur]
-			invoke _tw_key_emit
-			mem64[sv0 + TomlWriter.cur] = r0
-			mem64[sv0 + TomlWriter.flags_depth] = r1
-			t0 = r1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 == 0 then
-				r0 = 1
-			else
-				r0 = 0
-			end
-		end
-		ret
-	end
-
-// writer_str(w, ptr, len)
-align 4
-writer_str:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, src_p: u64, src_n: u64, post_v: u64, rem_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.src_p] = a1
-			mem64[stack + frame.src_n] = a2
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			if a2 ~= 0 then
-				if a1 == 0 then
-					goto .fail
-				end
-			end
-			a0 = sv0
-			a1 = sv1
-			invoke _tw_val_state
-			if r1 == 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r0
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 -= sv4
-			mem64[stack + frame.rem_v] = t0
-			if sv3 == 2 then
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u 2 then
-					goto .fail
-				end
-				t0 = ','
-				mem8[sv4] = t0
-				t0 = ' '
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-				t1 -= 2
-				mem64[stack + frame.rem_v] = t1
-			end
-			t0 = 0
-			if sv3 == 3 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[stack + frame.rem_v]
-			t0 += 2
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			mem64[stack + frame.rem_v] = t1
-			t0 = '"'
-			mem8[sv4] = t0
-			a0 = sv4
-			a0 += 1
-			a1 = t1
-			a2 = mem64[stack + frame.src_p]
-			a3 = mem64[stack + frame.src_n]
-			invoke scan.copy_escape_quoted
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv4 += 1
-			sv4 += t0
-			t0 = '"'
-			mem8[sv4] = t0
-			sv4 += 1
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = sv2
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_literal_str(w, ptr, len)
-align 4
-writer_literal_str:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, src_p: u64, src_n: u64, post_v: u64, rem_v: u64, is_lit: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.src_p] = a1
-			mem64[stack + frame.src_n] = a2
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			if a2 ~= 0 then
-				if a1 == 0 then
-					goto .fail
-				end
-			end
-			a0 = sv0
-			a1 = sv1
-			invoke _tw_val_state
-			if r1 == 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r0
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 -= sv4
-			mem64[stack + frame.rem_v] = t0
-			if sv3 == 2 then
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u 2 then
-					goto .fail
-				end
-				t0 = ','
-				mem8[sv4] = t0
-				t0 = ' '
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-				t1 -= 2
-				mem64[stack + frame.rem_v] = t1
-			end
-			t0 = 0
-			if sv3 == 3 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t0 = 1
-			mem64[stack + frame.is_lit] = t0
-			t0 = mem64[stack + frame.src_n]
-			if t0 ~= 0 then
-				a0 = mem64[stack + frame.src_p]
-				a1 = t0
-				invoke scan.scan_lit_str
-				t0 = mem64[stack + frame.src_n]
-				if r0 ~= t0 then
-					t1 = 0
-					mem64[stack + frame.is_lit] = t1
-				end
-			end
-			t0 = mem64[stack + frame.is_lit]
-			if t0 ~= 0 then
-				// literal '...'
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u 2 then
-					goto .fail
-				end
-				t1 -= 2
-				t0 = mem64[stack + frame.post_v]
-				if t1 <u t0 then
-					goto .fail
-				end
-				t1 -= t0
-				t0 = mem64[stack + frame.src_n]
-				if t0 >u t1 then
-					goto .fail
-				end
-				t0 = 0x27
-				mem8[sv4] = t0
-				sv4 += 1
-				a0 = sv4
-				a1 = mem64[stack + frame.src_p]
-				a2 = mem64[stack + frame.src_n]
-				invoke _tw_copy
-				t0 = mem64[stack + frame.src_n]
-				sv4 += t0
-				t0 = 0x27
-				mem8[sv4] = t0
-				sv4 += 1
-			else
-				t1 = mem64[stack + frame.rem_v]
-				t0 = mem64[stack + frame.post_v]
-				t0 += 2
-				if t1 <u t0 then
-					goto .fail
-				end
-				t1 -= t0
-				t0 = '"'
-				mem8[sv4] = t0
-				a0 = sv4
-				a0 += 1
-				a1 = t1
-				a2 = mem64[stack + frame.src_p]
-				a3 = mem64[stack + frame.src_n]
-				invoke scan.copy_escape_quoted
-				if r1 == 0 then
-					goto .fail
-				end
-				t0 = r0
-				sv4 += 1
-				sv4 += t0
-				t0 = '"'
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = sv2
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_i64(w, val)
-align 4
-writer_i64:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, val_v: u64, post_v: u64, rem_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.val_v] = a1
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			a0 = sv0
-			a1 = sv1
-			invoke _tw_val_state
-			if r1 == 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r0
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 -= sv4
-			mem64[stack + frame.rem_v] = t0
-			if sv3 == 2 then
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u 2 then
-					goto .fail
-				end
-				t0 = ','
-				mem8[sv4] = t0
-				t0 = ' '
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-				t1 -= 2
-				mem64[stack + frame.rem_v] = t1
-			end
-			t0 = 0
-			if sv3 == 3 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[stack + frame.rem_v]
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			a0 = sv4
-			a1 = t1
-			a2 = mem64[stack + frame.val_v]
-			invoke fmt.i64_dec
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv4 += t0
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = sv2
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_u64(w, val)
-align 4
-writer_u64:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, val_v: u64, post_v: u64, rem_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.val_v] = a1
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			a0 = sv0
-			a1 = sv1
-			invoke _tw_val_state
-			if r1 == 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r0
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 -= sv4
-			mem64[stack + frame.rem_v] = t0
-			if sv3 == 2 then
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u 2 then
-					goto .fail
-				end
-				t0 = ','
-				mem8[sv4] = t0
-				t0 = ' '
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-				t1 -= 2
-				mem64[stack + frame.rem_v] = t1
-			end
-			t0 = 0
-			if sv3 == 3 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[stack + frame.rem_v]
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			a0 = sv4
-			a1 = t1
-			a2 = mem64[stack + frame.val_v]
-			invoke fmt.u64_dec
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv4 += t0
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = sv2
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_hex_u64(w, val)
-align 4
-writer_hex_u64:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, val_v: u64, post_v: u64, rem_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.val_v] = a1
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			a0 = sv0
-			a1 = sv1
-			invoke _tw_val_state
-			if r1 == 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r0
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 -= sv4
-			mem64[stack + frame.rem_v] = t0
-			if sv3 == 2 then
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u 2 then
-					goto .fail
-				end
-				t0 = ','
-				mem8[sv4] = t0
-				t0 = ' '
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-				t1 -= 2
-				mem64[stack + frame.rem_v] = t1
-			end
-			t0 = 0
-			if sv3 == 3 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[stack + frame.rem_v]
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			if t1 <u 3 then
-				goto .fail
-			end
-			t1 -= 2
-			t0 = '0'
-			mem8[sv4] = t0
-			t0 = 'x'
-			mem8[sv4 + 1] = t0
-			a0 = sv4
-			a0 += 2
-			a1 = t1
-			a2 = mem64[stack + frame.val_v]
-			invoke fmt.u64_hex
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv4 += 2
-			sv4 += t0
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = sv2
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_bool(w, val)
-align 4
-writer_bool:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, val_v: u64, post_v: u64, rem_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.val_v] = a1
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			a0 = sv0
-			a1 = sv1
-			invoke _tw_val_state
-			if r1 == 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r0
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 -= sv4
-			mem64[stack + frame.rem_v] = t0
-			if sv3 == 2 then
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u 2 then
-					goto .fail
-				end
-				t0 = ','
-				mem8[sv4] = t0
-				t0 = ' '
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-				t1 -= 2
-				mem64[stack + frame.rem_v] = t1
-			end
-			t0 = 0
-			if sv3 == 3 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[stack + frame.rem_v]
-			t0 = mem64[stack + frame.val_v]
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.post_v]
-				t0 += 4
-				if t1 <u t0 then
-					goto .fail
-				end
-				movi @t0, 0x65757274
-				mem32[sv4] = t0:32
-				sv4 += 4
-			else
-				t0 = mem64[stack + frame.post_v]
-				t0 += 5
-				if t1 <u t0 then
-					goto .fail
-				end
-				movi @t0, 0x736c6166
-				mem32[sv4] = t0:32
-				t0 = 'e'
-				mem8[sv4 + 4] = t0
-				sv4 += 5
-			end
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = sv2
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// _tw_fmt_f64(dst, cap, bits) -> (written, ok)
-align 4
-_tw_fmt_f64:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(have_v: u64), align 16
-			sv0 = a0
-			sv1 = a1
-			sv2 = a2
-			t0 = sv2
-			t0 >>= 52
-			movi @a3, 0x7ff
-			t0 &= a3
-			movi @a3, 0x7ff
-			if t0 == a3 then
-				t0 = sv2
-				movi @a3, 0x000fffffffffffff
-				t0 &= a3
-				if t0 ~= 0 then
-					if sv1 <u 3 then
-						r0 = 0
-						r1 = 0
-						goto .done
-					end
-					t0 = 'n'
-					mem8[sv0] = t0
-					t0 = 'a'
-					mem8[sv0 + 1] = t0
-					t0 = 'n'
-					mem8[sv0 + 2] = t0
-					r0 = 3
-					r1 = 1
-					goto .done
-				end
-				t0 = sv2
-				t0 >>= 63
-				if t0 ~= 0 then
-					if sv1 <u 4 then
-						r0 = 0
-						r1 = 0
-						goto .done
-					end
-					t0 = '-'
-					mem8[sv0] = t0
-					t0 = 'i'
-					mem8[sv0 + 1] = t0
-					t0 = 'n'
-					mem8[sv0 + 2] = t0
-					t0 = 'f'
-					mem8[sv0 + 3] = t0
-					r0 = 4
-					r1 = 1
-					goto .done
-				end
-				if sv1 <u 3 then
-					r0 = 0
-					r1 = 0
-					goto .done
-				end
-				t0 = 'i'
-				mem8[sv0] = t0
-				t0 = 'n'
-				mem8[sv0 + 1] = t0
-				t0 = 'f'
-				mem8[sv0 + 2] = t0
-				r0 = 3
-				r1 = 1
-				goto .done
-			end
-			t0 = sv2
-			movi @a3, 0x7fffffffffffffff
-			t0 &= a3
-			if t0 == 0 then
-				t0 = sv2
-				t0 >>= 63
-				if t0 ~= 0 then
-					if sv1 <u 4 then
-						r0 = 0
-						r1 = 0
-						goto .done
-					end
-					t0 = '-'
-					mem8[sv0] = t0
-					t0 = '0'
-					mem8[sv0 + 1] = t0
-					t0 = '.'
-					mem8[sv0 + 2] = t0
-					t0 = '0'
-					mem8[sv0 + 3] = t0
-					r0 = 4
-					r1 = 1
-					goto .done
-				end
-				if sv1 <u 3 then
-					r0 = 0
-					r1 = 0
-					goto .done
-				end
-				t0 = '0'
-				mem8[sv0] = t0
-				t0 = '.'
-				mem8[sv0 + 1] = t0
-				t0 = '0'
-				mem8[sv0 + 2] = t0
-				r0 = 3
-				r1 = 1
-				goto .done
-			end
-			a0 = sv2
-			a1 = sv0
-			a2 = sv1
-			invoke ff.write_f64_shortest
-			if r1 == 0 then
-				r0 = 0
-				r1 = 0
-				goto .done
-			end
-			sv3 = r0
-			t0 = 0
-			mem64[stack + frame.have_v] = t0
-			t0 = 0
-			.has_loop:
-			if t0 >=u sv3 then
-				goto .has_done
-			end
-			t1 = mem8[sv0 + t0]
-			if t1 == '.' then
-				t1 = 1
-				mem64[stack + frame.have_v] = t1
-			elseif t1 == 'e' then
-				t1 = 1
-				mem64[stack + frame.have_v] = t1
-			elseif t1 == 'E' then
-				t1 = 1
-				mem64[stack + frame.have_v] = t1
-			end
-			t0 += 1
-			goto .has_loop
-			.has_done:
-			t0 = mem64[stack + frame.have_v]
-			if t0 ~= 0 then
-				r0 = sv3
-				r1 = 1
-				goto .done
-			end
-			t0 = sv1
-			if t0 <u sv3 then
-				r0 = 0
-				r1 = 0
-				goto .done
-			end
-			t0 -= sv3
-			if t0 <u 2 then
-				r0 = 0
-				r1 = 0
-				goto .done
-			end
-			t1 = '.'
-			mem8[sv0 + sv3] = t1
-			t1 = '0'
-			t0 = sv3
-			t0 += 1
-			mem8[sv0 + t0] = t1
-			sv3 += 2
-			r0 = sv3
-			r1 = 1
-			.done:
-		end
-		ret
-	end
-
-// writer_f64_bits(w, bits)
-align 4
-writer_f64_bits:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, bits_v: u64, post_v: u64, rem_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.bits_v] = a1
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			a0 = sv0
-			a1 = sv1
-			invoke _tw_val_state
-			if r1 == 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r0
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 -= sv4
-			mem64[stack + frame.rem_v] = t0
-			if sv3 == 2 then
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u 2 then
-					goto .fail
-				end
-				t0 = ','
-				mem8[sv4] = t0
-				t0 = ' '
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-				t1 -= 2
-				mem64[stack + frame.rem_v] = t1
-			end
-			t0 = 0
-			if sv3 == 3 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[stack + frame.rem_v]
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			a0 = sv4
-			a1 = t1
-			a2 = mem64[stack + frame.bits_v]
-			invoke _tw_fmt_f64
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv4 += t0
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = sv2
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// _tw_fmt_datetime(dst, cap, dt) -> (written, ok)
-align 4
-_tw_fmt_datetime:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dtbuf: u8[48], fracbuf: u8[16], year_v: u64, month_v: u64, day_v: u64, hour_v: u64, minute_v: u64, second_v: u64, kind_v: u64, nsec_v: u64, tz_v: u64, tzz_v: u64, flen_v: u64, lead_v: u64, idx_v: u64, dim_v: u64), align 16
-			sv0 = a0
-			sv1 = a1
-			if a2 == 0 then
-				goto .fail
-			end
-			sv2 = a2
-			t0 = mem16[sv2 + TomlDateTime.year]
-			mem64[stack + frame.year_v] = t0
-			t0 = mem8[sv2 + TomlDateTime.month]
-			mem64[stack + frame.month_v] = t0
-			t0 = mem8[sv2 + TomlDateTime.day]
-			mem64[stack + frame.day_v] = t0
-			t0 = mem8[sv2 + TomlDateTime.hour]
-			mem64[stack + frame.hour_v] = t0
-			t0 = mem8[sv2 + TomlDateTime.minute]
-			mem64[stack + frame.minute_v] = t0
-			t0 = mem8[sv2 + TomlDateTime.second]
-			mem64[stack + frame.second_v] = t0
-			t0 = mem8[sv2 + TomlDateTime.kind]
-			mem64[stack + frame.kind_v] = t0
-			t0 = mem32[sv2 + TomlDateTime.nsec]
-			mem64[stack + frame.nsec_v] = t0
-			t0 = mem16[sv2 + TomlDateTime.tz_offset]
-			movi @a3, 0x8000
-			if t0 >=u a3 then
-				movi @t1, 0x10000
-				t0 -= t1
-			end
-			mem64[stack + frame.tz_v] = t0
-			t0 = mem8[sv2 + TomlDateTime.tz_is_z]
-			if t0 ~= 0 then
-				t0 = 1
-			end
-			mem64[stack + frame.tzz_v] = t0
-			t0 = mem64[stack + frame.kind_v]
-			if t0 >=u 11 then
-				if t0 <=u 14 then
-					t0 -= 10
-					mem64[stack + frame.kind_v] = t0
-				end
-			end
-			if t0 == 0 then
-				goto .fail
-			end
-			if t0 >u 4 then
-				goto .fail
-			end
-			// date kinds 1,2,3
-			if t0 <=u 3 then
-				t1 = mem64[stack + frame.year_v]
-				movi @a3, 9999
-				if t1 >u a3 then
-					goto .fail
-				end
-				t1 = mem64[stack + frame.month_v]
-				if t1 <u 1 then
-					goto .fail
-				end
-				if t1 >u 12 then
-					goto .fail
-				end
-				t1 = mem64[stack + frame.day_v]
-				if t1 <u 1 then
-					goto .fail
-				end
-				if t1 >u 31 then
-					goto .fail
-				end
-				// strict days-in-month with Gregorian leap year
-				t1 = mem64[stack + frame.month_v]
-				t0 = 31
-				match t1
-					when 2 then
-						t0 = 28
-						t1 = mem64[stack + frame.year_v]
-						t1 &= 3
-						if t1 == 0 then
-							t1 = mem64[stack + frame.year_v]
-							while t1 >=u 100 do
-								t1 -= 100
-							end
-							if t1 ~= 0 then
-								t0 = 29
-							else
-								t1 = mem64[stack + frame.year_v]
-								while t1 >=u 400 do
-									t1 -= 400
-								end
-								if t1 == 0 then
-									t0 = 29
-								end
-							end
-						end
-					when 4, 6, 9, 11 then
-						t0 = 30
-				end
-				mem64[stack + frame.dim_v] = t0
-				t1 = mem64[stack + frame.day_v]
-				if t1 >u t0 then
-					goto .fail
-				end
-			end
-			// time kinds 1,2,4
-			if t0 ~= 3 then
-				t1 = mem64[stack + frame.hour_v]
-				if t1 >u 23 then
-					goto .fail
-				end
-				t1 = mem64[stack + frame.minute_v]
-				if t1 >u 59 then
-					goto .fail
-				end
-				t1 = mem64[stack + frame.second_v]
-				if t1 >u 60 then
-					goto .fail
-				end
-				t1 = mem64[stack + frame.nsec_v]
-				movi @a3, 999999999
-				if t1 >u a3 then
-					goto .fail
-				end
-			end
-			// tz validation for kind 1 without Z
-			t0 = mem64[stack + frame.kind_v]
-			if t0 == 1 then
-				t1 = mem64[stack + frame.tzz_v]
-				if t1 == 0 then
-					t1 = mem64[stack + frame.tz_v]
-					t0 = -1439
-					if t1 <s t0 then
-						goto .fail
-					end
-					movi @t0, 1439
-					if t1 >s t0 then
-						goto .fail
-					end
-				end
-			end
-			addr_stack @sv3, frame.dtbuf
-			// date part for kinds 1,2,3
-			t0 = mem64[stack + frame.kind_v]
-			if t0 ~= 4 then
-				a0 = sv3
-				a1 = 48
-				a2 = mem64[stack + frame.year_v]
-				invoke fmt.u64_dec4
-				sv3 += 4
-				t0 = '-'
-				mem8[sv3] = t0
-				sv3 += 1
-				a0 = sv3
-				a1 = 48
-				a2 = mem64[stack + frame.month_v]
-				invoke fmt.u64_dec2
-				sv3 += 2
-				t0 = '-'
-				mem8[sv3] = t0
-				sv3 += 1
-				a0 = sv3
-				a1 = 48
-				a2 = mem64[stack + frame.day_v]
-				invoke fmt.u64_dec2
-				sv3 += 2
-			end
-			t0 = mem64[stack + frame.kind_v]
-			if t0 == 1 then
-				t1 = 'T'
-				mem8[sv3] = t1
-				sv3 += 1
-			elseif t0 == 2 then
-				t1 = 'T'
-				mem8[sv3] = t1
-				sv3 += 1
-			end
-			// time part for kinds 1,2,4
-			t0 = mem64[stack + frame.kind_v]
-			if t0 ~= 3 then
-				a0 = sv3
-				a1 = 48
-				a2 = mem64[stack + frame.hour_v]
-				invoke fmt.u64_dec2
-				sv3 += 2
-				t0 = ':'
-				mem8[sv3] = t0
-				sv3 += 1
-				a0 = sv3
-				a1 = 48
-				a2 = mem64[stack + frame.minute_v]
-				invoke fmt.u64_dec2
-				sv3 += 2
-				t0 = ':'
-				mem8[sv3] = t0
-				sv3 += 1
-				a0 = sv3
-				a1 = 48
-				a2 = mem64[stack + frame.second_v]
-				invoke fmt.u64_dec2
-				sv3 += 2
-				t0 = mem64[stack + frame.nsec_v]
-				if t0 ~= 0 then
-					addr_stack @a0, frame.fracbuf
-					a1 = 16
-					a2 = t0
-					invoke fmt.u64_dec
-					t0 = 9
-					t0 -= r0
-					// lead = 9 - digits in t0
-					mem64[stack + frame.lead_v] = t0
-					t0 = 9
-					mem64[stack + frame.flen_v] = t0
-					.trim_loop:
-					t0 = mem64[stack + frame.flen_v]
-					if t0 == 0 then
-						goto .trim_done
-					end
-					t0 -= 1
-					mem64[stack + frame.idx_v] = t0
-					t1 = mem64[stack + frame.lead_v]
-					if t0 <u t1 then
-						t0 = '0'
-					else
-						t0 -= t1
-						addr_stack @t1, frame.fracbuf
-						t1 += t0
-						t0 = mem8[t1]
-					end
-					if t0 ~= '0' then
-						goto .trim_done
-					end
-					t0 = mem64[stack + frame.idx_v]
-					mem64[stack + frame.flen_v] = t0
-					goto .trim_loop
-					.trim_done:
-					t0 = '.'
-					mem8[sv3] = t0
-					sv3 += 1
-					t0 = 0
-					mem64[stack + frame.idx_v] = t0
-					.frac_loop:
-					t1 = mem64[stack + frame.idx_v]
-					t0 = mem64[stack + frame.flen_v]
-					if t1 >=u t0 then
-						goto .frac_done
-					end
-					t0 = mem64[stack + frame.lead_v]
-					if t1 <u t0 then
-						t0 = '0'
-					else
-						t1 -= t0
-						addr_stack @t0, frame.fracbuf
-						t0 += t1
-						t0 = mem8[t0]
-					end
-					mem8[sv3] = t0
-					sv3 += 1
-					t1 = mem64[stack + frame.idx_v]
-					t1 += 1
-					mem64[stack + frame.idx_v] = t1
-					goto .frac_loop
-					.frac_done:
-				end
-			end
-			// zone for kind 1
-			t0 = mem64[stack + frame.kind_v]
-			if t0 == 1 then
-				t1 = mem64[stack + frame.tzz_v]
-				if t1 ~= 0 then
-					t1 = 'Z'
-					mem8[sv3] = t1
-					sv3 += 1
-				else
-					t1 = mem64[stack + frame.tz_v]
-					if t1 <s 0 then
-						t0 = '-'
-						t1 = -t1
-					else
-						t0 = '+'
-					end
-					mem8[sv3] = t0
-					sv3 += 1
-					mem64[stack + frame.tz_v] = t1
-					t0 = 0
-					mem64[stack + frame.lead_v] = t0
-					.tz_loop:
-					t1 = mem64[stack + frame.tz_v]
-					if t1 <u 60 then
-						goto .tz_done
-					end
-					t1 -= 60
-					mem64[stack + frame.tz_v] = t1
-					t0 = mem64[stack + frame.lead_v]
-					t0 += 1
-					mem64[stack + frame.lead_v] = t0
-					goto .tz_loop
-					.tz_done:
-					a0 = sv3
-					a1 = 48
-					a2 = mem64[stack + frame.lead_v]
-					invoke fmt.u64_dec2
-					sv3 += 2
-					t0 = ':'
-					mem8[sv3] = t0
-					sv3 += 1
-					a0 = sv3
-					a1 = 48
-					a2 = mem64[stack + frame.tz_v]
-					invoke fmt.u64_dec2
-					sv3 += 2
-				end
-			end
-			// copy dtbuf -> dst if cap sufficient
-			addr_stack @t1, frame.dtbuf
-			t0 = sv3
-			t0 -= t1
-			sv4 = t0
-			if sv1 <u t0 then
-				goto .fail
-			end
-			a0 = sv0
-			a1 = t1
-			a2 = sv4
-			invoke _tw_copy
-			r0 = sv4
-			r1 = 1
-			goto .done
-			.fail:
-			r0 = 0
-			r1 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_datetime(w, dt)
-align 4
-writer_datetime:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, dt_v: u64, post_v: u64, rem_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.dt_v] = a1
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			if a1 == 0 then
-				goto .fail
-			end
-			a0 = sv0
-			a1 = sv1
-			invoke _tw_val_state
-			if r1 == 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r0
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 -= sv4
-			mem64[stack + frame.rem_v] = t0
-			if sv3 == 2 then
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u 2 then
-					goto .fail
-				end
-				t0 = ','
-				mem8[sv4] = t0
-				t0 = ' '
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-				t1 -= 2
-				mem64[stack + frame.rem_v] = t1
-			end
-			t0 = 0
-			if sv3 == 3 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[stack + frame.rem_v]
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			a0 = sv4
-			a1 = t1
-			a2 = mem64[stack + frame.dt_v]
-			invoke _tw_fmt_datetime
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv4 += t0
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = sv2
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// _tw_container_begin(w, is_inline)
-align 4
-_tw_container_begin:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_inl: u64, orig_f: u64, prefix_v: u64, flags_push: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.is_inl] = a1
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			mem64[stack + frame.orig_f] = sv1
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 = 0
-			mem64[stack + frame.prefix_v] = t0
-			t0 = sv1
-			movi @a3, TW_DEPTH_MASK
-			t0 &= a3
-			if t0 ~= 0 then
-				a0 = sv0
-				a1 = t0
-				invoke _tw_top_kind
-				if r0 == 2 then
-					goto .fail
-				end
-				if r0 == 1 then
-					t0 = sv1
-					movi @a3, TW_AFTER_KEY
-					t0 &= a3
-					if t0 == 0 then
-						goto .fail
-					end
-				else
-					t0 = sv1
-					movi @a3, TW_NEED_COMMA
-					t0 &= a3
-					if t0 ~= 0 then
-						t0 = 2
-						mem64[stack + frame.prefix_v] = t0
-					end
-				end
-			else
-				t1 = sv1
-				movi @a3, TW_AFTER_KEY
-				t1 &= a3
-				if t1 == 0 then
-					goto .fail
-				end
-			end
-			t0 = mem64[stack + frame.prefix_v]
-			t0 += 1
-			t1 = mem64[sv0 + TomlWriter.end_ptr]
-			t1 -= sv4
-			if t1 <u t0 then
-				goto .fail
-			end
-			t0 = mem64[stack + frame.prefix_v]
-			if t0 ~= 0 then
-				t1 = ','
-				mem8[sv4] = t1
-				t1 = ' '
-				mem8[sv4 + 1] = t1
-				sv4 += 2
-			end
-			t0 = mem64[stack + frame.is_inl]
-			if t0 ~= 0 then
-				t1 = '{'
-			else
-				t1 = '['
-			end
-			mem8[sv4] = t1
-			sv4 += 1
-			t0 = sv1
-			movi @a3, ~TW_AFTER_KEY
-			t0 &= a3
-			movi @a3, ~TW_NEED_COMMA
-			t0 &= a3
-			mem64[stack + frame.flags_push] = t0
-			a0 = sv0
-			a1 = t0
-			a2 = mem64[stack + frame.is_inl]
-			invoke _tw_push
-			if r0 == 0 then
-				goto .fail
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// _tw_container_end(w, expected_kind)
-align 4
-_tw_container_end:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, expect_v: u64, need_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.expect_v] = a1
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			mem64[stack + frame.orig_f] = sv1
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			sv2 = sv1
-			movi @a3, TW_DEPTH_MASK
-			sv2 &= a3
-			if sv2 == 0 then
-				goto .fail
-			end
-			t0 = sv1
-			movi @a3, TW_AFTER_KEY
-			t0 &= a3
-			if t0 ~= 0 then
-				goto .fail
-			end
-			a0 = sv0
-			a1 = sv2
-			invoke _tw_top_kind
-			t0 = mem64[stack + frame.expect_v]
-			if r0 ~= t0 then
-				goto .fail
-			end
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv4 >u t0 then
-				goto .fail
-			end
-			t0 -= sv4
-			t1 = 1
-			if sv2 == 1 then
-				t1 = 2
-			end
-			mem64[stack + frame.need_v] = t1
-			if t0 <u t1 then
-				goto .fail
-			end
-			t0 = mem64[stack + frame.expect_v]
-			if t0 ~= 0 then
-				t1 = '}'
-			else
-				t1 = ']'
-			end
-			mem8[sv4] = t1
-			if sv2 == 1 then
-				t1 = 10
-				mem8[sv4 + 1] = t1
-			end
-			t1 = mem64[stack + frame.need_v]
-			sv4 += t1
-			sv2 -= 1
-			t0 = sv1
-			movi @a3, ~TW_DEPTH_MASK
-			t0 &= a3
-			t0 |= sv2
-			movi @a3, ~TW_AFTER_KEY
-			t0 &= a3
-			if sv2 == 0 then
-				movi @a3, ~TW_NEED_COMMA
-				t0 &= a3
-				movi @a3, TW_WROTE_ANY
-				t0 |= a3
-			else
-				movi @a3, TW_NEED_COMMA
-				t0 |= a3
-			end
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_array_begin(w)
-align 4
-writer_array_begin:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a3 @ abi.arg3
-		let r0 @ abi.ret0
-		a1 = 0
-		tail_invoke _tw_container_begin
-	end
-
-// writer_array_end(w)
-align 4
-writer_array_end:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a3 @ abi.arg3
-		let r0 @ abi.ret0
-		a1 = 0
-		tail_invoke _tw_container_end
-	end
-
-// writer_inline_table_begin(w)
-align 4
-writer_inline_table_begin:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a3 @ abi.arg3
-		let r0 @ abi.ret0
-		a1 = 1
-		tail_invoke _tw_container_begin
-	end
-
-// writer_inline_table_end(w)
-align 4
-writer_inline_table_end:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a3 @ abi.arg3
-		let r0 @ abi.ret0
-		a1 = 1
-		tail_invoke _tw_container_end
-	end
-
-// _tw_table_header(w, name, len, is_array) -> bool
-align 4
-_tw_table_header:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, name_p: u64, is_arr: u64, end_p: u64, close_v: u64, seg_start: u64, first_v: u64, seg_p: u64, seg_n: u64, rem_v: u64, bare_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.is_arr] = a3
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			mem64[stack + frame.orig_f] = sv1
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			t0 = sv1
-			movi @a3, TW_DEPTH_MASK
-			t0 &= a3
-			if t0 ~= 0 then
-				goto .fail
-			end
-			t0 = sv1
-			movi @a3, TW_AFTER_KEY
-			t0 &= a3
-			if t0 ~= 0 then
-				goto .fail
-			end
-			if a2 ~= 0 then
-				if a1 == 0 then
-					goto .fail
-				end
-			end
-			mem64[stack + frame.name_p] = a1
-			sv3 = a2
-			sv4 = mem64[sv0 + TomlWriter.cur]
-			sv2 = mem64[sv0 + TomlWriter.end_ptr]
-			mem64[stack + frame.end_p] = sv2
-			if sv4 >u sv2 then
-				goto .fail
-			end
-			t0 = sv2
-			t0 -= sv4
-			mem64[stack + frame.rem_v] = t0
-			if sv3 == 0 then
-				goto .slow
-			end
-			a0 = mem64[stack + frame.name_p]
-			a1 = sv3
-			invoke scan.scan_bare_key
-			if r0 ~= sv3 then
-				goto .slow
-			end
-			t1 = mem64[stack + frame.is_arr]
-			if t1 ~= 0 then
-				t0 = 5
-			else
-				t0 = 3
-			end
-			t1 = mem64[stack + frame.rem_v]
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			if sv3 >u t1 then
-				goto .fail
-			end
-			t1 = mem64[stack + frame.is_arr]
-			if t1 ~= 0 then
-				t0 = '['
-				mem8[sv4] = t0
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-			else
-				t0 = '['
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			a0 = sv4
-			a1 = mem64[stack + frame.name_p]
-			a2 = sv3
-			invoke _tw_copy
-			sv4 += sv3
-			t1 = mem64[stack + frame.is_arr]
-			if t1 ~= 0 then
-				t0 = ']'
-				mem8[sv4] = t0
-				mem8[sv4 + 1] = t0
-				t0 = 10
-				mem8[sv4 + 2] = t0
-				sv4 += 3
-			else
-				t0 = ']'
-				mem8[sv4] = t0
-				t0 = 10
-				mem8[sv4 + 1] = t0
-				sv4 += 2
-			end
-			goto .commit
-			.slow:
-			t0 = mem64[stack + frame.rem_v]
-			t1 = mem64[stack + frame.is_arr]
-			if t1 ~= 0 then
-				t1 = 3
-				mem64[stack + frame.close_v] = t1
-				if t0 <u 5 then
-					goto .fail
-				end
-				t1 = '['
-				mem8[sv4] = t1
-				mem8[sv4 + 1] = t1
-				sv4 += 2
-			else
-				t1 = 2
-				mem64[stack + frame.close_v] = t1
-				if t0 <u 3 then
-					goto .fail
-				end
-				t1 = '['
-				mem8[sv4] = t1
-				sv4 += 1
-			end
-			t0 = 0
-			mem64[stack + frame.seg_start] = t0
-			t0 = 1
-			mem64[stack + frame.first_v] = t0
-			t0 = 0
-			// sv4 is cur; sv3 is len; index in local idx_v? Use t1 as idx loop variable? invokes clobber t1. Store idx in local.
-			// reuse seg_start? no. Add idx via stack? Use local not declared? use sv2 as idx!
-			sv2 = 0
-			.seg_loop:
-			if sv2 >u sv3 then
-				goto .seg_done
-			end
-			t0 = 0
-			if sv2 == sv3 then
-				t0 = 1
-			else
-				t1 = mem64[stack + frame.name_p]
-				t1 += sv2
-				t1 = mem8[t1]
-				if t1 == '.' then
-					t0 = 1
-				end
-			end
-			if t0 == 0 then
-				sv2 += 1
-				goto .seg_loop
-			end
-			// emit dot if not first
-			t0 = mem64[stack + frame.first_v]
-			if t0 == 0 then
-				t1 = mem64[stack + frame.end_p]
-				if sv4 >=u t1 then
-					goto .fail
-				end
-				t1 -= sv4
-				t0 = mem64[stack + frame.close_v]
-				t0 += 1
-				if t1 <u t0 then
-					goto .fail
-				end
-				t1 = '.'
-				mem8[sv4] = t1
-				sv4 += 1
-			end
-			t0 = 0
-			mem64[stack + frame.first_v] = t0
-			t0 = mem64[stack + frame.seg_start]
-			mem64[stack + frame.seg_n] = sv2
-			t1 = mem64[stack + frame.seg_n]
-			t1 -= t0
-			mem64[stack + frame.seg_n] = t1
-			t1 = mem64[stack + frame.name_p]
-			t1 += t0
-			mem64[stack + frame.seg_p] = t1
-			// rem
-			t1 = mem64[stack + frame.end_p]
-			t1 -= sv4
-			mem64[stack + frame.rem_v] = t1
-			t0 = 1
-			mem64[stack + frame.bare_v] = t0
-			t1 = mem64[stack + frame.seg_n]
-			if t1 == 0 then
-				t0 = 0
-				mem64[stack + frame.bare_v] = t0
-			else
-				a0 = mem64[stack + frame.seg_p]
-				a1 = t1
-				invoke scan.scan_bare_key
-				t1 = mem64[stack + frame.seg_n]
-				if r0 ~= t1 then
-					t0 = 0
-					mem64[stack + frame.bare_v] = t0
-				end
-			end
-			t0 = mem64[stack + frame.bare_v]
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.close_v]
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u t0 then
-					goto .fail
-				end
-				t1 -= t0
-				t0 = mem64[stack + frame.seg_n]
-				if t0 >u t1 then
-					goto .fail
-				end
-				a0 = sv4
-				a1 = mem64[stack + frame.seg_p]
-				a2 = mem64[stack + frame.seg_n]
-				invoke _tw_copy
-				t0 = mem64[stack + frame.seg_n]
-				sv4 += t0
-			else
-				t0 = mem64[stack + frame.close_v]
-				t0 += 2
-				t1 = mem64[stack + frame.rem_v]
-				if t1 <u t0 then
-					goto .fail
-				end
-				t1 -= t0
-				t0 = '"'
-				mem8[sv4] = t0
-				a0 = sv4
-				a0 += 1
-				a1 = t1
-				a2 = mem64[stack + frame.seg_p]
-				a3 = mem64[stack + frame.seg_n]
-				invoke scan.copy_escape_quoted
-				if r1 == 0 then
-					goto .fail
-				end
-				t0 = r0
-				sv4 += 1
-				sv4 += t0
-				t0 = '"'
-				mem8[sv4] = t0
-				sv4 += 1
-			end
-			if sv2 <u sv3 then
-				t0 = sv2
-				t0 += 1
-				mem64[stack + frame.seg_start] = t0
-			end
-			sv2 += 1
-			goto .seg_loop
-			.seg_done:
-			t0 = mem64[stack + frame.is_arr]
-			if t0 ~= 0 then
-				t1 = ']'
-				mem8[sv4] = t1
-				mem8[sv4 + 1] = t1
-				t1 = 10
-				mem8[sv4 + 2] = t1
-				sv4 += 3
-			else
-				t1 = ']'
-				mem8[sv4] = t1
-				t1 = 10
-				mem8[sv4 + 1] = t1
-				sv4 += 2
-			end
-			.commit:
-			t0 = sv1
-			movi @a3, ~TW_DEPTH_MASK
-			t0 &= a3
-			movi @a3, ~TW_NEED_COMMA
-			t0 &= a3
-			movi @a3, ~TW_AFTER_KEY
-			t0 &= a3
-			movi @a3, TW_WROTE_ANY
-			t0 |= a3
-			mem64[sv0 + TomlWriter.cur] = sv4
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_table(w, name, len)
-align 4
-writer_table:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0
-		a3 = 0
-		tail_invoke _tw_table_header
-	end
-
-// writer_array_table(w, name, len)
-align 4
-writer_array_table:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0
-		a3 = 1
-		tail_invoke _tw_table_header
-	end
-
-// _tw_kv_begin(w, key, klen) -> (cur_after_key, final_flags; TW_ERR on failure)
-align 4
-_tw_kv_begin:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			movi @r1, TW_ERR
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(key_v: u64, kn_v: u64, cur_v: u64), align 16
-			mem64[stack + frame.key_v] = a1
-			mem64[stack + frame.kn_v] = a2
-			sv0 = a0
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = mem64[sv0 + TomlWriter.cur]
-				r1 = sv1
-				goto .done
-			end
-			sv2 = mem64[sv0 + TomlWriter.cur]
-			mem64[stack + frame.cur_v] = sv2
-			a0 = sv0
-			a1 = mem64[stack + frame.key_v]
-			a2 = mem64[stack + frame.kn_v]
-			a3 = sv2
-			invoke _tw_key_emit
-			sv3 = r0
-			t0 = r1
-			t1 = t0
-			movi @a3, TW_ERR
-			t1 &= a3
-			if t1 ~= 0 then
-				r0 = sv3
-				r1 = t0
-				goto .done
-			end
-			t1 = t0
-			movi @a3, TW_DEPTH_MASK
-			t1 &= a3
-			if t1 == 0 then
-				movi @a3, TW_WROTE_ANY
-				t0 |= a3
-				movi @a3, ~TW_NEED_COMMA
-				t0 &= a3
-			else
-				movi @a3, TW_NEED_COMMA
-				t0 |= a3
-			end
-			movi @a3, ~TW_AFTER_KEY
-			t0 &= a3
-			r0 = sv3
-			r1 = t0
-			.done:
-		end
-		ret
-	end
-
-// writer_kv_i64(w, key, klen, val)
-align 4
-writer_kv_i64:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, val_v: u64, post_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.val_v] = a3
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			a0 = sv0
-			invoke _tw_kv_begin
-			t0 = r1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r1
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			t0 = 0
-			t1 = sv3
-			movi @a3, TW_DEPTH_MASK
-			t1 &= a3
-			if t1 == 0 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv2 >u t1 then
-				goto .fail
-			end
-			t1 -= sv2
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			a0 = sv2
-			a1 = t1
-			a2 = mem64[stack + frame.val_v]
-			invoke fmt.i64_dec
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv2 += t0
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv2] = t0
-				sv2 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv2
-			mem64[sv0 + TomlWriter.flags_depth] = sv3
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_kv_u64(w, key, klen, val)
-align 4
-writer_kv_u64:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, val_v: u64, post_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.val_v] = a3
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			a0 = sv0
-			invoke _tw_kv_begin
-			t0 = r1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r1
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			t0 = 0
-			t1 = sv3
-			movi @a3, TW_DEPTH_MASK
-			t1 &= a3
-			if t1 == 0 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv2 >u t1 then
-				goto .fail
-			end
-			t1 -= sv2
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			a0 = sv2
-			a1 = t1
-			a2 = mem64[stack + frame.val_v]
-			invoke fmt.u64_dec
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv2 += t0
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv2] = t0
-				sv2 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv2
-			mem64[sv0 + TomlWriter.flags_depth] = sv3
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_kv_bool(w, key, klen, val)
-align 4
-writer_kv_bool:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, val_v: u64, post_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.val_v] = a3
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			a0 = sv0
-			invoke _tw_kv_begin
-			t0 = r1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r1
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			t0 = 0
-			t1 = sv3
-			movi @a3, TW_DEPTH_MASK
-			t1 &= a3
-			if t1 == 0 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv2 >u t1 then
-				goto .fail
-			end
-			t1 -= sv2
-			t0 = mem64[stack + frame.val_v]
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.post_v]
-				t0 += 4
-				if t1 <u t0 then
-					goto .fail
-				end
-				movi @t0, 0x65757274
-				mem32[sv2] = t0:32
-				sv2 += 4
-			else
-				t0 = mem64[stack + frame.post_v]
-				t0 += 5
-				if t1 <u t0 then
-					goto .fail
-				end
-				movi @t0, 0x736c6166
-				mem32[sv2] = t0:32
-				t0 = 'e'
-				mem8[sv2 + 4] = t0
-				sv2 += 5
-			end
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv2] = t0
-				sv2 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv2
-			mem64[sv0 + TomlWriter.flags_depth] = sv3
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_kv_f64_bits(w, key, klen, bits)
-align 4
-writer_kv_f64_bits:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, bits_v: u64, post_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.bits_v] = a3
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			a0 = sv0
-			invoke _tw_kv_begin
-			t0 = r1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r1
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			t0 = 0
-			t1 = sv3
-			movi @a3, TW_DEPTH_MASK
-			t1 &= a3
-			if t1 == 0 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv2 >u t1 then
-				goto .fail
-			end
-			t1 -= sv2
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			a0 = sv2
-			a1 = t1
-			a2 = mem64[stack + frame.bits_v]
-			invoke _tw_fmt_f64
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv2 += t0
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv2] = t0
-				sv2 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv2
-			mem64[sv0 + TomlWriter.flags_depth] = sv3
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_kv_datetime(w, key, klen, dt)
-align 4
-writer_kv_datetime:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, dt_v: u64, post_v: u64), align 16
-			sv0 = a0
-			mem64[stack + frame.dt_v] = a3
-			sv1 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv1
-			t0 = mem64[stack + frame.dt_v]
-			if t0 == 0 then
-				goto .fail
-			end
-			a0 = sv0
-			invoke _tw_kv_begin
-			t0 = r1
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				mem64[sv0 + TomlWriter.flags_depth] = r1
-				r0 = 0
-				goto .done
-			end
-			sv2 = r0
-			sv3 = r1
-			t0 = 0
-			t1 = sv3
-			movi @a3, TW_DEPTH_MASK
-			t1 &= a3
-			if t1 == 0 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			t1 = mem64[sv0 + TomlWriter.end_ptr]
-			if sv2 >u t1 then
-				goto .fail
-			end
-			t1 -= sv2
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			a0 = sv2
-			a1 = t1
-			a2 = mem64[stack + frame.dt_v]
-			invoke _tw_fmt_datetime
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv2 += t0
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv2] = t0
-				sv2 += 1
-			end
-			mem64[sv0 + TomlWriter.cur] = sv2
-			mem64[sv0 + TomlWriter.flags_depth] = sv3
-			r0 = 1
-			goto .done
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_kv_str_batch(w, kvs, count)
-align 4
-writer_kv_str_batch:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		let t0 @ abi.t0, t1 @ abi.t1
-		if a0 == 0 then
-			r0 = 0
-			ret
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_f: u64, end_v: u64, depth_v: u64, key_p: u64, key_n: u64, val_p: u64, val_n: u64, rem_v: u64, bare_v: u64, sep_v: u64, post_v: u64), align 16
-			sv0 = a0
-			sv3 = a1
-			sv4 = a2
-			sv2 = mem64[sv0 + TomlWriter.flags_depth]
-			t0 = sv2
-			movi @a3, TW_ERR
-			t0 &= a3
-			if t0 ~= 0 then
-				r0 = 0
-				goto .done
-			end
-			mem64[stack + frame.orig_f] = sv2
-			t0 = sv2
-			movi @a3, TW_DEPTH_MASK
-			t0 &= a3
-			mem64[stack + frame.depth_v] = t0
-			t1 = sv2
-			movi @a3, TW_AFTER_KEY
-			t1 &= a3
-			if t1 ~= 0 then
-				goto .fail
-			end
-			if t0 ~= 0 then
-				a0 = sv0
-				a1 = t0
-				invoke _tw_top_kind
-				if r0 ~= 1 then
-					goto .fail
-				end
-			end
-			if sv4 == 0 then
-				r0 = 1
-				goto .done
-			end
-			if sv3 == 0 then
-				t0 = sv2
-				movi @a3, TW_ERR
-				t0 |= a3
-				mem64[sv0 + TomlWriter.flags_depth] = t0
-				r0 = 0
-				goto .done
-			end
-			sv1 = mem64[sv0 + TomlWriter.cur]
-			t0 = mem64[sv0 + TomlWriter.end_ptr]
-			mem64[stack + frame.end_v] = t0
-			// precompute sep length and postfix length
-			t0 = 3
-			t1 = sv2
-			movi @a3, TW_COMPACT_EQ
-			t1 &= a3
-			if t1 ~= 0 then
-				t0 = 1
-			end
-			mem64[stack + frame.sep_v] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.depth_v]
-			if t1 == 0 then
-				t0 = 1
-			end
-			mem64[stack + frame.post_v] = t0
-			.loop:
-			if sv4 == 0 then
-				mem64[sv0 + TomlWriter.cur] = sv1
-				mem64[sv0 + TomlWriter.flags_depth] = sv2
-				r0 = 1
-				goto .done
-			end
-			t0 = mem64[sv3 + TomlStrKv.key_ptr]
-			mem64[stack + frame.key_p] = t0
-			t0 = mem64[sv3 + TomlStrKv.key_len]
-			mem64[stack + frame.key_n] = t0
-			t0 = mem64[sv3 + TomlStrKv.val_ptr]
-			mem64[stack + frame.val_p] = t0
-			t0 = mem64[sv3 + TomlStrKv.val_len]
-			mem64[stack + frame.val_n] = t0
-			t0 = mem64[stack + frame.key_n]
-			if t0 ~= 0 then
-				t1 = mem64[stack + frame.key_p]
-				if t1 == 0 then
-					goto .fail
-				end
-			end
-			t0 = mem64[stack + frame.val_n]
-			if t0 ~= 0 then
-				t1 = mem64[stack + frame.val_p]
-				if t1 == 0 then
-					goto .fail
-				end
-			end
-			// comma prefix for inline-table keys
-			t0 = mem64[stack + frame.depth_v]
-			if t0 ~= 0 then
-				t1 = sv2
-				movi @a3, TW_NEED_COMMA
-				t1 &= a3
-				if t1 ~= 0 then
-					t0 = mem64[stack + frame.end_v]
-					if t0 <u sv1 then
-						goto .fail
-					end
-					t0 -= sv1
-					if t0 <u 2 then
-						goto .fail
-					end
-					t1 = ','
-					mem8[sv1] = t1
-					t1 = ' '
-					mem8[sv1 + 1] = t1
-					sv1 += 2
-				end
-			end
-			// bare key check
-			t0 = 1
-			mem64[stack + frame.bare_v] = t0
-			t0 = mem64[stack + frame.key_n]
-			if t0 == 0 then
-				t0 = 0
-				mem64[stack + frame.bare_v] = t0
-			else
-				a0 = mem64[stack + frame.key_p]
-				a1 = t0
-				invoke scan.scan_bare_key
-				t0 = mem64[stack + frame.key_n]
-				if r0 ~= t0 then
-					t1 = 0
-					mem64[stack + frame.bare_v] = t1
-				end
-			end
-			t0 = mem64[stack + frame.bare_v]
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.sep_v]
-				t1 = mem64[stack + frame.end_v]
-				if t1 <u sv1 then
-					goto .fail
-				end
-				t1 -= sv1
-				if t1 <u t0 then
-					goto .fail
-				end
-				t1 -= t0
-				t0 = mem64[stack + frame.key_n]
-				if t0 >u t1 then
-					goto .fail
-				end
-				a0 = sv1
-				a1 = mem64[stack + frame.key_p]
-				a2 = mem64[stack + frame.key_n]
-				invoke _tw_copy
-				t0 = mem64[stack + frame.key_n]
-				sv1 += t0
-			else
-				t0 = mem64[stack + frame.sep_v]
-				t0 += 2
-				t1 = mem64[stack + frame.end_v]
-				if t1 <u sv1 then
-					goto .fail
-				end
-				t1 -= sv1
-				if t1 <u t0 then
-					goto .fail
-				end
-				t1 -= t0
-				t0 = '"'
-				mem8[sv1] = t0
-				a0 = sv1
-				a0 += 1
-				a1 = t1
-				a2 = mem64[stack + frame.key_p]
-				a3 = mem64[stack + frame.key_n]
-				invoke scan.copy_escape_quoted
-				if r1 == 0 then
-					goto .fail
-				end
-				t0 = r0
-				sv1 += 1
-				sv1 += t0
-				t0 = '"'
-				mem8[sv1] = t0
-				sv1 += 1
-			end
-			// separator
-			t0 = mem64[stack + frame.sep_v]
-			if t0 == 1 then
-				t0 = '='
-				mem8[sv1] = t0
-				sv1 += 1
-			else
-				t0 = ' '
-				mem8[sv1] = t0
-				t0 = '='
-				mem8[sv1 + 1] = t0
-				t0 = ' '
-				mem8[sv1 + 2] = t0
-				sv1 += 3
-			end
-			// value
-			t0 = mem64[stack + frame.post_v]
-			t0 += 2
-			t1 = mem64[stack + frame.end_v]
-			if t1 <u sv1 then
-				goto .fail
-			end
-			t1 -= sv1
-			if t1 <u t0 then
-				goto .fail
-			end
-			t1 -= t0
-			mem64[stack + frame.rem_v] = t1
-			t0 = '"'
-			mem8[sv1] = t0
-			a0 = sv1
-			a0 += 1
-			a1 = mem64[stack + frame.rem_v]
-			a2 = mem64[stack + frame.val_p]
-			a3 = mem64[stack + frame.val_n]
-			invoke scan.copy_escape_quoted
-			if r1 == 0 then
-				goto .fail
-			end
-			t0 = r0
-			sv1 += 1
-			sv1 += t0
-			t0 = '"'
-			mem8[sv1] = t0
-			sv1 += 1
-			t0 = mem64[stack + frame.post_v]
-			if t0 ~= 0 then
-				t0 = 10
-				mem8[sv1] = t0
-				sv1 += 1
-			end
-			// update flags
-			t0 = mem64[stack + frame.depth_v]
-			if t0 == 0 then
-				movi @a3, ~TW_NEED_COMMA
-				sv2 &= a3
-				movi @a3, TW_WROTE_ANY
-				sv2 |= a3
-			else
-				movi @a3, TW_NEED_COMMA
-				sv2 |= a3
-			end
-			sv3 += 32
-			sv4 -= 1
-			goto .loop
-			.fail:
-			t0 = mem64[stack + frame.orig_f]
-			movi @a3, TW_ERR
-			t0 |= a3
-			mem64[sv0 + TomlWriter.flags_depth] = t0
-			r0 = 0
-			.done:
-		end
-		ret
-	end
-
-// writer_kv_str(w, kv)
-align 4
-writer_kv_str:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0
-		a2 = 1
-		tail_invoke writer_kv_str_batch
-	end
-
-]=]
 end
 
 region text_simd_impl, align=16
