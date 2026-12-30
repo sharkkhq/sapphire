@@ -2009,6 +2009,20 @@ abi_resolve_role:
 			role = a0
 			cur_abi = mem64[state + sapphire.ST_ABI]
 			if cur_abi == 0 then
+				a0 = role
+				addr.near @val1, .ar_upper_vec
+				invoke sys.strcaseeq
+				if kind ~= 0 then
+					kind = 3
+					val1 = 0
+					val2 = 0
+					chr = mem64[state + sapphire.ST_ARCH]
+					if chr == sapphire.ARCH_X86 then
+						movi @val2, 0x0000FFFF00000000
+					end
+					flgs = 0
+					goto .arr_ret
+				end
 				goto .arr_err
 			end
 
