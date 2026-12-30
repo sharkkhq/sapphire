@@ -1,0 +1,355 @@
+// Horizontal GLYF runs. Coordinates are signed 26.6 pixels, y down from baseline.
+module_version 1, 0, 0
+
+import "std/font/glyf3.hydro" as font
+import "std/enc/codec.hydro" as codec
+import "std/unicode.hydro" as unicode
+
+export struct Box
+	left: i64
+	top: i64
+	right: i64
+	bottom: i64
+	present: bool
+end
+
+export struct Source
+	face: *const font.Face
+	bounds: *Box
+end
+
+export struct Span
+	start: u32
+	stop: u32
+	code: u32
+	alternate: u32
+	level: u8
+	break_after: bool
+	first: u32
+	count: u32
+	face: u32
+end
+
+export struct Scratch
+	spans: *Span
+	items: *font.Placement
+	capacity: u32
+end
+
+export struct Glyph
+	face: u32
+	glyph: u32
+	start: u32
+	stop: u32
+	level: u8
+	break_after: bool
+	x: i64
+	offset_x: i64
+	offset_y: i64
+	advance: i64
+end
+
+export struct Run
+	items: *Glyph
+	capacity: u32
+	count: u32
+	ppem: u32
+	generation: u64
+	rtl: bool
+	logical: Box
+	ink: Box
+end
+
+export struct Request
+	sources: *const Source
+	faces: u32
+	text: *const u8
+	length: u32
+	ppem: u32
+	rtl: bool
+	generation: u64
+end
+
+region text
+	function include_point(box: *Box, x: i64, y: i64)
+		if not box.present or x < box.left then box.left = x end
+		if not box.present or x > box.right then box.right = x end
+		if not box.present or y < box.top then box.top = y end
+		if not box.present or y > box.bottom then box.bottom = y end
+		box.present = true
+	end
+
+	// Links point strictly backwards, so no recursion or expansion budget is needed.
+	export function prepare(source: *Source, face: *const font.Face, boxes: *Box, capacity: u32): u32
+		if source == nil or face == nil or face.info == nil or boxes == nil then return font.INVALID end
+		if capacity < face.count then return font.NO_SPACE end
+		local i: u32 = 0
+		while i < face.count do
+			local box = &boxes[i]
+			box.present = false
+			local path: font.Outline
+			local cmd: font.Command
+			if not font.outline(face, i + 1, &path) then return font.INVALID end
+			while font.next_command(&path, &cmd) > 0 do
+				local j: u32 = 0
+				while j < (cmd.points as u32) * 2 do
+					include_point(box, cmd.coordinates[j] as i64, -(cmd.coordinates[j + 1] as i64))
+					j += 2
+				end
+			end
+			if face.ranges ~= nil then
+				local group = &face.ranges[i]
+				local j = group.start
+				while j < group.start + group.count do
+					local link = &face.links[j]
+					local child = &boxes[link.glyph - 1]
+					if child.present and link.opacity ~= 0 then
+						include_point(box, child.left + (link.x as i64), child.top - (link.y as i64))
+						include_point(box, child.right + (link.x as i64), child.bottom - (link.y as i64))
+					end
+					j += 1
+				end
+			end
+			i += 1
+		end
+		source.face = face
+		source.bounds = boxes
+		return font.OK
+	end
+
+	// Arabic Presentation Forms-B: isolated form and whether the letter joins left.
+	function forms(cp: u32): (u32, bool)
+		if cp >= 0x622 and cp <= 0x625 then return 0xfe81 + (cp - 0x622) * 2, false end
+		if cp == 0x626 then return 0xfe89, true end
+		if cp == 0x627 then return 0xfe8d, false end
+		if cp == 0x628 then return 0xfe8f, true end
+		if cp == 0x629 then return 0xfe93, false end
+		if cp >= 0x62a and cp <= 0x62e then return 0xfe95 + (cp - 0x62a) * 4, true end
+		if cp >= 0x62f and cp <= 0x632 then return 0xfea9 + (cp - 0x62f) * 2, false end
+		if cp >= 0x633 and cp <= 0x63a then return 0xfeb1 + (cp - 0x633) * 4, true end
+		if cp >= 0x641 and cp <= 0x647 then return 0xfed1 + (cp - 0x641) * 4, true end
+		if cp == 0x648 then return 0xfeed, false end
+		if cp == 0x649 then return 0xfeef, false end
+		if cp == 0x64a then return 0xfef1, true end
+		return 0, false
+	end
+
+	// Basic single-paragraph resolver. Call layout directly for externally resolved levels.
+	export function segment(text: *const u8, length: u32, rtl: bool, spans: *Span, capacity: u32): (u32, u32)
+		if length > 0 and (text == nil or spans == nil) then return 0, font.INVALID end
+		local pos: u32 = 0
+		local count: u32 = 0
+		local base: u8 = 0
+		if rtl then base = 1 end
+		local previous = base
+		local pending: u32 = 0
+		local join = false
+		local regional = false
+		local left = false
+		while pos < length do
+			local cp, used = codec.utf8_decode_next(&text[pos], (length - pos) as usize)
+			if used == 0 then return 0, font.BAD_TEXT end
+			local stop = pos + (used as u32)
+			local category = unicode.unicode_general_category(cp)
+			local flag = cp >= 0x1f1e6 and cp <= 0x1f1ff
+			local mark = category >= unicode.GC_MN and category <= unicode.GC_ME
+			if count > 0 and (mark or join or cp == 0x200d or (flag and regional) or (cp >= 0x1f3fb and cp <= 0x1f3ff)) then
+				spans[count - 1].stop = stop
+			else
+				if count >= capacity then return 0, font.NO_SPACE end
+				local part: Span = { start = pos, stop = stop, code = cp, level = base, ..0 }
+				part.break_after = (unicode.unicode_is_whitespace(cp) and cp ~= 0xa0 and cp ~= 0x202f) or cp == 45 or cp == 0x200b or (cp >= 0x4e00 and cp <= 0x9fff)
+				if category <= unicode.GC_LO or category == unicode.GC_ND then
+					if category ~= unicode.GC_ND and ((cp >= 0x590 and cp <= 0x8ff) or (cp >= 0xfb1d and cp <= 0xfefc)) then part.level = 1
+					elseif rtl or (category == unicode.GC_ND and previous == 1) then part.level = 2 end
+					if previous == part.level then
+						while pending < count do spans[pending].level = previous pending += 1 end
+					end
+					previous = part.level
+					pending = count + 1
+				end
+				local form, dual = forms(cp)
+				if form ~= 0 and left then
+					spans[count - 1].alternate += 2
+					form += 1
+				end
+				part.alternate = form
+				left = dual
+				spans[count] = part
+				count += 1
+			end
+			regional = flag and not regional
+			join = cp == 0x200d
+			pos = stop
+		end
+		return count, font.OK
+	end
+
+	function reorder(parts: *Span, count: u32, level: u8)
+		while level > 0 do
+			local i: u32 = 0
+			while i < count do
+				if parts[i].level < level then i += 1 continue end
+				local first = i
+				while i < count and parts[i].level >= level do i += 1 end
+				local last = i - 1
+				while first < last do
+					local temp = parts[first]
+					parts[first] = parts[last]
+					parts[last] = temp
+					first += 1
+					last -= 1
+				end
+			end
+			level -= 1
+		end
+	end
+
+	function resolve(req: *const Request, work: *Scratch, count: u32): (u32, u32)
+		local parts = work.spans
+		local used: u32 = 0
+		local out: u32 = 0
+		local i: u32 = 0
+		local highest: u8 = 0
+		while i < count do
+			local part = parts[i]
+			local index: u32 = 0
+			while index < req.faces do
+				local face = req.sources[index].face
+				if face == nil or req.sources[index].bounds == nil then return 0, font.INVALID end
+				local data = &req.text[part.start]
+				local _, size = font.prefix(face, data, req.length - part.start)
+				local next = i + 1
+				local stop = part.stop
+				while stop < part.start + size and next < count and parts[next].level == part.level do
+					stop = parts[next].stop
+					next += 1
+				end
+				if used == work.capacity then return 0, font.NO_SPACE end
+				local temp: font.Run = { items = &work.items[used], capacity = work.capacity - used, ..0 }
+				local status = font.shape_cluster(face, data, stop - part.start, &temp, part.alternate)
+				if status == font.MISSING then index += 1 continue end
+				if status ~= font.OK then return 0, status end
+				part.face = index
+				part.first = used
+				part.count = temp.count
+				part.stop = stop
+				part.break_after = parts[next - 1].break_after
+				parts[out] = part
+				if part.level > highest then highest = part.level end
+				used += temp.count
+				out += 1
+				i = next
+				break
+			end
+			if index == req.faces then return 0, font.MISSING end
+		end
+		reorder(parts, out, highest)
+		return out, font.OK
+	end
+
+	export function layout(req: *const Request, work: *Scratch, count: u32, run: *Run): u32
+		if run == nil then return font.INVALID end
+		run.count = 0
+		if req == nil or work == nil or req.sources == nil or req.faces == 0 or req.ppem == 0 or count > work.capacity then return font.INVALID end
+		if count > 0 and (work.items == nil or work.spans == nil or req.text == nil or run.items == nil) then return font.INVALID end
+		local pos: u32 = 0
+		local i: u32 = 0
+		while i < count do
+			local span = &work.spans[i]
+			if span.start ~= pos or span.stop <= pos or span.stop > req.length then return font.INVALID end
+			pos = span.stop
+			i += 1
+		end
+		if pos ~= req.length then return font.INVALID end
+		local n, status = resolve(req, work, count)
+		if status ~= font.OK then return status end
+		local result: Run = { items = run.items, capacity = run.capacity, ppem = req.ppem, generation = req.generation, rtl = req.rtl, ..0 }
+		local pen: i64 = 0
+		local scale = req.ppem as i64
+		local limit = 0x1fffffffffffffff / scale
+		i = 0
+		while i < n do
+			local span = &work.spans[i]
+			local source = &req.sources[span.face]
+			local info = source.face.info
+			local units = info.units as i64
+			if (info.ascent as i64) > limit or (info.descent as i64) > limit then return font.INVALID end
+			include_point(&result.logical, pen, -(info.ascent as i64) * scale / units)
+			local delta: i64 = 0
+			if i + 1 < n then
+				local next = &work.spans[i + 1]
+				if span.face == next.face and span.level == next.level then
+					delta = font.kerning(source.face, work.items[span.first].glyph, work.items[next.first].glyph, false) as i64
+				end
+			end
+			local j: u32 = 0
+			while j < span.count do
+				if result.count >= result.capacity then return font.NO_SPACE end
+				local item = &work.items[span.first + j]
+				local advance = item.advance_x
+				if j == 0 then advance += delta else item.offset_x -= delta end
+				if advance < -limit or advance > limit or item.offset_x < -limit or item.offset_x > limit or item.offset_y < -limit or item.offset_y > limit then return font.INVALID end
+				local g: Glyph = { face = span.face, glyph = item.glyph, start = span.start, stop = span.stop, level = span.level, x = pen, advance = advance * scale / units, offset_x = item.offset_x * scale / units, offset_y = -item.offset_y * scale / units, break_after = span.break_after and j + 1 == span.count }
+				local box = &source.bounds[g.glyph - 1]
+				if box.present then
+					if box.left < -limit or box.right > limit or box.top < -limit or box.bottom > limit then return font.INVALID end
+					include_point(&result.ink, pen + g.offset_x + box.left * scale / units, g.offset_y + box.top * scale / units)
+					include_point(&result.ink, pen + g.offset_x + box.right * scale / units, g.offset_y + box.bottom * scale / units)
+				end
+				result.items[result.count] = g
+				result.count += 1
+				pen += g.advance
+				if pen < -0x1fffffffffffffff or pen > 0x1fffffffffffffff then return font.INVALID end
+				j += 1
+			end
+			include_point(&result.logical, pen, (info.descent as i64) * scale / units)
+			i += 1
+		end
+		run[0] = result
+		return font.OK
+	end
+
+	export function shape(req: *const Request, work: *Scratch, run: *Run): u32
+		if req == nil or work == nil or run == nil then return font.INVALID end
+		run.count = 0
+		local n, status = segment(req.text, req.length, req.rtl, work.spans, work.capacity)
+		if status ~= font.OK then return status end
+		return layout(req, work, n, run)
+	end
+
+	function edges(run: *const Run, index: u32): (u32, i64)
+		local i = index + 1
+		while i < run.count and run.items[i].start == run.items[index].start do i += 1 end
+		local last = &run.items[i - 1]
+		return i, last.x + last.advance
+	end
+
+	export function caret_to_x(run: *const Run, byte: u32, trailing: bool): (i64, bool)
+		local i: u32 = 0
+		while i < run.count do
+			local g = &run.items[i]
+			local next, right = edges(run, i)
+			if (not trailing and byte == g.start) or (trailing and byte == g.stop) then
+				if trailing == ((g.level & 1) ~= 0) then return g.x, true end
+				return right, true
+			end
+			i = next
+		end
+		return 0, run.count == 0 and byte == 0
+	end
+
+	export function x_to_caret(run: *const Run, x: i64): (u32, bool)
+		local i: u32 = 0
+		while i < run.count do
+			local g = &run.items[i]
+			local next, right = edges(run, i)
+			if x < right or next == run.count then
+				if (x < g.x + (right - g.x) / 2) == ((g.level & 1) == 0) then return g.start, false end
+				return g.stop, true
+			end
+			i = next
+		end
+		return 0, false
+	end
+end

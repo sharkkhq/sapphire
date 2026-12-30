@@ -31,6 +31,7 @@ export const TAG_KCLS: u32 = 0x534c434b
 export const TAG_VCLS: u32 = 0x534c4356
 export const TAG_VERT: u32 = 0x54524556
 export const TAG_TRIE: u32 = 0x45495254
+export const TAG_MTSD: u32 = 0x4453544d
 export const TAG_KERN: u32 = 0x4e52454b
 
 export struct Header, packed
@@ -144,6 +145,7 @@ export struct Face
 	anchors: *const Anchor
 	anchor_count: u32
 	evenodd: *const u8
+	mtsdf: Atlas
 end
 
 export struct Outline
@@ -493,6 +495,10 @@ region text
 				if entry.tag == TAG_INFO then
 					if view.info ~= nil or n ~= 24 then return INVALID end
 					view.info = bytes as *const Info
+				elseif entry.tag == TAG_MTSD then
+					if view.mtsdf.page ~= nil then return INVALID end
+					local status = init_atlas(&view.mtsdf, bytes, n as u64)
+					if status ~= OK then return status end
 				elseif entry.tag == TAG_META then
 					if view.metadata ~= nil or n == 0 then return INVALID end
 					view.metadata = bytes
@@ -544,6 +550,8 @@ region text
 			i += 1
 		end
 		if cursor ~= length or not valid(&view, link_bytes, rule_bytes) then return INVALID end
+		local page = view.mtsdf.page
+		if page ~= nil and (page.kind ~= MTSDF or page.units ~= view.info.units or page.count ~= view.count) then return INVALID end
 		face[0] = view
 		return OK
 	end
@@ -624,7 +632,34 @@ region text
 		return false
 	end
 
+	// Longest mapped prefix. Zero bytes denotes malformed UTF-8.
+	export function prefix(face: *const Face, text: *const u8, length: u32): (u32, u32)
+		local pos: u32 = 0
+		local node: u32 = 0
+		local glyph: u32 = 0
+		local stop: u32 = 0
+		while pos < length do
+			local cp, used = codec.utf8_decode_next(&text[pos], (length - pos) as usize)
+			if used == 0 then return 0, 0 end
+			if pos == 0 then
+				glyph = lookup(face, cp)
+				stop = used as u32
+			end
+			pos += used as u32
+			node = find(&face.sequences, node, cp)
+			if node == 0 then break end
+			local value = face.sequences.rows[node - 1].value
+			if value ~= 0 then glyph = value stop = pos end
+		end
+		return glyph, stop
+	end
+
 	export function shape(face: *const Face, text: *const u8, length: u32, run: *Run): u32
+		return shape_cluster(face, text, length, run, 0)
+	end
+
+	// Apply a contextual base before looking up mark anchors. Sequences win.
+	export function shape_cluster(face: *const Face, text: *const u8, length: u32, run: *Run, alternate: u32): u32
 		if run == nil then return INVALID end
 		run.count = 0
 		if face == nil or (length > 0 and text == nil) or (run.capacity > 0 and run.items == nil) then return INVALID end
@@ -632,22 +667,13 @@ region text
 		local count: u32 = 0
 		local base: u32 = 0
 		while start < length do
-			local pos = start
-			local node: u32 = 0
-			local glyph: u32 = 0
-			local stop: u32 = 0
-			while pos < length do
-				local cp, used = codec.utf8_decode_next(&text[pos], (length - pos) as usize)
-				if used == 0 then return BAD_TEXT end
-				if pos == start then
-					glyph = lookup(face, cp)
-					stop = pos + (used as u32)
-				end
-				pos += used as u32
-				node = find(&face.sequences, node, cp)
-				if node == 0 then break end
-				local value = face.sequences.rows[node - 1].value
-				if value ~= 0 then glyph = value stop = pos end
+			local glyph, size = prefix(face, &text[start], length - start)
+			if size == 0 then return BAD_TEXT end
+			local stop = start + size
+			if start == 0 and alternate ~= 0 then
+				local _, first = codec.utf8_decode_next(text, length as usize)
+				local id = lookup(face, alternate)
+				if size == (first as u32) and id ~= 0 then glyph = id end
 			end
 			if glyph == 0 then return MISSING end
 			if count >= run.capacity then return NO_SPACE end

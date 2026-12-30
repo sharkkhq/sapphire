@@ -75,6 +75,19 @@ region text
 		local _ = section(pack, face, tag, size)
 	end
 
+	// Append a packed GLYA generated from this exact face before finish.
+	export function mtsdf(pack: *Pack, index: u32, face: *const font.Face, data: *const u8, length: usize): u32
+		local atlas: font.Atlas
+		local status = font.init_atlas(&atlas, data, length as u64)
+		if status ~= font.OK then return status end
+		if face == nil or face.info == nil or atlas.page.kind ~= font.MTSDF or atlas.page.units ~= face.info.units or atlas.page.count ~= face.count then return font.INVALID end
+		local out: writer.Writer
+		begin_payload(pack, &out)
+		writer.append(&out, data, length)
+		end_payload(pack, index, font.TAG_MTSD, &out)
+		return pack.status
+	end
+
 	export function finish(pack: *Pack): (usize, u32)
 		if pack.status == font.INVALID or pack.next ~= pack.count then return 0, font.INVALID end
 		if pack.data == nil or pack.status ~= font.OK then return pack.length, pack.status end
