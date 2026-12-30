@@ -2028,8 +2028,11 @@ calc_vspill_expr:
                             s_cur = mem32[r0 + defs.AstNode.next]
                         end
                     .cv_call_done:
+                    else
+                        goto .cv_normal_call
                     end
                 else
+                    .cv_normal_call:
                     // Normal call (or other intrinsic): each arg i evaluated at vdepth + i; *x3/*x4 arg needs slot vdepth+i
                     kind = 0
                     mem64[stack + frame.idx] = kind

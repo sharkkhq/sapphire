@@ -5923,6 +5923,19 @@ _vector:
 						if other == 1 then
 							a0 = f
 							a1 = mem32[item + defs.AstNode.b]
+							invoke node
+							tmp = mem32[r0 + defs.AstNode.type_id]
+							other = mem32[item + defs.AstNode.type_id]
+							if tmp == other then
+								a0 = f
+								a1 = mem32[item + defs.AstNode.b]
+								a2 = dest
+								a3 = mem64[stack + frame.second]
+								invoke value
+								goto .done
+							end
+							a0 = f
+							a1 = mem32[item + defs.AstNode.b]
 							a2 = dest
 							a3 = mem64[stack + frame.second]
 							invoke value
