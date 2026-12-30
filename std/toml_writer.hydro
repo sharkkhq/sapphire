@@ -139,6 +139,59 @@ function _tw_copy(dst: *u8, src: *const u8, len: usize)
 	end
 end
 
+function _tw_valid_utf8(ptr: *const u8, len: usize): bool
+	if len == 0 then return true end
+	if (ptr as usize) == 0 then return false end
+	local i: usize = 0
+	while i < len do
+		if len - i >= 8 then
+			local w = (&ptr[i] as *const u64)[0]
+			if (w & 0x8080808080808080) == 0 then
+				i += 8
+				continue
+			end
+		end
+		local c0 = ptr[i]
+		if c0 < 0x80 then
+			i += 1
+			continue
+		end
+		if c0 >= 0xc2 and c0 <= 0xdf then
+			if len - i < 2 then return false end
+			if (ptr[i + 1] & 0xc0) ~= 0x80 then return false end
+			i += 2
+		elseif c0 >= 0xe0 and c0 <= 0xef then
+			if len - i < 3 then return false end
+			local c1 = ptr[i + 1]
+			if c0 == 0xe0 then
+				if c1 < 0xa0 or c1 > 0xbf then return false end
+			elseif c0 == 0xed then
+				if c1 < 0x80 or c1 > 0x9f then return false end
+			else
+				if (c1 & 0xc0) ~= 0x80 then return false end
+			end
+			if (ptr[i + 2] & 0xc0) ~= 0x80 then return false end
+			i += 3
+		elseif c0 >= 0xf0 and c0 <= 0xf4 then
+			if len - i < 4 then return false end
+			local c1 = ptr[i + 1]
+			if c0 == 0xf0 then
+				if c1 < 0x90 or c1 > 0xbf then return false end
+			elseif c0 == 0xf4 then
+				if c1 < 0x80 or c1 > 0x8f then return false end
+			else
+				if (c1 & 0xc0) ~= 0x80 then return false end
+			end
+			if (ptr[i + 2] & 0xc0) ~= 0x80 then return false end
+			if (ptr[i + 3] & 0xc0) ~= 0x80 then return false end
+			i += 4
+		else
+			return false
+		end
+	end
+	return true
+end
+
 function _tw_push(w: *TomlWriter, flags: u64, kind: u64): bool
 	local depth = flags & TW_DEPTH_MASK
 	if depth == TW_MAX_DEPTH then return false end
@@ -234,6 +287,7 @@ function _tw_key_emit(w: *TomlWriter, key: *const u8, klen: usize, cur: usize): 
 		_tw_copy(cur as *u8, key, klen)
 		cur += klen
 	else
+		if not _tw_valid_utf8(key, klen) then return start, original | TW_ERR end
 		if remaining < sep + 2 then return start, original | TW_ERR end
 		_tw_put(cur, 34)
 		local count, ok = scan.copy_escape_quoted((cur + 1) as *u8, remaining - 2 - sep, key, klen)
@@ -324,6 +378,7 @@ function _tw_value(w: *TomlWriter, kind: u64, value: u64, source: *const u8, len
 		count = result
 		ok = success
 	elseif kind == 6 or kind == 7 then
+		if not _tw_valid_utf8(source, len) then return _tw_fail(w, original) end
 		if remaining < 2 then return _tw_fail(w, original) end
 		local literal = kind == 7 and (len == 0 or scan.scan_lit_str(source, len) == len)
 		if literal then
@@ -640,6 +695,7 @@ function _tw_table_header(w: *TomlWriter, name: *const u8, len: usize, is_array:
 		_tw_copy(cur as *u8, name, len)
 		cur += len
 	else
+		if not _tw_valid_utf8(name, len) then return _tw_fail(w, flags) end
 		_tw_put(cur, 91)
 		if is_array ~= 0 then _tw_put(cur + 1, 91) end
 		cur += opening
@@ -828,6 +884,7 @@ export function writer_kv_str_batch(w: *TomlWriter, kvs: *const TomlStrKv, count
 			_tw_copy(cur as *u8, key, klen)
 			cur += klen
 		else
+			if not _tw_valid_utf8(key, klen) then return _tw_fail(w, original) end
 			if remaining < sep + 2 then return _tw_fail(w, original) end
 			_tw_put(cur, 34)
 			local written, ok = scan.copy_escape_quoted((cur + 1) as *u8, remaining - sep - 2, key, klen)
@@ -837,6 +894,7 @@ export function writer_kv_str_batch(w: *TomlWriter, kvs: *const TomlStrKv, count
 			cur += 1
 		end
 		cur = _tw_separator(cur, sep)
+		if not _tw_valid_utf8(value, vlen) then return _tw_fail(w, original) end
 		if cur > limit or limit - cur < post + 2 then return _tw_fail(w, original) end
 		remaining = limit - cur - post - 2
 		_tw_put(cur, 34)
@@ -991,6 +1049,12 @@ _tw_key_emit_simd:
 			sv3 -= t0
 			goto .sep
 			.quoted:
+			a0 = mem64[stack + frame.key_p]
+			a1 = mem64[stack + frame.key_n]
+			invoke _tw_valid_utf8
+			if r0 == 0 then
+				goto .fail
+			end
 			t0 = sv4
 			t0 += 2
 			if sv3 <u t0 then
@@ -1101,6 +1165,12 @@ writer_str_simd:
 				if a1 == 0 then
 					goto .fail
 				end
+			end
+			a0 = a1
+			a1 = a2
+			invoke _tw_valid_utf8
+			if r0 == 0 then
+				goto .fail
 			end
 			a0 = sv0
 			a1 = sv1
@@ -1350,6 +1420,12 @@ writer_kv_str_batch_simd:
 				t0 = mem64[stack + frame.key_n]
 				sv1 += t0
 			else
+				a0 = mem64[stack + frame.key_p]
+				a1 = mem64[stack + frame.key_n]
+				invoke _tw_valid_utf8
+				if r0 == 0 then
+					goto .fail
+				end
 				t0 = mem64[stack + frame.sep_v]
 				t0 += 2
 				t1 = mem64[stack + frame.end_v]
@@ -1395,6 +1471,12 @@ writer_kv_str_batch_simd:
 				sv1 += 3
 			end
 			// value
+			a0 = mem64[stack + frame.val_p]
+			a1 = mem64[stack + frame.val_n]
+			invoke _tw_valid_utf8
+			if r0 == 0 then
+				goto .fail
+			end
 			t0 = mem64[stack + frame.post_v]
 			t0 += 2
 			t1 = mem64[stack + frame.end_v]
@@ -1667,14 +1749,14 @@ asm [=[if_arch x86_64
 		byte 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 2, 2, 3
 		byte 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3
 		byte 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 0
-		byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-		byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-		byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-		byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-		byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-		byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-		byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-		byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
+		byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+		byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+		byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+		byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+		byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+		byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+		byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+		byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
 		align 32
 	_tw_7f_32:
@@ -1918,12 +2000,118 @@ asm [=[if_arch x86_64
 			je .qk_esc
 			cmp ecx, 0x7f
 			je .qk_esc
+			cmp ecx, 0x80
+			jae .qk_utf8
 			cmp rdi, rdx
 			jae .fail
 			mov byte [rdi], cl
 			add rdi, 1
 			add r8, 1
 			sub r9, 1
+			jmp .qk
+		.qk_utf8:
+			cmp ecx, 0xc2
+			jb .fail
+			cmp ecx, 0xe0
+			jb .qk_u2
+			cmp ecx, 0xf0
+			jb .qk_u3
+			cmp ecx, 0xf5
+			jae .fail
+			cmp r9, 4
+			jb .fail
+			movzx eax, byte [r8 + 1]
+			cmp ecx, 0xf0
+			jne .qk_u4_nf0
+			cmp eax, 0x90
+			jb .fail
+			cmp eax, 0xc0
+			jae .fail
+			jmp .qk_u4_c2
+		.qk_u4_nf0:
+			cmp ecx, 0xf4
+			jne .qk_u4_mid
+			cmp eax, 0x80
+			jb .fail
+			cmp eax, 0x90
+			jae .fail
+			jmp .qk_u4_c2
+		.qk_u4_mid:
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+		.qk_u4_c2:
+			movzx eax, byte [r8 + 2]
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+			movzx eax, byte [r8 + 3]
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+			lea r14, [rdi + 4]
+			cmp r14, rdx
+			ja .fail
+			mov eax, dword [r8]
+			mov dword [rdi], eax
+			add rdi, 4
+			add r8, 4
+			sub r9, 4
+			jmp .qk
+		.qk_u3:
+			cmp r9, 3
+			jb .fail
+			movzx eax, byte [r8 + 1]
+			cmp ecx, 0xe0
+			jne .qk_u3_ne0
+			cmp eax, 0xa0
+			jb .fail
+			cmp eax, 0xc0
+			jae .fail
+			jmp .qk_u3_c2
+		.qk_u3_ne0:
+			cmp ecx, 0xed
+			jne .qk_u3_mid
+			cmp eax, 0x80
+			jb .fail
+			cmp eax, 0xa0
+			jae .fail
+			jmp .qk_u3_c2
+		.qk_u3_mid:
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+		.qk_u3_c2:
+			movzx eax, byte [r8 + 2]
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+			lea r14, [rdi + 3]
+			cmp r14, rdx
+			ja .fail
+			movzx eax, word [r8]
+			mov word [rdi], ax
+			mov al, byte [r8 + 2]
+			mov byte [rdi + 2], al
+			add rdi, 3
+			add r8, 3
+			sub r9, 3
+			jmp .qk
+		.qk_u2:
+			cmp r9, 2
+			jb .fail
+			movzx eax, byte [r8 + 1]
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+			lea r14, [rdi + 2]
+			cmp r14, rdx
+			ja .fail
+			movzx eax, word [r8]
+			mov word [rdi], ax
+			add rdi, 2
+			add r8, 2
+			sub r9, 2
 			jmp .qk
 		.qk_esc:
 			xor eax, eax
@@ -2036,6 +2224,7 @@ asm [=[if_arch x86_64
 			vpor ymm4, ymm4, ymm5
 			vpcmpeqb ymm5, ymm3, yword [rip + _tw_7f_32]
 			vpor ymm4, ymm4, ymm5
+			vpor ymm4, ymm4, ymm3
 			vpmovmskb eax, ymm4
 			test eax, eax
 			jnz .val_hit
@@ -2066,6 +2255,7 @@ asm [=[if_arch x86_64
 			vpor xmm4, xmm4, xmm5
 			vpcmpeqb xmm5, xmm3, oword [rip + _tw_7f_32]
 			vpor xmm4, xmm4, xmm5
+			vpor xmm4, xmm4, xmm3
 			vpmovmskb eax, xmm4
 			test eax, eax
 			jnz .val16_hit
@@ -2161,6 +2351,8 @@ asm [=[if_arch x86_64
 			sub r11, 1
 			jmp .val_sc1
 		.val_esc:
+			cmp ecx, 0x80
+			jae .val_utf8
 			xor edx, edx
 			cmp ecx, 0x22
 			jne .ve_bs
@@ -2236,6 +2428,110 @@ asm [=[if_arch x86_64
 		.ve_adv:
 			add r10, 1
 			sub r11, 1
+			jmp .val
+		.val_utf8:
+			cmp ecx, 0xc2
+			jb .fail
+			cmp ecx, 0xe0
+			jb .val_u2
+			cmp ecx, 0xf0
+			jb .val_u3
+			cmp ecx, 0xf5
+			jae .fail
+			cmp r11, 4
+			jb .fail
+			movzx eax, byte [r10 + 1]
+			cmp ecx, 0xf0
+			jne .val_u4_nf0
+			cmp eax, 0x90
+			jb .fail
+			cmp eax, 0xc0
+			jae .fail
+			jmp .val_u4_c2
+		.val_u4_nf0:
+			cmp ecx, 0xf4
+			jne .val_u4_mid
+			cmp eax, 0x80
+			jb .fail
+			cmp eax, 0x90
+			jae .fail
+			jmp .val_u4_c2
+		.val_u4_mid:
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+		.val_u4_c2:
+			movzx eax, byte [r10 + 2]
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+			movzx eax, byte [r10 + 3]
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+			lea rax, [rdi + 4]
+			cmp rax, r14
+			ja .fail
+			mov eax, dword [r10]
+			mov dword [rdi], eax
+			add rdi, 4
+			add r10, 4
+			sub r11, 4
+			jmp .val
+		.val_u3:
+			cmp r11, 3
+			jb .fail
+			movzx eax, byte [r10 + 1]
+			cmp ecx, 0xe0
+			jne .val_u3_ne0
+			cmp eax, 0xa0
+			jb .fail
+			cmp eax, 0xc0
+			jae .fail
+			jmp .val_u3_c2
+		.val_u3_ne0:
+			cmp ecx, 0xed
+			jne .val_u3_mid
+			cmp eax, 0x80
+			jb .fail
+			cmp eax, 0xa0
+			jae .fail
+			jmp .val_u3_c2
+		.val_u3_mid:
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+		.val_u3_c2:
+			movzx eax, byte [r10 + 2]
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+			lea rax, [rdi + 3]
+			cmp rax, r14
+			ja .fail
+			movzx eax, word [r10]
+			mov word [rdi], ax
+			mov al, byte [r10 + 2]
+			mov byte [rdi + 2], al
+			add rdi, 3
+			add r10, 3
+			sub r11, 3
+			jmp .val
+		.val_u2:
+			cmp r11, 2
+			jb .fail
+			movzx eax, byte [r10 + 1]
+			and eax, 0xc0
+			cmp eax, 0x80
+			jne .fail
+			lea rax, [rdi + 2]
+			cmp rax, r14
+			ja .fail
+			movzx eax, word [r10]
+			mov word [rdi], ax
+			add rdi, 2
+			add r10, 2
+			sub r11, 2
 			jmp .val
 		.val_done:
 			mov byte [rdi], 0x22
@@ -2408,6 +2704,12 @@ asm [=[if_arch x86_64
 				sv3 -= t0
 				goto .sep
 				.quoted:
+				a0 = mem64[stack + frame.key_p]
+				a1 = mem64[stack + frame.key_n]
+				invoke _tw_valid_utf8
+				if r0 == 0 then
+					goto .fail
+				end
 				t0 = sv4
 				t0 += 2
 				if sv3 <u t0 then
@@ -2518,6 +2820,12 @@ asm [=[if_arch x86_64
 					if a1 == 0 then
 						goto .fail
 					end
+				end
+				a0 = a1
+				a1 = a2
+				invoke _tw_valid_utf8
+				if r0 == 0 then
+					goto .fail
 				end
 				a0 = sv0
 				a1 = sv1

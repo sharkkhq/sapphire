@@ -4949,4 +4949,402 @@ chmod +x "$TMP/toml_turbo_a64"
 echo "--- Running qemu-aarch64 ---"
 run_a64 "$TMP/toml_turbo_a64"
 
+echo "=== 5. TOML Writer UTF-8 Validation (Scalar + SIMD + AVX2, sysv_x64 + aapcs64) ==="
+cat > "$TMP/utf8_writer_test.hydro" <<'EOF'
+import "std/toml.hydro" as toml
+
+const BAD_FF: [1]u8 = { 0xff }
+const BAD_CONT: [1]u8 = { 0x80 }
+const BAD_OVER2: [2]u8 = { 0xc0, 0xaf }
+const BAD_OVER2B: [2]u8 = { 0xc1, 0xbf }
+const BAD_OVER3: [3]u8 = { 0xe0, 0x9f, 0x80 }
+const BAD_SUR_LO: [3]u8 = { 0xed, 0xa0, 0x80 }
+const BAD_SUR_HI: [3]u8 = { 0xed, 0xbf, 0xbf }
+const BAD_OVER4: [4]u8 = { 0xf0, 0x8f, 0xbf, 0xbf }
+const BAD_HIGH4: [4]u8 = { 0xf4, 0x90, 0x80, 0x80 }
+const BAD_F5: [4]u8 = { 0xf5, 0x80, 0x80, 0x80 }
+const BAD_TRUNC2: [1]u8 = { 0xc3 }
+const BAD_TRUNC3: [2]u8 = { 0xe2, 0x82 }
+const BAD_TRUNC4: [3]u8 = { 0xf0, 0x9f, 0x98 }
+const BAD_MIDCONT: [3]u8 = { 0xe2, 0x82, 0x20 }
+const BAD_DOTTED: [5]u8 = { 97, 46, 0xed, 0xa0, 0x80 }
+// >32 ASCII bytes followed by invalid UTF-8 to exercise AVX2 32B/16B/8B/4B/1B loops
+const BAD_LONG36: [36]u8 = {
+	65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
+	65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
+	65, 0xed, 0xa0, 0x80
+}
+// Valid boundary codepoints: U+0080, U+07FF, U+0800, U+D7FF, U+E000, U+FFFF, U+10000, U+10FFFF
+const GOOD_UTF8: [24]u8 = {
+	0xc2, 0x80,
+	0xdf, 0xbf,
+	0xe0, 0xa0, 0x80,
+	0xed, 0x9f, 0xbf,
+	0xee, 0x80, 0x80,
+	0xef, 0xbf, 0xbf,
+	0xf0, 0x90, 0x80, 0x80,
+	0xf4, 0x8f, 0xbf, 0xbf
+}
+// >32 ASCII bytes + valid UTF-8 + more ASCII (tests AVX2 resume after .val_utf8)
+const GOOD_LONG44: [44]u8 = {
+	97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97,
+	97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97,
+	0xc3, 0xa9, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80, 120, 121, 122
+}
+const GOOD_KEY: [1]u8 = { 107 }
+const GOOD_VAL: [2]u8 = { 111, 107 }
+const BAD_LIT_FALLBACK: [3]u8 = { 39, 0xff, 97 }
+
+region text, align=16
+
+function check_bad_common(bad: *const u8, blen: usize): i64
+	local w: toml.TomlWriter
+	local buf: [512]u8
+
+	// 1. writer_str (scalar)
+	toml.writer_init(&w, &buf[0], 512)
+	if not toml.writer_key(&w, &GOOD_KEY[0], 1) then return 10 end
+	local before = toml.writer_len(&w)
+	if toml.writer_str(&w, bad, blen) then return 11 end
+	if toml.writer_ok(&w) then return 12 end
+	if toml.writer_len(&w) ~= before then return 13 end
+
+	// 2. writer_literal_str (scalar)
+	toml.writer_init(&w, &buf[0], 512)
+	if not toml.writer_key(&w, &GOOD_KEY[0], 1) then return 20 end
+	before = toml.writer_len(&w)
+	if toml.writer_literal_str(&w, bad, blen) then return 21 end
+	if toml.writer_ok(&w) then return 22 end
+	if toml.writer_len(&w) ~= before then return 23 end
+
+	// 3. writer_key (scalar)
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_key(&w, bad, blen) then return 31 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 32 end
+
+	// 4. writer_table & writer_array_table
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_table(&w, bad, blen) then return 41 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 42 end
+
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_array_table(&w, bad, blen) then return 43 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 44 end
+
+	// 5. writer_kv_i64 (invalid key)
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_kv_i64(&w, bad, blen, 42) then return 51 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 52 end
+
+	// 6. writer_kv_str_batch (scalar): 2-item batch where item 0 is valid and item 1 has bad key or bad value
+	local kvs: [2]toml.TomlStrKv
+	kvs[0].key_ptr = &GOOD_KEY[0] as u64
+	kvs[0].key_len = 1
+	kvs[0].val_ptr = &GOOD_VAL[0] as u64
+	kvs[0].val_len = 2
+	kvs[1].key_ptr = bad as u64
+	kvs[1].key_len = blen as u64
+	kvs[1].val_ptr = &GOOD_VAL[0] as u64
+	kvs[1].val_len = 2
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_kv_str_batch(&w, &kvs[0], 2) then return 61 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 62 end
+
+	kvs[1].key_ptr = &GOOD_KEY[0] as u64
+	kvs[1].key_len = 1
+	kvs[1].val_ptr = bad as u64
+	kvs[1].val_len = blen as u64
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_kv_str_batch(&w, &kvs[0], 2) then return 63 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 64 end
+
+	// 7. SIMD paths (writer_key_simd, writer_str_simd, writer_kv_str_batch_simd)
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_key_simd(&w, bad, blen) then return 71 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 72 end
+
+	toml.writer_init(&w, &buf[0], 512)
+	if not toml.writer_key_simd(&w, &GOOD_KEY[0], 1) then return 73 end
+	before = toml.writer_len(&w)
+	if toml.writer_str_simd(&w, bad, blen) then return 74 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= before then return 75 end
+
+	kvs[1].key_ptr = bad as u64
+	kvs[1].key_len = blen as u64
+	kvs[1].val_ptr = &GOOD_VAL[0] as u64
+	kvs[1].val_len = 2
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_kv_str_batch_simd(&w, &kvs[0], 2) then return 76 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 77 end
+
+	kvs[1].key_ptr = &GOOD_KEY[0] as u64
+	kvs[1].key_len = 1
+	kvs[1].val_ptr = bad as u64
+	kvs[1].val_len = blen as u64
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_kv_str_batch_simd(&w, &kvs[0], 2) then return 78 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 79 end
+
+	return 0
+end
+
+export function run_utf8_tests(): i64
+	local rc: i64 = 0
+	rc = check_bad_common(&BAD_FF[0], 1)
+	if rc ~= 0 then return 100 + rc end
+	rc = check_bad_common(&BAD_CONT[0], 1)
+	if rc ~= 0 then return 200 + rc end
+	rc = check_bad_common(&BAD_OVER2[0], 2)
+	if rc ~= 0 then return 300 + rc end
+	rc = check_bad_common(&BAD_OVER2B[0], 2)
+	if rc ~= 0 then return 400 + rc end
+	rc = check_bad_common(&BAD_OVER3[0], 3)
+	if rc ~= 0 then return 500 + rc end
+	rc = check_bad_common(&BAD_SUR_LO[0], 3)
+	if rc ~= 0 then return 600 + rc end
+	rc = check_bad_common(&BAD_SUR_HI[0], 3)
+	if rc ~= 0 then return 700 + rc end
+	rc = check_bad_common(&BAD_OVER4[0], 4)
+	if rc ~= 0 then return 800 + rc end
+	rc = check_bad_common(&BAD_HIGH4[0], 4)
+	if rc ~= 0 then return 900 + rc end
+	rc = check_bad_common(&BAD_F5[0], 4)
+	if rc ~= 0 then return 1000 + rc end
+	rc = check_bad_common(&BAD_TRUNC2[0], 1)
+	if rc ~= 0 then return 1100 + rc end
+	rc = check_bad_common(&BAD_TRUNC3[0], 2)
+	if rc ~= 0 then return 1200 + rc end
+	rc = check_bad_common(&BAD_TRUNC4[0], 3)
+	if rc ~= 0 then return 1300 + rc end
+	rc = check_bad_common(&BAD_MIDCONT[0], 3)
+	if rc ~= 0 then return 1400 + rc end
+	rc = check_bad_common(&BAD_DOTTED[0], 5)
+	if rc ~= 0 then return 1500 + rc end
+	rc = check_bad_common(&BAD_LONG36[0], 36)
+	if rc ~= 0 then return 1600 + rc end
+	rc = check_bad_common(&BAD_LIT_FALLBACK[0], 3)
+	if rc ~= 0 then return 1700 + rc end
+
+	// Positive tests: valid boundary UTF-8 accepted by scalar and SIMD & byte-identical
+	local w1: toml.TomlWriter
+	local w2: toml.TomlWriter
+	local b1: [1024]u8
+	local b2: [1024]u8
+	local kv: [2]toml.TomlStrKv
+	kv[0].key_ptr = &GOOD_UTF8[0] as u64
+	kv[0].key_len = 24
+	kv[0].val_ptr = &GOOD_UTF8[0] as u64
+	kv[0].val_len = 24
+	kv[1].key_ptr = &GOOD_KEY[0] as u64
+	kv[1].key_len = 1
+	kv[1].val_ptr = &GOOD_LONG44[0] as u64
+	kv[1].val_len = 44
+
+	toml.writer_init(&w1, &b1[0], 1024)
+	if not toml.writer_kv_str_batch(&w1, &kv[0], 2) then return 2001 end
+	toml.writer_init(&w2, &b2[0], 1024)
+	if not toml.writer_kv_str_batch_simd(&w2, &kv[0], 2) then return 2002 end
+	local n1 = toml.writer_len(&w1)
+	if toml.writer_len(&w2) ~= n1 then return 2003 end
+	for i in 0 ..< n1 do
+		if b1[i] ~= b2[i] then return 2004 end
+	end
+
+	// Valid UTF-8 in writer_literal_str & writer_table
+	toml.writer_init(&w1, &b1[0], 1024)
+	if not toml.writer_table(&w1, &GOOD_UTF8[0], 24) then return 2010 end
+	if not toml.writer_key(&w1, &GOOD_KEY[0], 1) then return 2011 end
+	if not toml.writer_literal_str(&w1, &GOOD_UTF8[0], 24) then return 2012 end
+	if not toml.writer_ok(&w1) then return 2013 end
+
+	return 0
+end
+end
+
+region text_avx2, align=16
+
+function check_bad_avx2(bad: *const u8, blen: usize): i64
+	local w: toml.TomlWriter
+	local buf: [512]u8
+	local kvs: [2]toml.TomlStrKv
+	kvs[0].key_ptr = &GOOD_KEY[0] as u64
+	kvs[0].key_len = 1
+	kvs[0].val_ptr = &GOOD_VAL[0] as u64
+	kvs[0].val_len = 2
+
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_key_avx2(&w, bad, blen) then return 81 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 82 end
+
+	toml.writer_init(&w, &buf[0], 512)
+	if not toml.writer_key_avx2(&w, &GOOD_KEY[0], 1) then return 83 end
+	local before = toml.writer_len(&w)
+	if toml.writer_str_avx2(&w, bad, blen) then return 84 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= before then return 85 end
+
+	kvs[1].key_ptr = bad as u64
+	kvs[1].key_len = blen as u64
+	kvs[1].val_ptr = &GOOD_VAL[0] as u64
+	kvs[1].val_len = 2
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_kv_str_batch_avx2(&w, &kvs[0], 2) then return 86 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 87 end
+
+	kvs[1].key_ptr = &GOOD_KEY[0] as u64
+	kvs[1].key_len = 1
+	kvs[1].val_ptr = bad as u64
+	kvs[1].val_len = blen as u64
+	toml.writer_init(&w, &buf[0], 512)
+	if toml.writer_kv_str_batch_avx2(&w, &kvs[0], 2) then return 88 end
+	if toml.writer_ok(&w) or toml.writer_len(&w) ~= 0 then return 89 end
+	return 0
+end
+
+export function run_utf8_tests_avx2(): i64
+	local rc: i64 = 0
+	rc = check_bad_avx2(&BAD_FF[0], 1)
+	if rc ~= 0 then return 100 + rc end
+	rc = check_bad_avx2(&BAD_CONT[0], 1)
+	if rc ~= 0 then return 200 + rc end
+	rc = check_bad_avx2(&BAD_OVER2[0], 2)
+	if rc ~= 0 then return 300 + rc end
+	rc = check_bad_avx2(&BAD_OVER2B[0], 2)
+	if rc ~= 0 then return 400 + rc end
+	rc = check_bad_avx2(&BAD_OVER3[0], 3)
+	if rc ~= 0 then return 500 + rc end
+	rc = check_bad_avx2(&BAD_SUR_LO[0], 3)
+	if rc ~= 0 then return 600 + rc end
+	rc = check_bad_avx2(&BAD_SUR_HI[0], 3)
+	if rc ~= 0 then return 700 + rc end
+	rc = check_bad_avx2(&BAD_OVER4[0], 4)
+	if rc ~= 0 then return 800 + rc end
+	rc = check_bad_avx2(&BAD_HIGH4[0], 4)
+	if rc ~= 0 then return 900 + rc end
+	rc = check_bad_avx2(&BAD_F5[0], 4)
+	if rc ~= 0 then return 1000 + rc end
+	rc = check_bad_avx2(&BAD_TRUNC2[0], 1)
+	if rc ~= 0 then return 1100 + rc end
+	rc = check_bad_avx2(&BAD_TRUNC3[0], 2)
+	if rc ~= 0 then return 1200 + rc end
+	rc = check_bad_avx2(&BAD_TRUNC4[0], 3)
+	if rc ~= 0 then return 1300 + rc end
+	rc = check_bad_avx2(&BAD_MIDCONT[0], 3)
+	if rc ~= 0 then return 1400 + rc end
+	rc = check_bad_avx2(&BAD_DOTTED[0], 5)
+	if rc ~= 0 then return 1500 + rc end
+	rc = check_bad_avx2(&BAD_LONG36[0], 36)
+	if rc ~= 0 then return 1600 + rc end
+	rc = check_bad_avx2(&BAD_LIT_FALLBACK[0], 3)
+	if rc ~= 0 then return 1700 + rc end
+
+	// Positive parity: scalar == AVX2 on valid boundary & >32B UTF-8
+	local w1: toml.TomlWriter
+	local w3: toml.TomlWriter
+	local b1: [1024]u8
+	local b3: [1024]u8
+	local kv: [2]toml.TomlStrKv
+	kv[0].key_ptr = &GOOD_UTF8[0] as u64
+	kv[0].key_len = 24
+	kv[0].val_ptr = &GOOD_UTF8[0] as u64
+	kv[0].val_len = 24
+	kv[1].key_ptr = &GOOD_KEY[0] as u64
+	kv[1].key_len = 1
+	kv[1].val_ptr = &GOOD_LONG44[0] as u64
+	kv[1].val_len = 44
+
+	toml.writer_init(&w1, &b1[0], 1024)
+	if not toml.writer_kv_str_batch(&w1, &kv[0], 2) then return 2001 end
+	toml.writer_init(&w3, &b3[0], 1024)
+	if not toml.writer_kv_str_batch_avx2(&w3, &kv[0], 2) then return 2005 end
+	local n1 = toml.writer_len(&w1)
+	if toml.writer_len(&w3) ~= n1 then return 2006 end
+	for i in 0 ..< n1 do
+		if b1[i] ~= b3[i] then return 2007 end
+	end
+	return 0
+end
+end
+EOF
+
+cat > "$TMP/utf8_driver.asm" <<EOF
+import "std/host_exe.asm" as host
+import "std/arch/cpu.asm" as cpu
+import "std/scan.hydro" as scan
+import "std/fmt.hydro" as fmt
+import "std/fmt_float.hydro" as ff
+import "std/toml.hydro" as toml
+import "$TMP/utf8_writer_test.hydro" as ut
+
+org host.ORG_BASE
+emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
+emit host.start_main(entry_fn=main)
+
+if_arch x86_64
+align 4
+run_avx2_opt:
+	do
+		let r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke cpu.has_avx2
+			if r0 ~= 0 then
+				invoke ut.run_utf8_tests_avx2
+			end
+		end
+		ret
+	end
+else
+align 4
+run_avx2_opt:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
+end
+
+align 4
+main:
+	do
+		let r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke ut.run_utf8_tests
+			if r0 == 0 then
+				invoke run_avx2_opt
+			end
+		end
+		ret
+	end
+
+emit ut.rodata
+emit ut.text
+if_arch x86_64
+	emit ut.text_avx2
+end
+emit cpu.text
+emit scan.rodata
+emit scan.text
+emit scan.text_simd
+if_arch x86_64
+	emit scan.text_avx2
+end
+emit fmt.text
+emit ff.text
+emit toml.text_writer
+emit toml.text_writer_simd
+if_arch x86_64
+	emit toml.text_writer_avx2
+end
+text_end:
+align 4096
+mem_end:
+EOF
+
+"$SAPPHIRE" build --target sysv_x64 "$TMP/utf8_driver.asm" -o "$TMP/utf8_x64"
+chmod +x "$TMP/utf8_x64"
+run_x64 "$TMP/utf8_x64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/utf8_driver.asm" -o "$TMP/utf8_a64"
+chmod +x "$TMP/utf8_a64"
+run_a64 "$TMP/utf8_a64"
+echo "PASS: TOML writer UTF-8 validation (scalar + SIMD + AVX2) verified on sysv_x64 + aapcs64."
+
 echo "=== ALL std/toml TURBO TESTS PASSED (sysv_x64 + aapcs64) ==="
