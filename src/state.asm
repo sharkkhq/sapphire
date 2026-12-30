@@ -1218,7 +1218,7 @@ struct LoadedFrag, layout=c
 	align_fill:   u64
 	sym_name:     u64
 	mod_idx:      u64
-	cost_code:    u64
+	stmt_count:   u64
 	cost_stack:   u64
 	cost_spills:  u64
 	cost_calls:   u64

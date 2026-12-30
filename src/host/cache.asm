@@ -580,7 +580,8 @@ _key:
 			a1 := r1
 			addr_stack @a2, frame.digest
 			invoke _hash
-			movi @t0, st.SAPPHIRE_VER_MAJOR | (st.SAPPHIRE_VER_MINOR << 16) | (st.SAPPHIRE_VER_PATCH << 32)
+			// Image key revision: discard images built with detached fragment GC edges.
+			movi @t0, st.SAPPHIRE_VER_MAJOR | (st.SAPPHIRE_VER_MINOR << 16) | (st.SAPPHIRE_VER_PATCH << 32) | (1 << 48)
 			mem64[stack + frame.config + cache_policy.CacheKeyConfig.ver_packed] = t0
 			t0 = mem64[state + st.ST_ABI]
 			mem64[stack + frame.config + cache_policy.CacheKeyConfig.abi] = t0

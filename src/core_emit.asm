@@ -2007,7 +2007,6 @@ _capture_one:
 			mem64[frag + st.LoadedFrag.code_ptr] = t0
 			t0 = mem64[span + direct_lower.FnSpan.length]
 			mem64[frag + st.LoadedFrag.code_len] = t0
-			mem64[frag + st.LoadedFrag.cost_code] = t0
 			t0 = mem64[capture + st.FragCapture.sym_name]
 			mem64[frag + st.LoadedFrag.sym_name] = t0
 			t0 = mem64[capture + st.FragCapture.mod_idx]
@@ -2053,6 +2052,7 @@ _capture_one:
 				a1 += 1
 				item += sapphire.SN_SIZE
 			end
+			mem64[frag + st.LoadedFrag.stmt_count] = a1
 			mem64[stack + frame.maps] = a1
 			a0 <<= 5
 			invoke sys.alloc

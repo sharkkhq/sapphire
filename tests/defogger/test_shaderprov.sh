@@ -273,12 +273,13 @@ for ex in \
 done
 
 # Aquarium (all VFX presets, built in scratch dir, never touching root aquarium).
-# Retain source in both builds: --list keeps handwritten source buffers alive just
-# as --defogger does, without changing emitted bytes or requiring the sidecar.
-nice -n 10 "$SAPPHIRE" build --target sysv_x64 --gpu amd_rdna2 --prune -I "$ROOT/examples/gpu/aquarium_shaders" \
-    --list "$SCRATCH/aquarium.list" "$ROOT/examples/gpu/aquarium.asm" -o "$SCRATCH/aquarium_plain"
-nice -n 10 "$SAPPHIRE" build --target sysv_x64 --gpu amd_rdna2 --prune -I "$ROOT/examples/gpu/aquarium_shaders" \
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --gpu amd_rdna2 --prune --cache-dir "$SCRATCH/aq_cache" -I "$ROOT/examples/gpu/aquarium_shaders" \
+    "$ROOT/examples/gpu/aquarium.asm" -o "$SCRATCH/aquarium_cold"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --gpu amd_rdna2 --prune --cache-dir "$SCRATCH/aq_cache" -I "$ROOT/examples/gpu/aquarium_shaders" \
+    "$ROOT/examples/gpu/aquarium.asm" -o "$SCRATCH/aquarium_plain"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --gpu amd_rdna2 --prune --cache-dir "$SCRATCH/aq_cache" -I "$ROOT/examples/gpu/aquarium_shaders" \
     --defogger "$SCRATCH/aquarium.defogger" "$ROOT/examples/gpu/aquarium.asm" -o "$SCRATCH/aquarium_defogger"
+cmp "$SCRATCH/aquarium_cold" "$SCRATCH/aquarium_plain"
 cmp "$SCRATCH/aquarium_plain" "$SCRATCH/aquarium_defogger"
 out="$("$HARNESS" "$SCRATCH/aquarium_defogger" "$SCRATCH/aquarium.defogger")"
 echo "  aquarium (amd_rdna2, --prune): $out"

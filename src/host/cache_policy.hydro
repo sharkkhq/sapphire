@@ -8,12 +8,13 @@ module_version 1, 0, 0
 export const MAGIC_IMG: u32 = 0x474d4953
 export const MAGIC_FRAG_V1: u32 = 0x47415246
 export const MAGIC_FRAG_V2: u32 = 0x32475246
+export const MAGIC_FRAG_V3: u32 = 0x33475246
 export const MAGIC_PROOF: u32 = 0x52504353
 export const MAGIC_HYDRO: u32 = 0x41534353
 
 // Envelope & fragment layout constants
 export const ENVELOPE_VER_V1: u32 = 1
-export const ENVELOPE_VER_FRAG: u32 = 2
+export const ENVELOPE_VER_FRAG: u32 = 3
 export const ENVELOPE_HDR_SIZE: u64 = 40
 export const FRAG_HDR_SIZE: u64 = 112
 export const FRAG_MIN_FILE_SIZE: u64 = 152
@@ -81,7 +82,7 @@ export struct FragHeaderView
 	align_pow2: u64
 	align_fill: u64
 	mod_idx: u64
-	cost_code: u64
+	stmt_count: u64
 	cost_stack: u64
 	cost_spills: u64
 	cost_calls: u64
@@ -280,7 +281,7 @@ export function validate_dep_blob_header(blob: *const u8, blob_len: u64): u64
 	return 1
 end
 
-// Validate the 112-byte FRG2 fragment payload header and bounds (post-envelope slice `[data+40 .. end)`).
+// Validate the 112-byte FRG3 fragment payload header and bounds (post-envelope slice `[data+40 .. end)`).
 // Populates `out_hdr` if non-nil. Returns 1 if structurally valid, 0 if corrupt.
 export function validate_frag_header(payload: *const u8, payload_len: u64, out_hdr: *FragHeaderView): u64
 	if (payload == nil) or (payload_len < FRAG_HDR_SIZE) then
@@ -291,8 +292,13 @@ export function validate_frag_header(payload: *const u8, payload_len: u64, out_h
 	local code_len: u64 = _read_le64((base + 8) as *const u8)
 	local fixup_len: u64 = _read_le64((base + 16) as *const u8)
 	local smap_len: u64 = _read_le64((base + 24) as *const u8)
+	local stmt_count: u64 = _read_le64((base + 56) as *const u8)
 	local proof_status: u64 = _read_le64((base + 96) as *const u8)
 	local sym_name_len: u64 = _read_le64((base + 104) as *const u8)
+
+	if stmt_count == 0 then
+		return 0
+	end
 
 	// Validate symbol name slice + NUL terminator immediately following the 112B header
 	local rem: u64 = payload_len - FRAG_HDR_SIZE
@@ -339,7 +345,7 @@ export function validate_frag_header(payload: *const u8, payload_len: u64, out_h
 		out_hdr.align_pow2 = _read_le64((base + 32) as *const u8)
 		out_hdr.align_fill = _read_le64((base + 40) as *const u8)
 		out_hdr.mod_idx = _read_le64((base + 48) as *const u8)
-		out_hdr.cost_code = _read_le64((base + 56) as *const u8)
+		out_hdr.stmt_count = stmt_count
 		out_hdr.cost_stack = _read_le64((base + 64) as *const u8)
 		out_hdr.cost_spills = _read_le64((base + 72) as *const u8)
 		out_hdr.cost_calls = _read_le64((base + 80) as *const u8)

@@ -2580,7 +2580,9 @@ VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
 test "$VIEWER_PROV" -ge 175
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
 test -z "$("$SELFHOST" advise --no-lint --no-fmt --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm)"
-"$SELFHOST" build --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
+# Seed even dead callers: a pruned-only cache lacks their cross-module fixups.
+viewer=("$SELFHOST" build --target sysv_x64 --gpu amd_rdna2 --cache-dir "$TMP/viewer_cache" examples/gpu/amd_pbr_viewer.asm)
+"${viewer[@]}" --no-prune -o "$TMP/amd_pbr_viewer_sh"
 # Verify strict W^X ELF64 segments (zero RWE segments, RX + RW + NX GNU_STACK)
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -l "$TMP/amd_pbr_viewer_sh" | grep -q 'RWE'
@@ -2589,7 +2591,14 @@ if command -v readelf >/dev/null 2>&1; then
 fi
 echo "    OK: amd_pbr_viewer ($(wc -c < "$TMP/amd_pbr_viewer_sh") B, W^X hardened, ${VIEWER_PROV}/${VIEWER_PROV} contracts PROVEN, 0 findings)"
 # 25b-gc. Verify --prune prunes unused library routines (100% PROVEN, 0 findings)
-"$SELFHOST" build --no-cache --target sysv_x64 --gpu amd_rdna2 --prune --map "$TMP/amd_pbr_gc.map" examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_gc"
+"${viewer[@]}" --prune --map "$TMP/amd_pbr_gc.map" --cache-report "$TMP/viewer_cache.json" -o "$TMP/amd_pbr_viewer_gc"
+grep -q '"image_hit":false' "$TMP/viewer_cache.json"
+grep -q '"fragment_hits":[1-9]' "$TMP/viewer_cache.json"
+"${viewer[@]}" --prune --no-cache --map "$TMP/viewer_clean.map" -o "$TMP/viewer_clean"
+"${viewer[@]}" --prune --defogger "$TMP/viewer.defogger" -o "$TMP/viewer_debug"
+cmp "$TMP/amd_pbr_viewer_gc" "$TMP/viewer_clean"
+cmp "$TMP/amd_pbr_viewer_gc" "$TMP/viewer_debug"
+cmp <(grep '^gc:' "$TMP/amd_pbr_gc.map") <(grep '^gc:' "$TMP/viewer_clean.map")
 test "$(wc -c < "$TMP/amd_pbr_viewer_gc")" -le "$(wc -c < "$TMP/amd_pbr_viewer_sh")"
 grep -q '^gc:         kept .*, pruned [1-9]' "$TMP/amd_pbr_gc.map"
 "$SELFHOST" advise --target sysv_x64 --gpu amd_rdna2 --prune --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_gc_ct.txt"

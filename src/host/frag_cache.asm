@@ -1396,9 +1396,9 @@ _publish_frag:
 			a0 += 40
 			invoke sys.alloc
 			dest = r0
-			movi @t0, 0x32475246
+			movi @t0, cache_policy.MAGIC_FRAG_V3
 			mem32[dest] = t0:32
-			t0 = 2
+			t0 = cache_policy.ENVELOPE_VER_FRAG
 			mem32[dest + 4] = t0:32
 			a0 = data
 			a1 = length
@@ -1730,7 +1730,7 @@ try_load_frag:
 			end_p += r1
 			a0 = data
 			a1 := r1
-			movi @a2, cache_policy.MAGIC_FRAG_V2
+			movi @a2, cache_policy.MAGIC_FRAG_V3
 			a3 = cache_policy.ENVELOPE_VER_FRAG
 			invoke cache_policy.validate_envelope_header
 			if r0 == 0 then
@@ -1799,7 +1799,7 @@ try_load_frag:
 			t0 = mem64[data + 48]
 			mem64[r0 + st.LoadedFrag.mod_idx] = t0
 			t0 = mem64[data + 56]
-			mem64[r0 + st.LoadedFrag.cost_code] = t0
+			mem64[r0 + st.LoadedFrag.stmt_count] = t0
 			t0 = mem64[data + 64]
 			mem64[r0 + st.LoadedFrag.cost_stack] = t0
 			t0 = mem64[data + 72]
@@ -2046,7 +2046,7 @@ store_frag:
 			mem64[data + 40] = t0
 			t0 = mem64[frag + st.LoadedFrag.mod_idx]
 			mem64[data + 48] = t0
-			t0 = mem64[frag + st.LoadedFrag.cost_code]
+			t0 = mem64[frag + st.LoadedFrag.stmt_count]
 			mem64[data + 56] = t0
 			t0 = mem64[frag + st.LoadedFrag.cost_stack]
 			mem64[data + 64] = t0
@@ -2119,7 +2119,7 @@ store_frag:
 				goto .fail
 			end
 			a0 = path
-			movi @a1, 0x32475246
+			movi @a1, cache_policy.MAGIC_FRAG_V3
 			a2 = data
 			a3 = pos
 			invoke _publish_frag
@@ -2727,7 +2727,8 @@ _frag_ext: byte ".scfrg", 0
 _absent: byte "cache_miss_absent", 0
 _corrupt_reason: byte "cache_corrupt", 0
 _override: byte "target_override_added", 0
-_magic_text: byte "FRG2", 0
+// Separate keys from fragments that stored a duplicate code length at offset 56.
+_magic_text: byte "FRG3", 0
 
 _report_start: byte "{\"image_hit\":", 0
 _report_error: byte "failed to write cache report", 0

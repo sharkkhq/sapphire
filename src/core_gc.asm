@@ -1234,8 +1234,16 @@ partition_stream:
 				end
 
 				if t4 ~= 0 then
-					// Map STMT_LABEL and STMT_ANCHOR symbols -> cur_ck
 					t0:32 = mem32[stmt_p + sapphire.SN_KIND]
+					// _fragment_edges appends one reference per fixup. Its SN_MOD is
+					// the target, not the owner. Keep these rows in the caller's chunk
+					// for scan_stmt_refs without opening unlabeled root chunks.
+					if t0 == sapphire.STMT_FRAG then
+						t1 = mem64[stmt_p + sapphire.SN_ARG1]
+						t1 = mem64[t1 + st.LoadedFrag.fixup_len]
+						idx += t1
+					end
+					// Map STMT_LABEL and STMT_ANCHOR symbols -> cur_ck
 					t1 = 0
 					if t0 == 0 then
 						t1 = 1
@@ -3354,7 +3362,17 @@ compact_stream:
 								a2 *= a1
 								a2 += stmts
 								a3:32 = mem32[a2 + sapphire.SN_KIND]
-								if a3 == 0 then // STMT_LABEL == 0
+								if a3 == sapphire.STMT_FRAG then
+									// Replace label + fragment + synthetic edges with the original span.
+									a0 = mem64[a2 + sapphire.SN_ARG1]
+									a1 = mem64[state + sapphire.ST_GC_STMTS_RM]
+									a3 = mem64[a0 + st.LoadedFrag.stmt_count]
+									a1 += a3
+									a1 -= 2
+									a3 = mem64[a0 + st.LoadedFrag.fixup_len]
+									a1 -= a3
+									mem64[state + sapphire.ST_GC_STMTS_RM] = a1
+								elseif a3 == sapphire.STMT_LABEL then
 									a0 = mem64[a2 + sapphire.SN_ARG1]
 									if a0 >=s 0 then
 										invoke core.sym_ptr
