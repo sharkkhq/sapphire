@@ -30,8 +30,9 @@ endif
 
 $(DEFOGGER_BIN): $(DEFOGGER_ENTRY) $(SAPPHIRE)
 	@mkdir -p $(dir $(DEFOGGER_DEP)) $(dir $@)
-	nice -n 10 $(SAPPHIRE) build --opt safe --target $(DEFOGGER_ABI) $(DEFOGGER_FLAGS) --deps $(DEFOGGER_DEP) $< -o $@
-	chmod +x $@
+	nice -n 10 $(SAPPHIRE) build --opt safe --target $(DEFOGGER_ABI) $(DEFOGGER_FLAGS) --deps $(DEFOGGER_DEP) $< -o $@.tmp
+	chmod +x $@.tmp
+	mv -f $@.tmp $@
 	@printf '%s\n' '$(DEFOGGER_BUILD)' > $(DEFOGGER_DEP).flags
 
 .PHONY: advise-defogger test-defogger clean-defogger

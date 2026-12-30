@@ -90,7 +90,7 @@ emit mat.text
 emit gltf.text
 if_abi win64
 	import "std/os/vm.asm" as vm
-	emit vm.flat_imports
+	emit_once vm.flat_imports
 end
 EOF
 
@@ -680,7 +680,7 @@ emit f57.text
 emit mesh.text
 emit mat.text
 emit gltf.text
-emit vm.flat_imports
+emit_once vm.flat_imports
 
 align 16
 xmm_sentinels:

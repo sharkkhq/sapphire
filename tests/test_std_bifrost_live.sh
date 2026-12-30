@@ -45,7 +45,7 @@ emit bfs.pe_idt
 emit bfs.pe_rdata
 if_abi win64_a64
 	import "std/os/vm.asm" as vm
-	emit vm.flat_imports
+	emit_once vm.flat_imports
 end
 assert bfs.open == expected.$entry
 qword bfs.format_usage

@@ -32,7 +32,7 @@ expect_fail() {
 	local out
 	if out=$("$SAPPHIRE" build --target sysv_x64 "$file" -o "$TMP/neg.bin" 2>&1); then
 		fail "$name (unexpectedly succeeded)"
-	elif echo "$out" | grep -qiE "$pattern"; then
+	elif grep -qiE "$pattern" <<< "$out"; then
 		pass "$name"
 	else
 		fail "$name (failed, but output did not match /$pattern/: $out)"

@@ -46,7 +46,7 @@ echo "  PASS: streq AArch64 = ${sz_port_a64} bytes (byte-identical to src/sys.as
 
 for abi in aapcs64 sysv_x64; do
     out="$("$KY" check --target "$abi" --contracts tests/difftest/fixtures/streq.asm)"
-    if ! printf '%s\n' "$out" | grep -q '\[PROVEN  \]' || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+    if ! grep -q '\[PROVEN  \]' <<< "$out" || ! grep -q '0 violated, 0 unproven, 0 findings' <<< "$out"; then
         echo "FAIL: check --target $abi --contracts tests/difftest/fixtures/streq.asm"
         printf '%s\n' "$out"
         exit 1
@@ -69,7 +69,7 @@ expect_selftest_fail() {
         printf '%s\n' "$out" | sed 's/^/    /'
         exit 1
     fi
-    if ! printf '%s\n' "$out" | grep -qE "$pattern"; then
+    if ! grep -qE "$pattern" <<< "$out"; then
         echo "  SELF-TEST FAIL [$name]: exit=$rc but output did not match /$pattern/"
         printf '%s\n' "$out" | sed 's/^/    /'
         exit 1
