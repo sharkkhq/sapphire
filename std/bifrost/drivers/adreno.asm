@@ -141,7 +141,12 @@ struct AdrenoExtState, layout=c
 	sc_w:            u32 // +68
 	sc_h:            u32 // +72
 	_pad0:           u32 // +76
-	_pad1:           u64[6]
+	last_vb_va:      u64 // +80
+	last_vb_size:    u32 // +88
+	last_vb_stride:  u32 // +92
+	vp_sc_dirty:     u32 // +96
+	_pad2:           u32 // +100
+	_pad1:           u64[3] // +104..128
 end
 assert AdrenoExtState.SIZE == 128
 
@@ -334,6 +339,14 @@ if_arch aarch64
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
 			stack_max 320
+			stack_net 0
+		end
+
+		contract _adreno_prepare_clear_2d
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile, abi.lr, flags
+			stack_max 256
 			stack_net 0
 		end
 
@@ -1972,6 +1985,8 @@ if_arch aarch64
 				t1 = 0
 				mem64[t0 + 256 + AdrenoPassState.last_pipe] = t1
 				t0 += EXT_OFF
+				t1 = 1
+				mem32[t0 + AdrenoExtState.vp_sc_dirty] = t1:32
 				t1:32 = mem32[vp + bt.Viewport.x]
 				mem32[t0 + AdrenoExtState.vp_x] = t1:32
 				t1:32 = mem32[vp + bt.Viewport.y]
@@ -2003,6 +2018,8 @@ if_arch aarch64
 				t1 = 0
 				mem64[t0 + 256 + AdrenoPassState.last_pipe] = t1
 				t0 += EXT_OFF
+				t1 = 1
+				mem32[t0 + AdrenoExtState.vp_sc_dirty] = t1:32
 				t1:32 = mem32[rect + bt.Rect.x]
 				mem32[t0 + AdrenoExtState.sc_x] = t1:32
 				t1:32 = mem32[rect + bt.Rect.y]
@@ -2167,13 +2184,137 @@ if_arch aarch64
 				ret
 			end
 
+		// (desc, slot, color attachment or 0 for depth, clear_depth) -> 0 selects CP fill.
+		_adreno_prepare_clear_2d:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let desc @ abi.s0, att @ abi.s1, fmt @ abi.s2
+				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+					desc := a0
+					att := a2
+					t0 = mem64[a1 + bt.ResSlot.va]
+					mem64[desc + agfx.GfxClear2dDesc.dst_gpu_va] = t0
+					t0 &= 63
+					if t0 ~= 0 then
+						goto .fallback
+					end
+					t0 = mem64[a1 + bt.ResSlot.aux0]
+					t1:32 = t0:32
+					t1:32 &= 0xffff
+					if t1:32 == 0 then
+						goto .fallback
+					end
+					mem32[desc + agfx.GfxClear2dDesc.width] = t1:32
+					t1:32 = t0:32
+					t1:32 >>= 16
+					if t1:32 == 0 then
+						goto .fallback
+					end
+					mem32[desc + agfx.GfxClear2dDesc.height] = t1:32
+					t0 >>= 32
+					if t0 <u 64 then
+						goto .fallback
+					end
+					mem32[desc + agfx.GfxClear2dDesc.pitch] = t0:32
+					t0 &= 63
+					if t0 ~= 0 then
+						goto .fallback
+					end
+					mem32[desc + agfx.GfxClear2dDesc.color_swap] = t0:32
+					mem32[desc + agfx.GfxClear2dDesc.tile_mode] = t0:32
+					mem32[desc + agfx.GfxClear2dDesc.clear_dw1] = t0:32
+					mem32[desc + agfx.GfxClear2dDesc.clear_dw2] = t0:32
+					mem32[desc + agfx.GfxClear2dDesc.clear_dw3] = t0:32
+					fmt = mem64[a1 + bt.ResSlot.aux1]
+					fmt:32 &= 0xff
+					if att == 0 then
+						if fmt:32 ~= bt.Format.D32F then
+							goto .fallback
+						end
+						t0 = 3 // TILE6_3
+						mem32[desc + agfx.GfxClear2dDesc.tile_mode] = t0:32
+						mem32[desc + agfx.GfxClear2dDesc.clear_dw0] = a3:32
+						t0 = agfx.FMT6_32_FLOAT
+					elseif fmt:32 == bt.Format.R32U then
+						t0:32 = mem32[att + bt.Attach.clear_r]
+						mem32[desc + agfx.GfxClear2dDesc.clear_dw0] = t0:32
+						t0 = agfx.FMT6_32_UINT
+					elseif fmt:32 == bt.Format.RGBA32F then
+						t0 = mem64[att + bt.Attach.clear_r]
+						mem64[desc + agfx.GfxClear2dDesc.clear_dw0] = t0
+						t0 = mem64[att + bt.Attach.clear_b]
+						mem64[desc + agfx.GfxClear2dDesc.clear_dw2] = t0
+						t0 = agfx.FMT6_32_32_32_32_FLOAT
+					elseif fmt:32 == bt.Format.RG16F then
+						t0 = agfx.FMT6_16_16_FLOAT
+						goto .half_rg
+					elseif fmt:32 == bt.Format.RGBA16F then
+						a0:32 = mem32[att + bt.Attach.clear_b]
+						invoke _adreno_f32_to_f16
+						mem32[desc + agfx.GfxClear2dDesc.clear_dw2] = r0:32
+						a0:32 = mem32[att + bt.Attach.clear_a]
+						invoke _adreno_f32_to_f16
+						mem32[desc + agfx.GfxClear2dDesc.clear_dw3] = r0:32
+						t0 = agfx.FMT6_16_16_16_16_FLOAT
+						.half_rg:
+						mem32[desc + agfx.GfxClear2dDesc.color_fmt] = t0:32
+						a0:32 = mem32[att + bt.Attach.clear_r]
+						invoke _adreno_f32_to_f16
+						mem32[desc + agfx.GfxClear2dDesc.clear_dw0] = r0:32
+						a0:32 = mem32[att + bt.Attach.clear_g]
+						invoke _adreno_f32_to_f16
+						mem32[desc + agfx.GfxClear2dDesc.clear_dw1] = r0:32
+						goto .ready
+					else
+						if fmt:32 == bt.Format.BGRA8 then
+							t0 = 1
+							mem32[desc + agfx.GfxClear2dDesc.color_swap] = t0:32
+						elseif fmt:32 ~= bt.Format.RGBA8 then
+							goto .fallback
+						end
+						// Unpack the native pixel (including legacy raw clears) into RGBA before RB swap.
+						a0:32 = fmt:32
+						a1 := att
+						invoke core.pack_clear_color
+						t0:32 = r0:32
+						t0:32 &= 0xff
+						r0:32 >>= 8
+						t1:32 = r0:32
+						t1:32 &= 0xff
+						mem32[desc + agfx.GfxClear2dDesc.clear_dw1] = t1:32
+						r0:32 >>= 8
+						t1:32 = r0:32
+						t1:32 &= 0xff
+						r0:32 >>= 8
+						mem32[desc + agfx.GfxClear2dDesc.clear_dw3] = r0:32
+						if fmt:32 == bt.Format.BGRA8 then
+							mem32[desc + agfx.GfxClear2dDesc.clear_dw0] = t1:32
+							mem32[desc + agfx.GfxClear2dDesc.clear_dw2] = t0:32
+						else
+							mem32[desc + agfx.GfxClear2dDesc.clear_dw0] = t0:32
+							mem32[desc + agfx.GfxClear2dDesc.clear_dw2] = t1:32
+						end
+						t0 = 0x30 // FMT6_8_8_8_8_UNORM
+					end
+					mem32[desc + agfx.GfxClear2dDesc.color_fmt] = t0:32
+					.ready:
+					r0 = 1
+					goto .done
+					.fallback:
+					r0 = 0
+					.done:
+				end
+				ret
+			end
+
 		// begin_pass(cmd, pass) -> Status
 		begin_pass:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let cmd @ abi.s0, pass @ abi.s1, st @ abi.s2, ps @ abi.s3, sl @ abi.s4
 				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stream: pm4.Pm4Stream, idx: u32, cnt: u32, cleared: u32, ex: u64, att_p: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stream: pm4.Pm4Stream, idx: u32, cnt: u32, cleared_2d: u32, cleared_cp: u32, ex: u64, att_p: u64, c2d: agfx.GfxClear2dDesc), align 16
 					if a0 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done
@@ -2257,6 +2398,10 @@ if_arch aarch64
 					mem32[t1 + AdrenoExtState.sc_y] = t0:32
 					mem32[t1 + AdrenoExtState.sc_w] = t0:32
 					mem32[t1 + AdrenoExtState.sc_h] = t0:32
+					mem64[t1 + AdrenoExtState.last_vb_va] = t0
+					mem32[t1 + AdrenoExtState.last_vb_size] = t0:32
+					mem32[t1 + AdrenoExtState.last_vb_stride] = t0:32
+					mem32[t1 + AdrenoExtState.vp_sc_dirty] = t0:32
 
 					// Init Pm4Stream from cmd IB cursor for GPU LOAD_CLEAR fills
 					t1 = mem64[cmd + bt.Cmd.ib_cpu_va]
@@ -2271,9 +2416,10 @@ if_arch aarch64
 					t1 = mem64[cmd + bt.Cmd.ib_cap]
 					t1 >>= 2
 					mem64[stack + frame.stream + pm4.Pm4Stream.cap] = t1
-					mem32[stack + frame.cleared] = t0:32
+					mem32[stack + frame.cleared_cp] = t0:32
+					mem32[stack + frame.cleared_2d] = t0:32
 
-					// Resolve all active color attachments [0..color_count-1] & GPU-clear via core.pack_clear_color
+					// Resolve and clear each active color attachment.
 					mem32[stack + frame.idx] = t0:32
 					.col_lp:
 					t0:32 = mem32[stack + frame.idx]
@@ -2342,6 +2488,15 @@ if_arch aarch64
 							a1 &= -4
 							if a0 ~= 0 then
 								if a1 >=u 4 then
+									addr_stack @a0, frame.c2d
+									a1 := sl
+									a2 := t1
+									a3 = 0
+									invoke _adreno_prepare_clear_2d
+									if r0 ~= 0 then
+										goto .clear_2d
+									end
+									t1 = mem64[stack + frame.att_p]
 									a0 = mem64[sl + bt.ResSlot.aux1]
 									a0:32 &= 0xff
 									if a0:32 == bt.Format.RGBA32F then
@@ -2400,7 +2555,7 @@ if_arch aarch64
 												goto .done
 											end
 											t0 = 1
-											mem32[stack + frame.cleared] = t0:32
+											mem32[stack + frame.cleared_cp] = t0:32
 										end
 									elseif a0:32 == bt.Format.RGBA16F then
 										// 8 B/px: seed 2 dwords (f16(r)|f16(g)<<16, f16(b)|f16(a)<<16) then double from seed=2
@@ -2452,7 +2607,7 @@ if_arch aarch64
 												goto .done
 											end
 											t0 = 1
-											mem32[stack + frame.cleared] = t0:32
+											mem32[stack + frame.cleared_cp] = t0:32
 										end
 									elseif a0:32 == bt.Format.RG16F then
 										// 4 B/px: f16(r) | (f16(g) << 16)
@@ -2475,7 +2630,7 @@ if_arch aarch64
 											goto .done
 										end
 										t0 = 1
-										mem32[stack + frame.cleared] = t0:32
+										mem32[stack + frame.cleared_cp] = t0:32
 									else
 										a1 := t1
 										invoke core.pack_clear_color
@@ -2490,12 +2645,13 @@ if_arch aarch64
 											goto .done
 										end
 										t0 = 1
-										mem32[stack + frame.cleared] = t0:32
+										mem32[stack + frame.cleared_cp] = t0:32
 									end
 								end
 							end
 						end
 
+						.next_color:
 						t0:32 = mem32[stack + frame.idx]
 						t0:32 += 1
 						mem32[stack + frame.idx] = t0:32
@@ -2540,7 +2696,18 @@ if_arch aarch64
 							a2 &= -4
 							if a1 ~= 0 then
 								if a2 >=u 4 then
+									addr_stack @a0, frame.c2d
+									a1 := sl
+									a2 = 0
+									a3:32 = mem32[pass + bt.Pass.clear_depth]
+									invoke _adreno_prepare_clear_2d
+									if r0 ~= 0 then
+										goto .clear_2d
+									end
 									addr_stack @a0, frame.stream
+									a1 = mem64[sl + bt.ResSlot.va]
+									a2 = mem64[sl + bt.ResSlot.size]
+									a2 &= -4
 									a3:32 = mem32[pass + bt.Pass.clear_depth]
 									invoke _adreno_emit_gpu_fill_u32
 									if r0 == 0 then
@@ -2548,13 +2715,54 @@ if_arch aarch64
 										goto .done
 									end
 									t0 = 1
-									mem32[stack + frame.cleared] = t0:32
+									mem32[stack + frame.cleared_cp] = t0:32
 								end
 							end
 						end
 					end
 
-					t0:32 = mem32[stack + frame.cleared]
+					goto .sync_clears
+
+					.clear_2d:
+					t0:32 = mem32[stack + frame.cleared_2d]
+					if t0:32 == 0 then
+						addr_stack @a0, frame.stream
+						invoke agfx.emit_clear_2d_init
+						if r0 == 0 then
+							goto .clear_overflow
+						end
+					end
+					addr_stack @a0, frame.stream
+					addr_stack @a1, frame.c2d
+					invoke agfx.emit_clear_2d
+					if r0 == 0 then
+						goto .clear_overflow
+					end
+					t0 = 1
+					mem32[stack + frame.cleared_2d] = t0:32
+					t0:32 = mem32[stack + frame.idx]
+					t1:32 = mem32[stack + frame.cnt]
+					if t0:32 <u t1:32 then
+						goto .next_color
+					end
+
+					.sync_clears:
+					t0:32 = mem32[stack + frame.cleared_2d]
+					if t0:32 ~= 0 then
+						// Publish RB writes even for depth-only and zero-draw passes.
+						addr_stack @a0, frame.stream
+						a1 = pm4r.CCU_FLUSH_COLOR
+						invoke pm4.emit_event_write7_bare
+						if r0 == 0 then
+							goto .clear_overflow
+						end
+						addr_stack @a0, frame.stream
+						invoke pm4.emit_wait_for_idle
+						if r0 == 0 then
+							goto .clear_overflow
+						end
+					end
+					t0:32 = mem32[stack + frame.cleared_cp]
 					if t0:32 ~= 0 then
 						// Drain CP_MEMCPY clear writes and invalidate RB CCU color/depth caches
 						addr_stack @a0, frame.stream
@@ -2589,6 +2797,11 @@ if_arch aarch64
 							r0 = bt.Status.OVERFLOW
 							goto .done
 						end
+					end
+					t0:32 = mem32[stack + frame.cleared_cp]
+					t1:32 = mem32[stack + frame.cleared_2d]
+					t0:32 |= t1:32
+					if t0:32 ~= 0 then
 						t0 = mem64[stack + frame.stream + pm4.Pm4Stream.dwords]
 						t0 <<= 2
 						mem64[cmd + bt.Cmd.cursor] = t0
@@ -2596,6 +2809,9 @@ if_arch aarch64
 					t0 = 1
 					mem32[ps + AdrenoPassState.in_pass] = t0:32
 					r0 = bt.Status.OK
+					goto .done
+					.clear_overflow:
+					r0 = bt.Status.OVERFLOW
 					.done:
 				end
 				ret
@@ -2605,7 +2821,7 @@ if_arch aarch64
 		// Fast pass-scoped dispatch:
 		//   draw 0             -> gfx.emit_draw_ex2 (GFX_FLAG_NO_FLUSH: sets up pass once, NO post-flush!)
 		//   same pipeline 1..N -> gfx.emit_draw_fast (~16..36 dwords, ZERO WFIs, ZERO flushes!) when tex_table_va == 0
-		//   pipeline switch    -> gfx.emit_draw_ex2 (GFX_FLAG_NO_FLUSH | GFX_FLAG_NO_PRE)
+		//   pipeline switch    -> gfx.emit_draw_ex2 (reuse pass-invariant state)
 		draw:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -3091,9 +3307,26 @@ if_arch aarch64
 					end
 					mem32[stack + frame.gd + agfx.GfxDrawDesc.cull_mode] = t0:32
 
-					// Fast path: draw_count > 0 && same pipeline && no texture table -> emit_draw_fast (~16..36 dwords, 0 stalls!)
 					t1:32 = mem32[ps + AdrenoPassState.draw_count]
 					if t1:32 ~= 0 then
+						a1 = mem64[stack + frame.ops_p]
+						a1 += EXT_OFF
+						t1 = mem64[a1 + AdrenoExtState.last_vb_va]
+						if t1 ~= 0 then
+							a2 = mem64[stack + frame.gd + agfx.GfxDrawDesc.vb_gpu_va]
+							if t1 == a2 then
+								t1:32 = mem32[a1 + AdrenoExtState.last_vb_size]
+								a2:32 = mem32[stack + frame.gd + agfx.GfxDrawDesc.vb_size]
+								if t1:32 == a2:32 then
+									t1:32 = mem32[a1 + AdrenoExtState.last_vb_stride]
+									a2:32 = mem32[stack + frame.gd + agfx.GfxDrawDesc.vb_stride]
+									if t1:32 == a2:32 then
+										t0:32 |= agfx.GFX_FLAG_SKIP_VB
+										mem32[stack + frame.gd + agfx.GfxDrawDesc.cull_mode] = t0:32
+									end
+								end
+							end
+						end
 						t0 = mem64[dr + bt.Draw.tex_table_va]
 						if t0 == 0 then
 							t0 = mem64[ps + AdrenoPassState.last_pipe]
@@ -3107,6 +3340,11 @@ if_arch aarch64
 						// Mid-pass pipeline/state switch: omit pre-pass CCU/UCHE/HLSQ wipes!
 						t0:32 = mem32[stack + frame.gd + agfx.GfxDrawDesc.cull_mode]
 						t0:32 |= agfx.GFX_FLAG_NO_PRE
+						t0:32 |= agfx.GFX_FLAG_PIPE_SWITCH
+						t1:32 = mem32[a1 + AdrenoExtState.vp_sc_dirty]
+						if t1:32 == 0 then
+							t0:32 |= agfx.GFX_FLAG_SKIP_VP_SC
+						end
 						mem32[stack + frame.gd + agfx.GfxDrawDesc.cull_mode] = t0:32
 					end
 
@@ -3218,6 +3456,16 @@ if_arch aarch64
 						r0 = bt.Status.OVERFLOW
 						goto .done
 					end
+					a1 = mem64[stack + frame.ops_p]
+					a1 += EXT_OFF
+					t0 = mem64[stack + frame.gd + agfx.GfxDrawDesc.vb_gpu_va]
+					mem64[a1 + AdrenoExtState.last_vb_va] = t0
+					t0:32 = mem32[stack + frame.gd + agfx.GfxDrawDesc.vb_size]
+					mem32[a1 + AdrenoExtState.last_vb_size] = t0:32
+					t0:32 = mem32[stack + frame.gd + agfx.GfxDrawDesc.vb_stride]
+					mem32[a1 + AdrenoExtState.last_vb_stride] = t0:32
+					t0 = 0
+					mem32[a1 + AdrenoExtState.vp_sc_dirty] = t0:32
 					// Mark pass UBO resident for this pipe only after emit succeeds (non-push draws)
 					t0:32 = mem32[stack + frame.is_push]
 					if t0:32 == 0 then
