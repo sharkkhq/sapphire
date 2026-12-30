@@ -228,7 +228,7 @@ opt_thread_jumps:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, cfg @ abi.s1, idx @ abi.s2, st @ abi.s3, chg @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slen: u64, t1_idx: u64, p_idx: u64, p_st: u64, tgt2_ex: u64, sym2: u64, t2_idx: u64, new_ex: u64, br_op: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slen: u64, t1_idx: u64, p_idx: u64, p_st: u64, tgt2_ex: u64, sym2: u64, t2_idx: u64, new_ex: u64, br_op: u64, hop: u64, cur_t: u64), align 16
 			ctx = a0
 			cfg = mem64[ctx + advise.AC_CFG]
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
@@ -338,7 +338,17 @@ opt_thread_jumps:
 			end
 			mem64[stack + frame.t2_idx] = t0
 
-			// Guard 2-step trampoline cycle: skip if first insn at t2_idx jumps back to t1_idx
+			// Guard general trampoline cycles (any length): walk up to 16 unconditional-jump hops from t2_idx;
+			// reject if the chain revisits idx/t1_idx/t2_idx or fails to terminate at a non-trampoline.
+			mem64[stack + frame.cur_t] = t0
+			t0 = 0
+			mem64[stack + frame.hop] = t0
+			.cyc_lp:
+			t0 = mem64[stack + frame.hop]
+			if t0 >=s 16 then
+				goto .nx
+			end
+			t0 = mem64[stack + frame.cur_t]
 			t1 = mem64[stack + frame.slen]
 			while t0 <s t1 do
 				a0 = t0
@@ -350,22 +360,38 @@ opt_thread_jumps:
 							a1 = advise.CF_SIZE
 							t0 *= a1
 							t0 += cfg
-							a1 = mem64[t0 + advise.CF_SUCC0]
-							t1 = mem64[stack + frame.t1_idx]
-							if a1 == t1 then
-								a1 = mem64[t0 + advise.CF_META]
-								a1 &= advise.CFM_UNCOND
-								if a1 ~= 0 then
+							a1 = mem64[t0 + advise.CF_META]
+							a1 &= advise.CFM_UNCOND
+							if a1 ~= 0 then
+								a1 = mem64[t0 + advise.CF_SUCC0]
+								if a1 <s 0 then
+									goto .cyc_ok
+								end
+								if a1 == idx then
 									goto .nx
 								end
+								t1 = mem64[stack + frame.t1_idx]
+								if a1 == t1 then
+									goto .nx
+								end
+								t1 = mem64[stack + frame.t2_idx]
+								if a1 == t1 then
+									goto .nx
+								end
+								mem64[stack + frame.cur_t] = a1
+								t0 = mem64[stack + frame.hop]
+								t0 += 1
+								mem64[stack + frame.hop] = t0
+								goto .cyc_lp
 							end
 						end
-						break
+						goto .cyc_ok
 					end
 				end
 				t0 += 1
 				t1 = mem64[stack + frame.slen]
 			end
+			.cyc_ok:
 
 			// Build safe replacement Expr*: SYM_PRIVATE_LABEL -> make_priv_sym; else require same mod+scope
 			a0 = mem64[stack + frame.sym2]

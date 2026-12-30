@@ -620,7 +620,7 @@ parse_while:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, top_lbl @ abi.s2, exit_lbl @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(grd: ext.ExtGuard, al_entry: u64, al_back: u64, body_lbl: u64, do_rot: u64, grd_refs: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(grd: ext.ExtGuard, al_entry: u64, al_back: u64, body_lbl: u64, do_rot: u64, grd_refs: u64, grd_first: u64), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -689,6 +689,8 @@ parse_while:
 			end
 			t0 = mem64[ctx + ext.EC_ALIAS_REFS]
 			mem64[stack + frame.grd_refs] = t0
+			t0 = mem64[ctx + ext.EC_ALIAS_FIRST]
+			mem64[stack + frame.grd_first] = t0
 
 			a0 = mem64[stack + frame.do_rot]
 			if a0 ~= 0 then
@@ -781,6 +783,8 @@ parse_while:
 				a2 := r0
 				t0 = mem64[stack + frame.grd_refs]
 				mem64[ctx + ext.EC_ALIAS_REFS] = t0
+				t0 = mem64[stack + frame.grd_first]
+				mem64[ctx + ext.EC_ALIAS_FIRST] = t0
 				a0 = ctx
 				addr_stack @a1, frame.grd
 				a3 = line

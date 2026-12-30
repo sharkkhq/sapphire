@@ -1198,6 +1198,9 @@ run_opt_stream:
 		let ctx @ abi.s0, total @ abi.s1, sv_quiet @ abi.s2, calls @ abi.s3, skip @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ac: u8[advise.AC_SIZE], did_inline: u64), align 16
 			invoke opt_facts.analyze_stream_facts
+			t0 = mem64[state + sapphire.ST_OPT_FACTS]
+			t0 |= r0
+			mem64[state + sapphire.ST_OPT_FACTS] = t0
 			skip = 0
 			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
 			t0 &= sapphire.CACHEF_FORCE_ALL_PASSES
@@ -1290,6 +1293,9 @@ run_opt_stream:
 						total += r0
 						// Recompute stream facts after inlining so newly introduced branches/high-regs are not skipped.
 						invoke opt_facts.analyze_stream_facts
+						t0 = mem64[state + sapphire.ST_OPT_FACTS]
+						t0 |= r0
+						mem64[state + sapphire.ST_OPT_FACTS] = t0
 						t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
 						t0 &= sapphire.CACHEF_FORCE_ALL_PASSES
 						if t0 == 0 then
@@ -1318,7 +1324,9 @@ run_opt_stream:
 									skip |= sapphire.OPTSKIP_LOWREG
 								end
 							end
-							mem64[state + sapphire.ST_OPT_SKIPPED] = skip
+							t0 = mem64[state + sapphire.ST_OPT_SKIPPED]
+							t0 |= skip
+							mem64[state + sapphire.ST_OPT_SKIPPED] = t0
 						end
 						goto .pass_lp
 					end
@@ -1361,26 +1369,28 @@ run_opt_stream:
 				goto .pass_lp
 			end
 			// Invert branch-over-jmp (`jcc/b.cc .skip; jmp/b .tgt; .skip:` -> `j!cc/b.!cc .tgt`) under --opt safe & --opt max
-			// Both branch passes require the same fact.
 			t0 = skip
 			t0 &= sapphire.OPTSKIP_BRANCH_INV
-			if t0 ~= 0 then
-				goto .lowreg
-			end
-			a0 = ctx
-			invoke opt_invert_branch_over_jmp
-			if r0 ~= 0 then
-				total += r0
-				goto .pass_lp
-			end
-			// Under --opt max, also run jump threading
-			t0 = mem64[state + sapphire.ST_OPT_LEVEL]
-			if t0 >=u sapphire.OPT_LVL_MAX then
+			if t0 == 0 then
 				a0 = ctx
-				invoke opt_thread_jumps
+				invoke opt_invert_branch_over_jmp
 				if r0 ~= 0 then
 					total += r0
 					goto .pass_lp
+				end
+			end
+			// Under --opt max, also run jump threading (gated independently by OPTSKIP_JUMP_THREAD)
+			t0 = skip
+			t0 &= sapphire.OPTSKIP_JUMP_THREAD
+			if t0 == 0 then
+				t0 = mem64[state + sapphire.ST_OPT_LEVEL]
+				if t0 >=u sapphire.OPT_LVL_MAX then
+					a0 = ctx
+					invoke opt_thread_jumps
+					if r0 ~= 0 then
+						total += r0
+						goto .pass_lp
+					end
 				end
 			end
 			.lowreg:

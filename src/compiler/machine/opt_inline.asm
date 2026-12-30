@@ -710,6 +710,10 @@ _tiny_callee_body:
 					goto .skip
 				end
 				if t0 == sapphire.STMT_ALIGN then
+					t1 = mem64[st + sapphire.SN_ARG2]
+					if t1 ~= sapphire.ALIGN_FILL_NOP then
+						goto .no
+					end
 					goto .skip
 				end
 				if t0 == sapphire.STMT_LABEL then
