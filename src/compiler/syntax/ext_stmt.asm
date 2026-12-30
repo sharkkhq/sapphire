@@ -3207,6 +3207,69 @@ parse_assign:
 				end
 			end
 
+			// Case 1b2d: Portable signed high-half multiply: `d = smulh(a, b)`
+			a0 = cur
+			addr.near @a1, ext_ergo.kw_smulh
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ctx
+				a1 = 1
+				invoke ext_helpers.peek_tok
+				if r0 ~= 0 then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_LPAREN then
+						a0 = ctx
+						a1 = dname
+						a2 = dreg
+						a3 = line
+						invoke ext_ergo.parse_smulh_rhs
+						goto .ret
+					end
+				end
+			end
+
+			// Case 1b2e: Explicit branchless select: `d = select(cond, a, b)`
+			a0 = cur
+			addr.near @a1, ext_ergo.kw_select
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ctx
+				a1 = 1
+				invoke ext_helpers.peek_tok
+				if r0 ~= 0 then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_LPAREN then
+						a0 = ctx
+						a1 = dname
+						a2 = dreg
+						a3 = line
+						invoke ext_ergo.parse_select_rhs
+						goto .ret
+					end
+				end
+			end
+
+			// Case 1b2f: Portable atomic load/RMW: `d = atomic.{load,xadd,xchg,cas}{32,64}(...)`
+			a0 = cur
+			addr.near @a1, ext_ergo.kw_atomic
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ctx
+				a1 = 1
+				invoke ext_helpers.peek_tok
+				if r0 ~= 0 then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_DOT then
+						a0 = ctx
+						a1 = dname
+						a2 = dreg
+						a3 = line
+						invoke ext_ergo.parse_atomic_rhs
+						goto .ret
+					end
+				end
+			end
+
 			// Case 1b3: Portable scalar FP intrinsics: `d = f32_sqrt(s)` / `d = f64_add(a, b)` / `d = f64_cmp_lt(a, b)`
 			a0 = cur
 			invoke ext_alias.fpop_kind

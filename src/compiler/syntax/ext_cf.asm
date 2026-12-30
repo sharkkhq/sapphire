@@ -2803,6 +2803,28 @@ parse_block:
 								goto .stmt_loop
 							end
 						end
+					when sapphire.TOK_COMMA then
+						a0 = ctx
+						a1 = 2
+						invoke ext_helpers.peek_tok
+						if r0 ~= 0 then
+							t0 = mem64[r0 + sapphire.TK_KIND]
+							if t0 == sapphire.TOK_IDENT then
+								a0 = ctx
+								a1 = 3
+								invoke ext_helpers.peek_tok
+								if r0 ~= 0 then
+									t0 = mem64[r0 + sapphire.TK_KIND]
+									if t0 == sapphire.TOK_EQ then
+										a0 = ctx
+										a1 = kw
+										a2 = line
+										invoke ext_ergo.parse_pair_assign
+										goto .stmt_loop
+									end
+								end
+							end
+						end
 					when sapphire.TOK_COLON goto .chk_colon_w32
 					when sapphire.TOK_PLUSEQ, sapphire.TOK_MINUSEQ, sapphire.TOK_STAREQ, sapphire.TOK_AMPEQ, sapphire.TOK_PIPEEQ, sapphire.TOK_NEQ, sapphire.TOK_CARETEQ, sapphire.TOK_SHLEQ, sapphire.TOK_SHREQ, sapphire.TOK_ASHREQ then
 						a0 = t0
@@ -3403,6 +3425,32 @@ parse_block:
 							a0 = ctx
 							a1 = line
 							invoke ext_native.parse_port_cache
+							goto .stmt_loop
+						end
+					end
+				end
+				a0 = kw
+				addr.near @a1, ext_ergo.kw_fence
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = ctx
+					a1 = line
+					invoke ext_ergo.parse_fence
+					goto .stmt_loop
+				end
+				a0 = kw
+				addr.near @a1, ext_ergo.kw_atomic
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = ctx
+					a1 = 1
+					invoke ext_helpers.peek_tok
+					if r0 ~= 0 then
+						t0 = mem64[r0 + sapphire.TK_KIND]
+						if t0 == sapphire.TOK_DOT then
+							a0 = ctx
+							a1 = line
+							invoke ext_ergo.parse_atomic_store
 							goto .stmt_loop
 						end
 					end

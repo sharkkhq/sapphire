@@ -5548,7 +5548,13 @@ region_feature:
 				end
 				result = mem64[entry + 8]
 				arch = mem64[state + sapphire.ST_ARCH]
-				if result == sapphire.CPU_FEAT_ASIMD then
+				if result == (sapphire.CPU_FEAT_ASIMD | sapphire.CPU_FEAT_SSE2) then
+					if arch == sapphire.ARCH_AARCH64 then
+						result = sapphire.CPU_FEAT_ASIMD
+					else
+						result = sapphire.CPU_FEAT_SSE2
+					end
+				elseif result == sapphire.CPU_FEAT_ASIMD then
 					if arch ~= sapphire.ARCH_AARCH64 then
 						result = -1
 					end
@@ -5562,6 +5568,7 @@ region_feature:
 	end
 align 8
 .features:
+	qword kf_simd128 - .features, sapphire.CPU_FEAT_ASIMD | sapphire.CPU_FEAT_SSE2
 	qword kf_asimd - .features, sapphire.CPU_FEAT_ASIMD
 	qword kf_sse2 - .features, sapphire.CPU_FEAT_SSE2
 	qword kf_sse41 - .features, sapphire.CPU_FEAT_SSE41
@@ -5570,6 +5577,7 @@ align 8
 	qword kf_fma3 - .features, sapphire.CPU_FEAT_FMA3
 	qword kf_shani - .features, sapphire.CPU_FEAT_SHANI
 	qword 0, 0
+kf_simd128:   byte "simd128", 0
 kf_asimd:     byte "asimd", 0
 kf_sse2:      byte "sse2", 0
 kf_sse41:     byte "sse41", 0

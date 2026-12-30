@@ -428,6 +428,7 @@ alias emit_direct_match_br = ext_emit.emit_direct_match_br
 alias new_priv = ext_emit.new_priv
 alias place_priv = ext_emit.place_priv
 
+include once "compiler/syntax/ext_ergo.asm" as ext_ergo
 include once "compiler/syntax/ext_stmt.asm" as ext_stmt
 alias parse_guard = ext_stmt.parse_guard
 alias parse_let = ext_stmt.parse_let
