@@ -19,10 +19,13 @@ const octets: [4]u8 = { 255, base * 6, }
 const halves: [2]u16 = { 5, 0xabcd }
 const wide: [2]u64 = { 0, 0xfedcba9876543210 }
 const assert(sizeof(wide) == 16)
+const assert(sizeof(other.shared_values) == 4)
 const negative: [2]i32 = { 0, -12345 }
 const flags_table: [2]bool = { false, true }
-const singles: [2]f32 = { 0.5, -1.25 }
-const doubles: [2]f64 = { 1.0, 2.5 }
+const singles: [2]f32 = { 0.5, -later_single }
+const doubles: [2]f64 = { 1.0, later }
+const later: f64 = 2.5
+const later_single = 1.25
 region text
 const full_words: [2]u32 = { 1, 0xdeadbeef }
 export function verify(i: usize): u64
@@ -124,6 +127,11 @@ import "shared.hydro" as other
 function bad()
 	other.shared_values[1] += 1
 end
+EOF
+reject 'cyclic constant declaration' <<'EOF'
+const tbl: [1]f64 = { first }
+const first: f64 = second
+const second: f64 = first
 EOF
 reject 'too many' <<< 'const tbl: [1]u8 = { 1, 2 }'
 reject 'type mismatch' <<< 'const tbl: [1]bool = { 123 }'

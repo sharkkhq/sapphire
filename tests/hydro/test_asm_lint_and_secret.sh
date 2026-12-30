@@ -16,7 +16,7 @@ expect_err() {
 		echo "FAIL: $label unexpectedly succeeded" >&2
 		exit 1
 	fi
-	if ! grep -qi "empty or comment-only asm" "$TMP/err.txt"; then
+	if ! grep -qi "${3:-empty or comment-only asm}" "$TMP/err.txt"; then
 		echo "FAIL: $label unexpected diagnostic:" >&2
 		cat "$TMP/err.txt" >&2
 		exit 1
@@ -81,6 +81,31 @@ end
 end
 EOF
 expect_err "function target empty asm" "$TMP/empty_target.hydro"
+
+cat > "$TMP/quoted.hydro" <<'EOF'
+region text
+export function quoted(): u64
+	asm [=[
+		byte "/*"
+		byte "\"/*", '/', '*'
+		ret
+	]=]
+end
+end
+EOF
+"$HYDRO" check "$TMP/quoted.hydro"
+
+cat > "$TMP/unclosed.hydro" <<'EOF'
+region text
+export function unclosed(): u64
+	asm [=[
+		ret
+		/*
+	]=]
+end
+end
+EOF
+expect_err "unterminated block comment after ret" "$TMP/unclosed.hydro" 'unterminated block comment'
 
 cat > "$TMP/secret_ok.hydro" <<'EOF'
 module_version 1, 0, 0

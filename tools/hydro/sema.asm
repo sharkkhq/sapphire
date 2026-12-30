@@ -737,6 +737,7 @@ m_contract: byte "invalid function contract", 0
 m_old_local: byte "old(...) may only reference parameters or entry memory", 0
 m_result_param: byte "parameter named 'result' conflicts with 'result' in ensures clause", 0
 m_misplaced_loop_spec: byte "invariant/decreases must appear at the start of a loop body", 0
+m_unclosed_asm_comment: byte "unterminated block comment in asm", 0
 m_empty_asm: byte "empty or comment-only asm block is not allowed", 0
 m_secret_param: byte "secret or secret_mem requires a parameter of this function", 0
 m_secret_gp: byte "secret or secret_mem requires a parameter passed in a GP argument register", 0
@@ -3390,6 +3391,21 @@ check_asm_payload:
 			when 10 then
 				fresh = 1
 				continue
+			when 34, 39 then
+				status = 1
+				fresh = 0
+				while p <u limit do
+					tmp = mem8[p]
+					p += 1
+					if tmp == c then
+						break
+					elseif tmp == 92 then
+						if p <u limit then
+							p += 1
+						end
+					end
+				end
+				continue
 			when 35, 59 goto .line_comment
 			when 47 then
 				if p <u limit then
@@ -3417,11 +3433,15 @@ check_asm_payload:
 									tmp = mem8[p]
 									if tmp == 47 then
 										p += 1
-										break
+										goto .comment_closed
 									end
 								end
 							end
 						end
+						status = 1
+						addr.near @p, m_unclosed_asm_comment
+						goto .invalid
+					.comment_closed:
 						continue
 					end
 				end
@@ -3446,9 +3466,10 @@ check_asm_payload:
 			end
 		end
 		if status == 0 then
+			addr.near @p, m_empty_asm
+		.invalid:
 			frame save abi.lr, align 16
 				node = mem32[node + defs.AstNode.line]
-				addr.near @p, m_empty_asm
 				invoke hsys.diag_err
 			end
 			rv = 0
@@ -5083,24 +5104,53 @@ eval_const_expr:
 				invoke parser.node_ptr
 				t0 = mem32[r0 + defs.AstNode.kind]
 				if t0 == defs.NK_TY_NAME then
-					t0 = mem32[r0 + defs.AstNode.a]
-					if t0 == 0 then
+					s_lval := r0
+					s_rval = mem32[s_lval + defs.AstNode.a]
+					s_kind = 0
+				.size_name:
+					if s_rval ~= 0 then
+						a0 := s_rval
+						invoke parser.node_ptr
+					else
+						r0 := s_lval
+					end
+					if s_kind == 0 then
 						a1 = mem64[r0 + defs.AstNode.len]
 						a0 = mem64[r0 + defs.AstNode.ptr]
 						invoke lookup_sym
-						if r0 ~= 0 then
-							a0 := r0
-							invoke sym_ptr
-							t0 = mem32[r0 + defs.Sym.flags]
-							t0 &= defs.SFLG_STATIC_ARRAY
-							if t0 ~= 0 then
-								r0 = mem32[r0 + defs.Sym.type_id]
-								if r0 ~= 0 then
-									goto .size_type
-								end
+					else
+						a1 = mem64[r0 + defs.AstNode.ptr]
+						a2 = mem64[r0 + defs.AstNode.len]
+						a0 := s_kind
+						invoke interop.lookup_mod_member
+					end
+					if r0 == 0 then
+						goto .size_fallback
+					end
+					s_kind := r0
+					a0 := r0
+					invoke sym_ptr
+					if s_rval ~= 0 then
+						t0 = mem32[r0 + defs.Sym.kind]
+						if t0 ~= defs.SYMK_MODULE then
+							if t0 ~= defs.SYMK_NAMESPACE then
+								goto .size_fallback
 							end
 						end
+						a0 := s_rval
+						invoke parser.node_ptr
+						s_rval = mem32[r0 + defs.AstNode.next]
+						goto .size_name
 					end
+					t0 = mem32[r0 + defs.Sym.flags]
+					t0 &= defs.SFLG_STATIC_ARRAY
+					if t0 ~= 0 then
+						r0 = mem32[r0 + defs.Sym.type_id]
+						if r0 ~= 0 then
+							goto .size_type
+						end
+					end
+				.size_fallback:
 				end
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 invoke resolve_type
@@ -12547,8 +12597,8 @@ align 4
 _typed_const:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
-		let item @ abi.s0, ty @ abi.s1, sign @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let item @ abi.s0, ty @ abi.s1, sign @ abi.s2, saved_ns @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			item := a0
 			ty := a1
 			a0 := ty
@@ -12601,6 +12651,32 @@ _typed_const:
 				t0 = mem32[r0 + defs.Sym.kind]
 				if t0 ~= defs.SYMK_CONST then
 					goto .bad
+				end
+				t0 = mem32[r0 + defs.Sym.flags]
+				t0 &= defs.SFLG_INIT
+				if t0 == 0 then
+					t0 = mem32[r0 + defs.Sym.flags]
+					t0 &= defs.SFLG_EVALUATING
+					if t0 ~= 0 then
+						a0 = mem32[item + defs.AstNode.line]
+						addr.near @a1, m_const_cycle
+						invoke hsys.diag_err
+						r0 = 0
+						goto .done
+					end
+					item := r0
+					a0 = mem32[item + defs.Sym.node_id]
+					if a0 ~= 0 then
+						invoke parser.node_ptr
+						a0 := r0
+						// Resolve the initializer in its declaration's namespace.
+						saved_ns = mem64[state + defs.State.cur_ns_sym]
+						t0 = mem32[item + defs.Sym.slot]
+						mem64[state + defs.State.cur_ns_sym] = t0
+						invoke _layout_const
+						mem64[state + defs.State.cur_ns_sym] = saved_ns
+					end
+					r0 := item
 				end
 				t0 = mem32[r0 + defs.Sym.type_id]
 				if t0 == defs.TY_ID_UNTYPED_FLOAT then
@@ -12720,6 +12796,225 @@ _const_array:
 .invalid: byte "constant array requires [N]T with integer, bool or float elements", 0
 .excess: byte "too many constant array elements", 0
 
+contract _layout_const
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_layout_const:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let s_np @ abi.s0, s_tmp @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(off: u64, fsize: u64, falign: u64), align 16
+			s_np := a0
+			// Forward float references may have already laid out this declaration.
+			t0 = mem32[s_np + defs.AstNode.type_id]
+			if t0 ~= 0 then
+				goto .done
+			end
+			t0 = mem32[s_np + defs.AstNode.op]
+			if t0 ~= 0 then
+				a0 = mem32[s_np + defs.AstNode.a]
+				invoke resolve_type
+				s_tmp := r0
+				a0 := s_np
+				a1 := s_tmp
+				invoke _const_array
+				t0 = 0
+				mem64[stack + frame.off] = t0
+				goto .const_symbol
+			end
+			s_tmp = 0
+			a0:32 = mem32[s_np + defs.AstNode.a]
+			if a0 ~= 0 then
+				invoke resolve_type
+				s_tmp := r0
+				if s_tmp ~= 0 then
+					if s_tmp ~= defs.TY_ID_ERROR then
+						a0 := s_tmp
+						invoke is_int_type
+						if r0 == 0 then
+							a0 := s_tmp
+							invoke type_ptr
+							t0:32 = mem32[r0 + defs.TypeDesc.kind]
+							if t0 ~= defs.TY_BOOL then
+								if t0 ~= defs.TY_ENUM then
+									if t0 ~= defs.TY_FLOAT then
+										a0:32 = mem32[s_np + defs.AstNode.line]
+										addr.near @a1, m_agg_const
+										invoke hsys.diag_err
+										s_tmp = defs.TY_ID_ERROR
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			// Type-check initializer with declared type hint (with SFLG_EVALUATING guard)
+			a0:32 = mem32[s_np + defs.AstNode.d]
+			if a0 ~= 0 then
+				invoke sym_ptr
+				t0:32 = mem32[r0 + defs.Sym.flags]
+				movi @a1, defs.SFLG_EVALUATING
+				t0 |= a1
+				mem32[r0 + defs.Sym.flags] = t0:32
+			end
+			a0:32 = mem32[s_np + defs.AstNode.b]
+			a1 := s_tmp
+			invoke check_expr
+			mem64[stack + frame.fsize] = r0         // expr_tid
+			t0 = 0
+			mem64[stack + frame.off] = t0
+			mem64[stack + frame.falign] = t0
+			if s_tmp ~= 0 then
+				// Declared type present: verify compatibility
+				a0 := s_tmp
+				a1 = mem64[stack + frame.fsize]
+				invoke types_compatible
+				if r0 == 0 then
+					a0:32 = mem32[s_np + defs.AstNode.line]
+					addr.near @a1, m_ty_mismatch
+					invoke hsys.diag_err
+					goto .const_clear_eval
+				end
+				if s_tmp == defs.TY_ID_ERROR then
+					goto .const_clear_eval
+				end
+				a0 = mem32[s_np + defs.AstNode.b]
+				a1 := s_tmp
+				invoke _typed_const
+				mem64[stack + frame.off] = r0
+				goto .const_clear_eval
+			else
+				// Inferred const type from check_expr result
+				t0 = mem64[stack + frame.fsize]
+				if t0 == defs.TY_ID_ERROR then
+					s_tmp = defs.TY_ID_ERROR
+					goto .const_clear_eval
+				elseif t0 == defs.TY_ID_BOOL then
+					s_tmp = defs.TY_ID_BOOL
+					a0:32 = mem32[s_np + defs.AstNode.b]
+					invoke eval_const_expr
+					a0 := r0
+					a1 := s_tmp
+					invoke norm_const_val
+					mem64[stack + frame.off] = r0
+					goto .const_clear_eval
+				elseif t0 == defs.TY_ID_UNTYPED_FLOAT then
+					s_tmp = defs.TY_ID_UNTYPED_FLOAT
+					goto .const_infer_flt
+				elseif t0 == defs.TY_ID_F32 then
+					s_tmp = defs.TY_ID_F32
+					goto .const_infer_flt
+				elseif t0 == defs.TY_ID_F64 then
+					s_tmp = defs.TY_ID_F64
+				.const_infer_flt:
+					a0:32 = mem32[s_np + defs.AstNode.b]
+					invoke parser.node_ptr
+					t0:32 = mem32[r0 + defs.AstNode.kind]
+					if t0 == defs.NK_FLOAT_LIT then
+						if s_tmp == defs.TY_ID_F32 then
+							t0:32 = mem32[r0 + defs.AstNode.a]
+						else
+							if s_tmp == defs.TY_ID_UNTYPED_FLOAT then
+								t0:32 = mem32[r0 + defs.AstNode.a]
+								mem64[stack + frame.falign] = t0
+							end
+							t0 = mem64[r0 + defs.AstNode.val]
+						end
+						mem64[stack + frame.off] = t0
+						goto .const_clear_eval
+					elseif t0 == defs.NK_UNARY then
+						t0:32 = mem32[r0 + defs.AstNode.op]
+						if t0 == defs.OP_NEG then
+							a0:32 = mem32[r0 + defs.AstNode.a]
+							invoke parser.node_ptr
+							t0:32 = mem32[r0 + defs.AstNode.kind]
+							if t0 == defs.NK_FLOAT_LIT then
+								if s_tmp == defs.TY_ID_F32 then
+									t0:32 = mem32[r0 + defs.AstNode.a]
+									movi @a0, 0x80000000
+									t0 ^= a0
+								else
+									if s_tmp == defs.TY_ID_UNTYPED_FLOAT then
+										t0:32 = mem32[r0 + defs.AstNode.a]
+										movi @a1, 0x80000000
+										t0 ^= a1
+										mem64[stack + frame.falign] = t0
+									end
+									t0 = mem64[r0 + defs.AstNode.val]
+									movi @a0, 0x8000000000000000
+									t0 ^= a0
+								end
+								mem64[stack + frame.off] = t0
+								goto .const_clear_eval
+							end
+						end
+					end
+					a0:32 = mem32[s_np + defs.AstNode.line]
+					addr.near @a1, m_not_const
+					invoke hsys.diag_err
+					goto .const_clear_eval
+				elseif t0 == defs.TY_ID_UNTYPED_INT then
+					s_tmp = defs.TY_ID_UNTYPED_INT
+					a0:32 = mem32[s_np + defs.AstNode.b]
+					invoke eval_const_expr
+					mem64[stack + frame.off] = r0
+					goto .const_clear_eval
+				else
+					a0 := t0
+					invoke is_int_type
+					if r0 == 0 then
+						a0 = mem64[stack + frame.fsize]
+						invoke type_ptr
+						t0:32 = mem32[r0 + defs.TypeDesc.kind]
+						if t0 ~= defs.TY_ENUM then
+							a0:32 = mem32[s_np + defs.AstNode.line]
+							addr.near @a1, m_agg_const
+							invoke hsys.diag_err
+							s_tmp = defs.TY_ID_ERROR
+							goto .const_clear_eval
+						end
+					end
+					s_tmp = mem64[stack + frame.fsize]
+					a0:32 = mem32[s_np + defs.AstNode.b]
+					invoke eval_const_expr
+					a0 := r0
+					a1 := s_tmp
+					invoke norm_const_val
+					mem64[stack + frame.off] = r0
+				end
+			end
+			.const_clear_eval:
+			mem32[s_np + defs.AstNode.type_id] = s_tmp:32
+			t0 = mem64[stack + frame.off]
+			mem64[s_np + defs.AstNode.val] = t0
+		.const_symbol:
+			a0:32 = mem32[s_np + defs.AstNode.d]
+			if a0 ~= 0 then
+				invoke sym_ptr
+				mem32[r0 + defs.Sym.type_id] = s_tmp:32
+				t0 = mem64[stack + frame.off]
+				mem64[r0 + defs.Sym.val] = t0
+				if s_tmp == defs.TY_ID_UNTYPED_FLOAT then
+					t0 = mem64[stack + frame.falign]
+					mem64[r0 + defs.Sym.aux] = t0
+				end
+				t0:32 = mem32[r0 + defs.Sym.flags]
+				movi @a1, defs.SFLG_EVALUATING
+				a1 = ~a1
+				t0 &= a1
+				t0 |= defs.SFLG_INIT | defs.SFLG_READONLY
+				mem32[r0 + defs.Sym.flags] = t0:32
+			end
+		.done:
+		end
+		ret
+	end
+
 align 4
 // layout_structs(head_id: arg0): evaluate consts, const asserts, function signatures, imports, emits
 layout_structs:
@@ -12727,7 +13022,7 @@ layout_structs:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let s_cur @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_tmp @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(off: u64, fcur: u64, fcnt: u64, fsize: u64, falign: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(fcur: u64, fcnt: u64, fsize: u64, falign: u64), align 16
             s_cur := a0
         .loop:
             if s_cur == 0 then
@@ -12872,202 +13167,8 @@ layout_structs:
                 a0 := s_cur
                 invoke sh.check_emit
             elseif s_kind == defs.NK_CONST_DECL then
-				t0 = mem32[s_np + defs.AstNode.op]
-				if t0 ~= 0 then
-					a0 = mem32[s_np + defs.AstNode.a]
-					invoke resolve_type
-					s_tmp := r0
-					a0 := s_np
-					a1 := s_tmp
-					invoke _const_array
-					t0 = 0
-					mem64[stack + frame.off] = t0
-					goto .const_symbol
-				end
-                s_tmp = 0
-                a0:32 = mem32[s_np + defs.AstNode.a]
-                if a0 ~= 0 then
-                    invoke resolve_type
-                    s_tmp := r0
-                    if s_tmp ~= 0 then
-                        if s_tmp ~= defs.TY_ID_ERROR then
-                            a0 := s_tmp
-                            invoke is_int_type
-                            if r0 == 0 then
-                                a0 := s_tmp
-                                invoke type_ptr
-                                t0:32 = mem32[r0 + defs.TypeDesc.kind]
-                                if t0 ~= defs.TY_BOOL then
-                                    if t0 ~= defs.TY_ENUM then
-                                        if t0 ~= defs.TY_FLOAT then
-                                            a0:32 = mem32[s_np + defs.AstNode.line]
-                                            addr.near @a1, m_agg_const
-                                            invoke hsys.diag_err
-                                            s_tmp = defs.TY_ID_ERROR
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-                // Type-check initializer with declared type hint (with SFLG_EVALUATING guard)
-                a0:32 = mem32[s_np + defs.AstNode.d]
-                if a0 ~= 0 then
-                    invoke sym_ptr
-                    t0:32 = mem32[r0 + defs.Sym.flags]
-                    movi @a1, defs.SFLG_EVALUATING
-                    t0 |= a1
-                    mem32[r0 + defs.Sym.flags] = t0:32
-                end
-                a0:32 = mem32[s_np + defs.AstNode.b]
-                a1 := s_tmp
-                invoke check_expr
-                mem64[stack + frame.fsize] = r0         // expr_tid
-                t0 = 0
-                mem64[stack + frame.off] = t0
-                mem64[stack + frame.falign] = t0
-                if s_tmp ~= 0 then
-                    // Declared type present: verify compatibility
-                    a0 := s_tmp
-                    a1 = mem64[stack + frame.fsize]
-                    invoke types_compatible
-                    if r0 == 0 then
-                        a0:32 = mem32[s_np + defs.AstNode.line]
-                        addr.near @a1, m_ty_mismatch
-                        invoke hsys.diag_err
-                        goto .const_clear_eval
-                    end
-                    if s_tmp == defs.TY_ID_ERROR then
-                        goto .const_clear_eval
-                    end
-					a0 = mem32[s_np + defs.AstNode.b]
-					a1 := s_tmp
-					invoke _typed_const
-					mem64[stack + frame.off] = r0
-					goto .const_clear_eval
-                else
-                    // Inferred const type from check_expr result
-                    t0 = mem64[stack + frame.fsize]
-                    if t0 == defs.TY_ID_ERROR then
-                        s_tmp = defs.TY_ID_ERROR
-                        goto .const_clear_eval
-                    elseif t0 == defs.TY_ID_BOOL then
-                        s_tmp = defs.TY_ID_BOOL
-                        a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke eval_const_expr
-                        a0 := r0
-                        a1 := s_tmp
-                        invoke norm_const_val
-                        mem64[stack + frame.off] = r0
-                        goto .const_clear_eval
-                    elseif t0 == defs.TY_ID_UNTYPED_FLOAT then
-                        s_tmp = defs.TY_ID_UNTYPED_FLOAT
-                        goto .const_infer_flt
-                    elseif t0 == defs.TY_ID_F32 then
-                        s_tmp = defs.TY_ID_F32
-                        goto .const_infer_flt
-                    elseif t0 == defs.TY_ID_F64 then
-                        s_tmp = defs.TY_ID_F64
-                    .const_infer_flt:
-                        a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke parser.node_ptr
-                        t0:32 = mem32[r0 + defs.AstNode.kind]
-                        if t0 == defs.NK_FLOAT_LIT then
-                            if s_tmp == defs.TY_ID_F32 then
-                                t0:32 = mem32[r0 + defs.AstNode.a]
-                            else
-                                if s_tmp == defs.TY_ID_UNTYPED_FLOAT then
-                                    t0:32 = mem32[r0 + defs.AstNode.a]
-                                    mem64[stack + frame.falign] = t0
-                                end
-                                t0 = mem64[r0 + defs.AstNode.val]
-                            end
-                            mem64[stack + frame.off] = t0
-                            goto .const_clear_eval
-                        elseif t0 == defs.NK_UNARY then
-                            t0:32 = mem32[r0 + defs.AstNode.op]
-                            if t0 == defs.OP_NEG then
-                                a0:32 = mem32[r0 + defs.AstNode.a]
-                                invoke parser.node_ptr
-                                t0:32 = mem32[r0 + defs.AstNode.kind]
-                                if t0 == defs.NK_FLOAT_LIT then
-                                    if s_tmp == defs.TY_ID_F32 then
-                                        t0:32 = mem32[r0 + defs.AstNode.a]
-                                        movi @a0, 0x80000000
-                                        t0 ^= a0
-                                    else
-                                        if s_tmp == defs.TY_ID_UNTYPED_FLOAT then
-                                            t0:32 = mem32[r0 + defs.AstNode.a]
-                                            movi @a1, 0x80000000
-                                            t0 ^= a1
-                                            mem64[stack + frame.falign] = t0
-                                        end
-                                        t0 = mem64[r0 + defs.AstNode.val]
-                                        movi @a0, 0x8000000000000000
-                                        t0 ^= a0
-                                    end
-                                    mem64[stack + frame.off] = t0
-                                    goto .const_clear_eval
-                                end
-                            end
-                        end
-                        a0:32 = mem32[s_np + defs.AstNode.line]
-                        addr.near @a1, m_not_const
-                        invoke hsys.diag_err
-                        goto .const_clear_eval
-                    elseif t0 == defs.TY_ID_UNTYPED_INT then
-                        s_tmp = defs.TY_ID_UNTYPED_INT
-                        a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke eval_const_expr
-                        mem64[stack + frame.off] = r0
-                        goto .const_clear_eval
-                    else
-                        a0 := t0
-                        invoke is_int_type
-                        if r0 == 0 then
-                            a0 = mem64[stack + frame.fsize]
-                            invoke type_ptr
-                            t0:32 = mem32[r0 + defs.TypeDesc.kind]
-                            if t0 ~= defs.TY_ENUM then
-                                a0:32 = mem32[s_np + defs.AstNode.line]
-                                addr.near @a1, m_agg_const
-                                invoke hsys.diag_err
-                                s_tmp = defs.TY_ID_ERROR
-                                goto .const_clear_eval
-                            end
-                        end
-                        s_tmp = mem64[stack + frame.fsize]
-                        a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke eval_const_expr
-                        a0 := r0
-                        a1 := s_tmp
-                        invoke norm_const_val
-                        mem64[stack + frame.off] = r0
-                    end
-                end
-                .const_clear_eval:
-                mem32[s_np + defs.AstNode.type_id] = s_tmp:32
-                t0 = mem64[stack + frame.off]
-                mem64[s_np + defs.AstNode.val] = t0
-			.const_symbol:
-                a0:32 = mem32[s_np + defs.AstNode.d]
-                if a0 ~= 0 then
-                    invoke sym_ptr
-                    mem32[r0 + defs.Sym.type_id] = s_tmp:32
-                    t0 = mem64[stack + frame.off]
-                    mem64[r0 + defs.Sym.val] = t0
-                    if s_tmp == defs.TY_ID_UNTYPED_FLOAT then
-                        t0 = mem64[stack + frame.falign]
-                        mem64[r0 + defs.Sym.aux] = t0
-                    end
-                    t0:32 = mem32[r0 + defs.Sym.flags]
-                    movi @a1, defs.SFLG_EVALUATING
-                    a1 = ~a1
-                    t0 &= a1
-                    t0 |= defs.SFLG_INIT | defs.SFLG_READONLY
-                    mem32[r0 + defs.Sym.flags] = t0:32
-                end
+				a0 := s_np
+				invoke _layout_const
             elseif s_kind == defs.NK_CONST_ASSERT then
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 = defs.TY_ID_BOOL
