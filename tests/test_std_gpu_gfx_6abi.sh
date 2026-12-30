@@ -912,38 +912,53 @@ _start:
 	svc 0
 
 find_pkt4_pair:
-	stp x29, x30, [sp, -32]!
-	str w1, [sp, 16]
-	str x2, [sp, 24]
-	mov w1, 1
-	bl pm4.pkt4_hdr
-	mov w14, w0
-	ldr w15, [sp, 16]
-	ldr x10, [sp, 24]
-	cbz x10, .fp_no
+	// (w0=target_reg, w1=expected_val, x2=total_dwords) -> w0=1 if found, 0 otherwise
+	// Walks PM4 Type-4 (cnt = hdr & 0x7f, base = (hdr >> 8) & 0x7ffff) and Type-7 (cnt = hdr & 0x7fff) packets.
+	cbz x2, .fp_no
 	addr x9, pm4_buf
 	mov x11, 0
-	sub x10, x10, 1
 .fp_lp:
-	cmp x11, x10
+	cmp x11, x2
 	b.hs .fp_no
 	ldr w12, [x9, x11, lsl 2]
-	cmp w12, w14
-	b.ne .fp_nx
-	add x13, x11, 1
-	ldr w12, [x9, x13, lsl 2]
-	cmp w12, w15
+	lsr w13, w12, 28
+	cmp w13, 4
+	b.ne .fp_not4
+	and w14, w12, 0x7f
+	lsr w15, w12, 8
+	movi w16, 0x7ffff
+	and w15, w15, w16
+	cmp w0, w15
+	b.lo .fp_skip4
+	sub w16, w0, w15
+	cmp w16, w14
+	b.hs .fp_skip4
+	add x17, x11, 1
+	add x17, x17, x16
+	cmp x17, x2
+	b.hs .fp_no
+	ldr w13, [x9, x17, lsl 2]
+	cmp w13, w1
 	b.eq .fp_yes
-.fp_nx:
+.fp_skip4:
+	add x11, x11, 1
+	add x11, x11, x14
+	b .fp_lp
+.fp_not4:
+	cmp w13, 7
+	b.ne .fp_step1
+	and w14, w12, 0x7fff
+	add x11, x11, 1
+	add x11, x11, x14
+	b .fp_lp
+.fp_step1:
 	add x11, x11, 1
 	b .fp_lp
 .fp_yes:
 	mov w0, 1
-	ldp x29, x30, [sp], 32
 	ret
 .fp_no:
 	mov w0, 0
-	ldp x29, x30, [sp], 32
 	ret
 
 _text_end:
@@ -1632,7 +1647,7 @@ _start:
 			movi @t0, adrv.GFX_TAG
 			mem64[r0 + bt.ResSlot.aux1] = t0
 
-			// --- Test A (#269): begin_pass with LOAD_CLEAR emits WFI + CCU_INVALIDATE_COLOR + CCU_INVALIDATE_DEPTH + WFI ---
+			// --- Test A (#269): aligned LOAD_CLEAR uses A7xx RB 2D CP_BLIT + [EW7(CCU_FLUSH_COLOR), WFI] ---
 			addr_stack @a0, frame.pass
 			a1 = bt.Pass.SIZE
 			invoke smem.zero
@@ -1658,7 +1673,20 @@ _start:
 				goto .fail
 			end
 
-			// Verify tail of begin_pass IB: [WFI, EVENT_WRITE7(CCU_INV_COL), EVENT_WRITE7(CCU_INV_DEP), WFI]
+			// Verify CP_BLIT packet present and tail is [EW7(CCU_FLUSH_COLOR), WFI] (3 dwords)
+			a0 = pm4r.CP_BLIT
+			a1 = 1
+			invoke pm4.pkt7_hdr
+			a3:32 = r0:32
+			addr.near @a0, ib_buf
+			a1 = 0
+			a2 := end_dw
+			invoke find_u32
+			if r0 <s 0 then
+				a0 = 3
+				goto .fail
+			end
+
 			a0 = pm4r.CP_WAIT_FOR_IDLE
 			a1 = 0
 			invoke pm4.pkt7_hdr
@@ -1668,7 +1696,60 @@ _start:
 			invoke pm4.pkt7_hdr
 			mem32[stack + frame.hdr_ccu_c] = r0:32
 
-			// Tail is 6 dwords: [end_dw-6]=WFI, [end_dw-5]=EW7, [end_dw-4]=CCU_INV_COL, [end_dw-3]=EW7, [end_dw-2]=CCU_INV_DEP, [end_dw-1]=WFI
+			addr.near @a0, ib_buf
+			t0 := end_dw
+			t0 -= 3
+			t0 <<= 2
+			a0 += t0
+			t1:32 = mem32[stack + frame.hdr_ccu_c]
+			t0:32 = mem32[a0 + 0]
+			if t0:32 ~= t1:32 then
+				a0 = 4
+				goto .fail
+			end
+			t0:32 = mem32[a0 + 4]
+			if t0:32 ~= pm4r.CCU_FLUSH_COLOR then
+				a0 = 5
+				goto .fail
+			end
+			t1:32 = mem32[stack + frame.hdr_wfi]
+			t0:32 = mem32[a0 + 8]
+			if t0:32 ~= t1:32 then
+				a0 = 6
+				goto .fail
+			end
+
+			// --- Test A2 (#269): CP-fallback LOAD_CLEAR (unaligned pitch) still emits [WFI, EW7(CCU_INV_COL), EW7(CCU_INV_DEP), WFI] ---
+			addr_stack @a0, frame.cmd
+			invoke adrv.end_pass
+			if r0 ~= bt.Status.OK then
+				a0 = 7
+				goto .fail
+			end
+			t0 = 0
+			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
+			// Temporarily mark color & depth pitch as non-64B-aligned (260B) to force CP_MEMCPY fallback
+			addr.near @a0, res_tbl
+			a1 := h_col
+			a2 = bt.ResKind.TEXTURE
+			invoke bcore.table_get
+			movi @t0, (260 << 32) | (64 << 16) | 64
+			mem64[r0 + bt.ResSlot.aux0] = t0
+			addr.near @a0, res_tbl
+			a1 := h_dep
+			a2 = bt.ResKind.TEXTURE
+			invoke bcore.table_get
+			movi @t0, (260 << 32) | (64 << 16) | 64
+			mem64[r0 + bt.ResSlot.aux0] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke adrv.begin_pass
+			if r0 ~= bt.Status.OK then
+				a0 = 8
+				goto .fail
+			end
+			end_dw = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			end_dw >>= 2
 			addr.near @a0, ib_buf
 			t0 := end_dw
 			t0 -= 6
@@ -1706,6 +1787,26 @@ _start:
 				a0 = 8
 				goto .fail
 			end
+			// Restore 256B pitch for Test B/C draws
+			addr.near @a0, res_tbl
+			a1 := h_col
+			a2 = bt.ResKind.TEXTURE
+			invoke bcore.table_get
+			movi @t0, (256 << 32) | (64 << 16) | 64
+			mem64[r0 + bt.ResSlot.aux0] = t0
+			addr.near @a0, res_tbl
+			a1 := h_dep
+			a2 = bt.ResKind.TEXTURE
+			invoke bcore.table_get
+			movi @t0, (256 << 32) | (64 << 16) | 64
+			mem64[r0 + bt.ResSlot.aux0] = t0
+			addr_stack @a0, frame.cmd
+			invoke adrv.end_pass
+			t0 = 0
+			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke adrv.begin_pass
 
 			// --- Test B (#273): Independent Stage.VERTEX vs Stage.FRAGMENT constants ---
 			t0 = 0

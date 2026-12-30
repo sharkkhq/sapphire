@@ -3,6 +3,7 @@
 
 module_version 1, 0, 0
 
+BLIT_OP_SCALE = 3
 BLIT_OP_SCALE_2D = 0x2a
 CACHE_CLEAN = 0x31
 CACHE_FLUSH7 = 0x32

@@ -82,12 +82,30 @@ export struct GfxDrawState
 end
 const assert(sizeof(GfxDrawState) == 64)
 
+// Caller-supplied A7xx 2D solid-fill destination (48 bytes)
+export struct GfxClear2dDesc
+	dst_gpu_va: u64 // +0   64B-aligned destination GPU VA
+	pitch:      u32 // +8   row stride in bytes (64B multiple, >= 64)
+	width:      u32 // +12  width in pixels (1..16384)
+	height:     u32 // +16  height in pixels (1..16384)
+	color_fmt:  u32 // +20  a6xx_format
+	color_swap: u32 // +24  0=WZYX, 1=WXYZ, 2=ZYXW, 3=XYZW
+	tile_mode:  u32 // +28  0=TILE6_LINEAR, 3=TILE6_3
+	clear_dw0:  u32 // +32  RB_A2D_CLEAR_COLOR_DW0
+	clear_dw1:  u32 // +36  RB_A2D_CLEAR_COLOR_DW1
+	clear_dw2:  u32 // +40  RB_A2D_CLEAR_COLOR_DW2
+	clear_dw3:  u32 // +44  RB_A2D_CLEAR_COLOR_DW3
+end
+const assert(sizeof(GfxClear2dDesc) == 48)
+
 // Additional A7xx formats & MRT1 register offsets (Mesa 25.3 a6xx_enums.xml / a6xx.xml)
 export const FMT6_8_UNORM: u32 = 0x03
 export const FMT6_8_8_8_8_SNORM: u32 = 0x32
+export const FMT6_16_16_FLOAT: u32 = 0x45
 export const FMT6_32_FLOAT: u32 = 0x4a
 export const FMT6_32_UINT: u32 = 0x4b
 export const FMT6_16_16_16_16_FLOAT: u32 = 0x62
+export const FMT6_32_32_32_32_FLOAT: u32 = 0x82
 export const FMT6_DXT1: u32 = 0xb3
 export const FMT6_DXT5: u32 = 0xb5
 export const FMT6_RGTC1: u32 = 0xb6
@@ -111,6 +129,9 @@ export const SP_FS_MRT_1: u32 = 0xa997
 export const GFX_FLAG_NO_FLUSH: u32 = 1 << 8
 export const GFX_FLAG_NO_PRE: u32 = 1 << 9
 export const GFX_FLAG_IDX16: u32 = 1 << 10
+export const GFX_FLAG_PIPE_SWITCH: u32 = 1 << 11
+export const GFX_FLAG_SKIP_VB: u32 = 1 << 12
+export const GFX_FLAG_SKIP_VP_SC: u32 = 1 << 13
 
 region text
 
@@ -513,7 +534,7 @@ export function emit_draw_ex2(stream: *pm4.Pm4Stream, desc: *const GfxDrawDesc, 
 	end
 
 	local cull_raw: u32 = desc.cull_mode
-	if (cull_raw & (~0x703 as u32)) ~= 0 then
+	if (cull_raw & (~0x3f03 as u32)) ~= 0 then
 		return 0
 	end
 	if (cull_raw & 3) > 2 then
@@ -543,6 +564,13 @@ export function emit_draw_ex2(stream: *pm4.Pm4Stream, desc: *const GfxDrawDesc, 
 	end
 
 	local ok: u64 = 1
+	local pipe_sw: u32 = cull_raw & GFX_FLAG_PIPE_SWITCH
+	local skip_vb: u32 = cull_raw & GFX_FLAG_SKIP_VB
+	local skip_vp: u32 = 0
+	if pipe_sw ~= 0 and (cull_raw & GFX_FLAG_SKIP_VP_SC) ~= 0 then
+		skip_vp = 1
+	end
+	local regs: [16]u32
 
 	// 1. Direct sysmem render pass preamble (skippable mid-pass via GFX_FLAG_NO_PRE)
 	if (cull_raw & GFX_FLAG_NO_PRE) == 0 then
@@ -563,290 +591,25 @@ export function emit_draw_ex2(stream: *pm4.Pm4Stream, desc: *const GfxDrawDesc, 
 		ok = ok & pm4.emit_pkt7_1(stream, pm4r.CP_SET_MODE as u32, 0)
 	end
 
-	// 2. Direct sysmem binning & render control (A7xx)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_BIN_CONTROL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_BIN_CONTROL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_UNKNOWN_8811_OFFSET as u32, 0x10)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_UNKNOWN_8812_OFFSET as u32, 0x3ff)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_UNKNOWN_88F0_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_UNKNOWN_8E06_OFFSET as u32, 0x02080000)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_CCU_CNTL_OFFSET as u32, (2 << 2) | (3 << 5))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_BLIT_CLEAR_MODE_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_CCU_CNTL2_OFFSET as u32, 0x180 << 23)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_MODE_CONTROL_OFFSET as u32, 5)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_WINDOW_OFFSET_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_WINDOW_OFFSET2_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_WINDOW_OFFSET_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_TP_WINDOW_OFFSET_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_PS_2D_WINDOW_OFFSET_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_TP_RAS_MSAA_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_TP_DEST_MSAA_CNTL_OFFSET as u32, 4)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_ADD_OFFSET_OFFSET as u32, 1)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_MODE_CNTL_OFFSET as u32, 0x3f)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_UNKNOWN_8E09_OFFSET as u32, 4)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_UNKNOWN_8007_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_ALPHA_CONTROL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_MODE_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_RENDER_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_RENDER_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SC_CNTL_OFFSET as u32, 2)
-
-	// Disable LRZ, FSR, MSAA (1x), dither, sRGB, sample counting
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_RAS_MSAA_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_DEST_MSAA_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_RAS_MSAA_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEST_MSAA_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_LRZ_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_LRZ_CNTL2_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_LRZ_DEPTH_BUFFER_INFO_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_LRZ_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_FSR_CONFIG_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FSR_CONFIG_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_FSR_CONFIG_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_SAMPLE_COUNT_CONTROL_OFFSET as u32, 1)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DITHER_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_DITHER_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_SRGB_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_SRGB_CNTL_OFFSET as u32, 0)
-
-	// 3. Hardware 3D Viewport & Scissors
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_CNTL_OFFSET as u32, 1 << 6)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_GUARDBAND_CLIP_ADJ_OFFSET as u32, 0)
-
-	local vp_x: u32 = 0
-	local vp_y: u32 = 0
-	local vp_w: u32 = width
-	local vp_h: u32 = height
-	if (st as u64) ~= 0 and st.vp_w ~= 0 and st.vp_h ~= 0 then
-		vp_x = st.vp_x
-		vp_y = st.vp_y
-		vp_w = st.vp_w
-		vp_h = st.vp_h
-	end
-	local half_w: f32 = (vp_w as f32) * 0.5
-	local xoff_f: f32 = half_w + (vp_x as f32)
-	local half_h: f32 = (vp_h as f32) * 0.5
-	local yoff_f: f32 = half_h + (vp_y as f32)
-
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_VPORT_XOFFSET_0 as u32, _f32_bits(xoff_f))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_VPORT_XSCALE_0 as u32, _f32_bits(half_w))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_VPORT_YOFFSET_0 as u32, _f32_bits(yoff_f))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_VPORT_YSCALE_0 as u32, _f32_bits(half_h) ^ 0x80000000)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_VPORT_ZOFFSET_0 as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_VPORT_ZSCALE_0 as u32, 0x3f800000)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_Z_CLAMP_MIN_0 as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CL_Z_CLAMP_MAX_0 as u32, 0x3f800000)
-
-	local max_x: u32 = width - 1
-	local max_y: u32 = height - 1
-	local tl_xy: u32 = 0
-	local br_xy: u32 = max_x | (max_y << 16)
-	if (st as u64) ~= 0 and st.sc_w ~= 0 and st.sc_h ~= 0 then
-		local sx: i32 = st.sc_x
-		if sx < 0 then
-			sx = 0
-		end
-		local sxu: u32 = sx as u32
-		if sxu > max_x then
-			sxu = max_x
-		end
-		local sy: i32 = st.sc_y
-		if sy < 0 then
-			sy = 0
-		end
-		local syu: u32 = sy as u32
-		if syu > max_y then
-			syu = max_y
-		end
-		tl_xy = sxu | (syu << 16)
-		local bx: u32 = sxu + st.sc_w - 1
-		if bx > max_x then
-			bx = max_x
-		end
-		local by: u32 = syu + st.sc_h - 1
-		if by > max_y then
-			by = max_y
-		end
-		br_xy = bx | (by << 16)
-	end
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SC_WINDOW_SCISSOR_TL_OFFSET as u32, tl_xy)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SC_WINDOW_SCISSOR_BR_OFFSET as u32, br_xy)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SC_VIEWPORT_SCISSOR_TL_0 as u32, tl_xy)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SC_VIEWPORT_SCISSOR_BR_0 as u32, br_xy)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SC_SCREEN_SCISSOR_TL_0 as u32, tl_xy)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SC_SCREEN_SCISSOR_BR_0 as u32, br_xy)
-
-	local su_cntl: u32 = 0
-	local cm: u32 = cull_raw & 3
-	if cm == 1 then
-		su_cntl = 2
-	elseif cm == 2 then
-		su_cntl = 1
-	end
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_CNTL_OFFSET as u32, su_cntl)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_CONSERVATIVE_RAS_CNTL_OFF as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_DGEN_SU_CONSERVATIVE_RAS_CNTL as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_RASTER_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_RASTER_CNTL_V2_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_POLYGON_MODE_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_POLYGON_MODE2_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_UNKNOWN_8110_OFFSET as u32, 2)
-
-	// 4. Disable unused shader stages (HS, DS, GS)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_HS_CONFIG_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_HS_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_DS_CONFIG_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_DS_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_GS_CONFIG_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_GS_CNTL_OFFSET as u32, 0)
-
-	// 5. Vertex Fetch & Decode (VFD)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_0_OFFSET as u32, 1 | (nattrs << 8))
-	// VFD vertex ID -> r3.y, instance ID -> r3.x, after the three vec4 attributes.
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_1_OFFSET as u32, 0xfcfc0c0d)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_2_OFFSET as u32, 0x0000fcfc)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_3_OFFSET as u32, 0xfcfcfcfc)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_4_OFFSET as u32, 0xfc)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_5_OFFSET as u32, 0xfcfc)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_6_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_INDEX_OFFSET_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_INSTANCE_START_OFFSET_OFFSET as u32, 0)
-
-	ok = ok & pm4.emit_pkt4_reg2(stream, r3d.VFD_FETCH_0_BASE as u32, desc.vb_gpu_va)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_FETCH_0_SIZE as u32, desc.vb_size)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_FETCH_0_STRIDE as u32, desc.vb_stride)
-
-	local vfd_f4: u32 = ((r3d.FMT6_32_32_32_32_FLOAT as u32) << 20) | (1 << 30) | (1 << 31)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DECODE_0_INSTR as u32, vfd_f4)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DECODE_0_STEP_RATE as u32, 1)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DECODE_1_INSTR as u32, (16 << 5) | vfd_f4)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DECODE_1_STEP_RATE as u32, 1)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DEST_CNTL_0 as u32, 0xf | (0 << 4))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DEST_CNTL_1 as u32, 0xf | (4 << 4))
-	if nattrs == 3 then
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DECODE_2_INSTR as u32, (32 << 5) | vfd_f4)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DECODE_2_STEP_RATE as u32, 1)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DEST_CNTL_2 as u32, 0xf | (8 << 4))
-	end
-
-	// 6. Vertex Shader (SP_VS_*) + VPC Linkage
-	local vs_ctrl0: u32 = ((vs_fr & 0x3f) << 7) | ((vs_bs & 0x7e) << 13) | (1 << 20)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_CTRL_REG0_OFFSET as u32, vs_ctrl0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_OBJ_FIRST_EXEC_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg2(stream, r3d.SP_VS_OBJ_START_OFFSET as u32, desc.vs_gpu_va)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_PVT_MEM_PARAM_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg2(stream, r3d.SP_VS_PVT_MEM_ADDR_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_PVT_MEM_SIZE_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_PVT_MEM_HW_STACK_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_VGPR_CONFIG_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_CONFIG_OFFSET as u32, 0x100)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_INSTRLEN_OFFSET as u32, desc.vs_instrlen)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_VS_CNTL_OFFSET as u32, (((vs_cv4 + 3) >> 2) & 0xff) | 0x100)
-
-	local vs_out_cnt: u32 = 2
-	if nvars == 4 then
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_OUT_0 as u32, (20 | (0xf << 8)) | ((16 | (0xf << 8)) << 16))
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_VPC_DST_0 as u32, 0 | (4 << 8))
-		vs_out_cnt = 2
-	else
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_OUT_0 as u32, (20 | (0xf << 8)) | ((24 | (0xf << 8)) << 16))
-		if nvars == 8 then
-			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_OUT_1 as u32, 16 | (0xf << 8))
-			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_VPC_DST_0 as u32, 0 | (4 << 8) | (8 << 16))
-			vs_out_cnt = 3
-		elseif nvars == 12 then
-			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_OUT_1 as u32, (28 | (0xf << 8)) | ((16 | (0xf << 8)) << 16))
-			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_VPC_DST_0 as u32, 0 | (4 << 8) | (8 << 16) | (12 << 24))
-			vs_out_cnt = 4
-		else
-			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_OUT_1 as u32, (28 | (0xf << 8)) | ((32 | (0xf << 8)) << 16))
-			ok = ok & pm4.emit_pkt4_reg1(stream, (r3d.SP_VS_OUT_1 as u32) + 1, 16 | (0xf << 8))
-			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_VPC_DST_0 as u32, 0 | (4 << 8) | (8 << 16) | (12 << 24))
-			ok = ok & pm4.emit_pkt4_reg1(stream, (r3d.SP_VS_VPC_DST_0 as u32) + 1, 16)
-			vs_out_cnt = 5
-		end
-	end
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_PRIMITIVE_CNTL_OFFSET as u32, vs_out_cnt)
-
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_PRIMITIVE_CNTL_0_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_PRIMITIVE_CNTL_0_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_PACK_OFFSET as u32, (nvars + 4) | (nvars << 8) | (0xff << 16))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_VS_OUT_CNTL_OFFSET as u32, nvars + 4)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_CLIP_CNTL_OFFSET as u32, 0x00ffff00)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_CLIP_CNTL_V2_OFFSET as u32, 0x00ffff00)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_VS_CL_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_LAYER_CNTL_OFFSET as u32, 0x00ffffff)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_LAYER_CNTL_V2_OFFSET as u32, 0x00ffffff)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_VS_LAYER_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_CNTL_0_OFFSET as u32, nvars | (0xff << 8) | (1 << 16) | (0xff << 24))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_PS_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VARYING_INTERP_0 as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VARYING_PS_REPL_0 as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VAR_DISABLE_0 as u32, (0xffffffff as u32) << nvars)
-	ok = ok & pm4.emit_pkt4_reg1(stream, (r3d.VPC_VAR_DISABLE_0 as u32) + 1, 0xffffffff)
-	ok = ok & pm4.emit_pkt4_reg1(stream, (r3d.VPC_VAR_DISABLE_0 as u32) + 2, 0xffffffff)
-	ok = ok & pm4.emit_pkt4_reg1(stream, (r3d.VPC_VAR_DISABLE_0 as u32) + 3, 0xffffffff)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_SO_DISABLE_OFFSET as u32, 1)
-
-	// 7. Fragment Shader (SP_FS_*, HLSQ_CONTROL_*, GRAS_CNTL, RB_RENDER_CONTROL0)
-	local fs_ctrl0: u32 = ((fs_fr & 0x3f) << 7) | ((fs_bs & 0x7e) << 13) | (1 << 31) | (1 << 24) | (1 << 22) | (1 << 20)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_CTRL_REG0_OFFSET as u32, fs_ctrl0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_OBJ_FIRST_EXEC_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg2(stream, r3d.SP_FS_OBJ_START_OFFSET as u32, desc.fs_gpu_va)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_PVT_MEM_PARAM_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg2(stream, r3d.SP_FS_PVT_MEM_ADDR_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_PVT_MEM_SIZE_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_PVT_MEM_HW_STACK_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_VGPR_CONFIG_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_PS_ALIASED_COMPONENTS_CTRL as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_PS_ALIASED_COMPONENTS as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_FS_UNKNOWN_A9AA_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_PREFETCH_CNTL_OFFSET as u32, (0x1ff << 6) | (0x1ff << 16))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_UNKNOWN_A9AE_OFFSET as u32, 2 | (1 << 8) | (1 << 9))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_CONFIG_OFFSET as u32, 0x100 | (tcnt << 9) | (tcnt << 17))
-
-	if tcnt ~= 0 then
-		ok = ok & emit_tex_state(stream, ext)
-	end
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_INSTRLEN_OFFSET as u32, desc.fs_instrlen)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_FS_CNTL_OFFSET as u32, (((fs_cv4 + 3) >> 2) & 0xff) | 0x100)
-
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_FS_CNTL_0_OFFSET as u32, 1 | (1 << 1))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_CONTROL_1_REG_OFFSET as u32, 7)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_CONTROL_2_REG_OFFSET as u32, 0xfcfcfcfc)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_CONTROL_3_REG_OFFSET as u32, 0xfcfcfc00)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_CONTROL_4_REG_OFFSET as u32, 0xfcfcfcfc)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_CONTROL_5_REG_OFFSET as u32, 0xfcfc)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_CNTL_OFFSET as u32, 1)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_RENDER_CONTROL0_OFFSET as u32, 1 | (1 << 10))
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_RENDER_CONTROL1_OFFSET as u32, 0)
-
-	// 8. Color Output (MRT0 + optional MRT1, or disabled for depth-only)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_OUTPUT_CNTL0_OFFSET as u32, 0xfcfcfc00)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_FS_OUTPUT_CNTL0_OFFSET as u32, 0)
-
-	if cswap == 0xffffffff then
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_OUTPUT_CNTL1_OFFSET as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_FS_OUTPUT_CNTL1_OFFSET as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_RENDER_COMPONENTS_OFFSET as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_RENDER_COMPONENTS_OFFSET as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_BLEND_CNTL_OFFSET as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_BLEND_CNTL_OFFSET as u32, 0xffff << 16)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_CONTROL_0 as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_BUF_INFO_0 as u32, 0)
-	else
-		local mrt1_fmt: u32 = 0
+	// Precompute dynamic color/blend/depth state used by both full setup and pipe_sw
+	local mrt1_fmt: u32 = 0
+	local mrt_cnt: u32 = 0
+	local rc_mask: u32 = 0
+	local sp_bl: u32 = 0
+	local rb_bl: u32 = 0xffff << 16
+	local mrt0_ctrl: u32 = 0
+	local bl_ctrl: u32 = 0
+	local buf_info0: u32 = 0
+	local sp_mrt0: u32 = 0
+	if cswap ~= 0xffffffff then
 		if (st as u64) ~= 0 then
 			mrt1_fmt = st.mrt1_fmt
 		end
-		local mrt_cnt: u32 = 1
+		mrt_cnt = 1
 		if mrt1_fmt ~= 0 then
 			mrt_cnt = 2
 		end
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_OUTPUT_CNTL1_OFFSET as u32, mrt_cnt)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_FS_OUTPUT_CNTL1_OFFSET as u32, mrt_cnt)
-
-		local rc_mask: u32 = 0xf
+		rc_mask = 0xf
 		if cswap == 3 then
 			rc_mask = 0x1
 		end
@@ -857,39 +620,27 @@ export function emit_draw_ex2(stream: *pm4.Pm4Stream, desc: *const GfxDrawDesc, 
 				rc_mask = rc_mask | 0xf0
 			end
 		end
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_RENDER_COMPONENTS_OFFSET as u32, rc_mask)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_RENDER_COMPONENTS_OFFSET as u32, rc_mask)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_OUTPUT_0 as u32, 4)
-
-		local sp_mrt0: u32 = r3d.FMT6_8_8_8_8_UNORM as u32
+		sp_mrt0 = r3d.FMT6_8_8_8_8_UNORM as u32
 		if cswap == 3 then
 			sp_mrt0 = FMT6_32_UINT | SP_FS_MRT_COLOR_UINT
 		end
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_MRT_0 as u32, sp_mrt0)
-
 		local blend_m: u32 = 0
 		if cswap ~= 3 and (st as u64) ~= 0 then
 			blend_m = st.blend
 		end
-		local sp_bl: u32 = 1 << 8
-		local rb_bl: u32 = (0xffff << 16) | (1 << 8)
+		sp_bl = 1 << 8
+		rb_bl = (0xffff << 16) | (1 << 8)
 		if blend_m ~= 0 then
 			sp_bl = sp_bl | 1
 			rb_bl = rb_bl | 1
 		end
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_BLEND_CNTL_OFFSET as u32, sp_bl)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_BLEND_CNTL_OFFSET as u32, rb_bl)
-
-		local mrt0_ctrl: u32 = 0xf << 7
+		mrt0_ctrl = 0xf << 7
 		if cswap == 3 then
 			mrt0_ctrl = 0x1 << 7
 		end
 		if blend_m ~= 0 then
 			mrt0_ctrl = mrt0_ctrl | 3
 		end
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_CONTROL_0 as u32, mrt0_ctrl)
-
-		local bl_ctrl: u32 = 0
 		if blend_m == 1 then
 			bl_ctrl = 0x07010706
 		elseif blend_m == 2 then
@@ -897,47 +648,16 @@ export function emit_draw_ex2(stream: *pm4.Pm4Stream, desc: *const GfxDrawDesc, 
 		elseif blend_m == 3 then
 			bl_ctrl = 0x01010106
 		end
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_BLEND_CONTROL_0 as u32, bl_ctrl)
-
-		local buf_info0: u32 = (r3d.FMT6_8_8_8_8_UNORM as u32) | (cswap << 13)
+		buf_info0 = (r3d.FMT6_8_8_8_8_UNORM as u32) | (cswap << 13)
 		if cswap == 3 then
 			buf_info0 = FMT6_32_UINT
 		end
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_BUF_INFO_0 as u32, buf_info0)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_PITCH_0 as u32, desc.color_pitch >> 6)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_ARRAY_PITCH_0 as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg2(stream, r3d.RB_MRT_BASE_0 as u32, desc.color_gpu_va)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_BASE_GMEM_0 as u32, 0)
-
-		if mrt1_fmt ~= 0 then
-			ok = ok & pm4.emit_pkt4_reg1(stream, SP_FS_OUTPUT_1, 8)
-			local sp_mrt1: u32 = r3d.FMT6_8_8_8_8_UNORM as u32
-			local ctrl1: u32 = 0xf << 7
-			local bi1: u32 = r3d.FMT6_8_8_8_8_UNORM as u32
-			if mrt1_fmt == 2 then
-				bi1 = bi1 | (1 << 13)
-			elseif mrt1_fmt == 5 then
-				sp_mrt1 = FMT6_32_UINT | SP_FS_MRT_COLOR_UINT
-				ctrl1 = 0x1 << 7
-				bi1 = FMT6_32_UINT
-			end
-			ok = ok & pm4.emit_pkt4_reg1(stream, SP_FS_MRT_1, sp_mrt1)
-			ok = ok & pm4.emit_pkt4_reg1(stream, RB_MRT_CONTROL_1, ctrl1)
-			ok = ok & pm4.emit_pkt4_reg1(stream, RB_MRT_BLEND_CONTROL_1, 0)
-			ok = ok & pm4.emit_pkt4_reg1(stream, RB_MRT_BUF_INFO_1, bi1)
-			ok = ok & pm4.emit_pkt4_reg1(stream, RB_MRT_PITCH_1, st.mrt1_pitch >> 6)
-			ok = ok & pm4.emit_pkt4_reg1(stream, RB_MRT_ARRAY_PITCH_1, 0)
-			ok = ok & pm4.emit_pkt4_reg2(stream, RB_MRT_BASE_1, st.mrt1_gpu_va)
-			ok = ok & pm4.emit_pkt4_reg1(stream, RB_MRT_BASE_GMEM_1, 0)
-		end
 	end
 
-	// 9. Optional Hardware Z32_FLOAT Depth Buffer
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_STENCIL_CONTROL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_STENCIL_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEPTH_PLANE_CNTL_OFFSET as u32, 0)
-	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_DEPTH_PLANE_CNTL_OFFSET as u32, 0)
-
+	local zcntl: u32 = 0
+	local gras_zcntl: u32 = 0
+	local rb_zinfo: u32 = r3d.DEPTH6_NONE as u32
+	local gras_zinfo: u32 = r3d.DEPTH6_NONE as u32
 	if dva ~= 0 then
 		local zfunc: u32 = r3d.FUNC_LESS as u32
 		local zwrite: u32 = 1
@@ -960,20 +680,502 @@ export function emit_draw_ex2(stream: *pm4.Pm4Stream, desc: *const GfxDrawDesc, 
 				zfunc = r3d.FUNC_NEVER as u32
 			end
 		end
-		local zcntl: u32 = 1 | (1 << 6) | (zwrite << 1) | (zfunc << 2)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEPTH_CNTL_OFFSET as u32, zcntl)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_DEPTH_CNTL_OFFSET as u32, 1)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEPTH_BUFFER_INFO_OFFSET as u32, (r3d.DEPTH6_32 as u32) | (3 << 5))
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_DEPTH_BUFFER_INFO_OFFSET as u32, r3d.DEPTH6_32 as u32)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEPTH_BUFFER_PITCH_OFFSET as u32, desc.depth_pitch >> 6)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEPTH_BUFFER_ARRAY_PITCH_OFFSET as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg2(stream, r3d.RB_DEPTH_BUFFER_BASE_OFFSET as u32, dva)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEPTH_BUFFER_BASE_GMEM_OFFSET as u32, 0)
+		zcntl = 1 | (1 << 6) | (zwrite << 1) | (zfunc << 2)
+		gras_zcntl = 1
+		rb_zinfo = (r3d.DEPTH6_32 as u32) | (3 << 5)
+		gras_zinfo = r3d.DEPTH6_32 as u32
+	end
+
+	// 2. Pass-invariant GRAS/RB/PC/VPC/SP/TP/HS/DS/GS state (skipped on mid-pass pipe switch)
+	if pipe_sw == 0 then
+		// 0x8000..0x8001: GRAS_CL_CNTL, GRAS_VS_CL_CNTL
+		regs[0] = 1 << 6
+		regs[1] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_CL_CNTL_OFFSET as u32, &regs[0] as *const u32, 2)
+		// 0x8005..0x8007: GRAS_CNTL, GRAS_CL_GUARDBAND_CLIP_ADJ, GRAS_UNKNOWN_8007
+		regs[0] = 1
+		regs[1] = 0
+		regs[2] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_CNTL_OFFSET as u32, &regs[0] as *const u32, 3)
+		// 0x8098..0x8099: GRAS_SU_DEPTH_BUFFER_INFO, GRAS_SU_CONSERVATIVE_RAS_CNTL
+		regs[0] = gras_zinfo
+		regs[1] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_SU_DEPTH_BUFFER_INFO_OFFSET as u32, &regs[0] as *const u32, 2)
+		// 0x80a0..0x80a3: GRAS_SC_CNTL, GRAS_BIN_CONTROL, GRAS_RAS_MSAA_CNTL, GRAS_DEST_MSAA_CNTL
+		regs[0] = 2
+		regs[1] = 0
+		regs[2] = 0
+		regs[3] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_SC_CNTL_OFFSET as u32, &regs[0] as *const u32, 4)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_VS_LAYER_CNTL_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_DEPTH_PLANE_CNTL_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_LRZ_CNTL_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_LRZ_CNTL2_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_FSR_CONFIG_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_UNKNOWN_8110_OFFSET as u32, 2)
+		// 0x8113..0x8116: GRAS_LRZ_DEPTH_BUFFER_INFO, GRAS_SU_DEPTH_CNTL, GRAS_SU_STENCIL_CNTL, GRAS_SU_RENDER_CNTL
+		regs[0] = 0
+		regs[1] = gras_zcntl
+		regs[2] = 0
+		regs[3] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_LRZ_DEPTH_BUFFER_INFO_OFFSET as u32, &regs[0] as *const u32, 4)
+
+		// 0x8800..0x8803: RB_BIN_CONTROL, RB_RENDER_CNTL, RB_RAS_MSAA_CNTL, RB_DEST_MSAA_CNTL
+		regs[0] = 0
+		regs[1] = 0
+		regs[2] = 0
+		regs[3] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_BIN_CONTROL_OFFSET as u32, &regs[0] as *const u32, 4)
+		// 0x8809..0x880f: RB_RENDER_CONTROL0..1, RB_FS_OUTPUT_CNTL0..1, RB_RENDER_COMPONENTS, RB_DITHER_CNTL, RB_SRGB_CNTL
+		regs[0] = 1 | (1 << 10)
+		regs[1] = 0
+		regs[2] = 0
+		regs[3] = mrt_cnt
+		regs[4] = rc_mask
+		regs[5] = 0
+		regs[6] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_RENDER_CONTROL0_OFFSET as u32, &regs[0] as *const u32, 7)
+		// 0x8811..0x8812: RB_UNKNOWN_8811, RB_UNKNOWN_8812
+		regs[0] = 0x10
+		regs[1] = 0x3ff
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_UNKNOWN_8811_OFFSET as u32, &regs[0] as *const u32, 2)
+		// 0x8864..0x8865: RB_ALPHA_CONTROL, RB_BLEND_CNTL
+		regs[0] = 0
+		regs[1] = rb_bl
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_ALPHA_CONTROL_OFFSET as u32, &regs[0] as *const u32, 2)
+		// 0x8880: RB_STENCIL_CONTROL
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_STENCIL_CONTROL_OFFSET as u32, 0)
+		// 0x8890..0x8891: RB_WINDOW_OFFSET, RB_SAMPLE_COUNT_CONTROL
+		regs[0] = 0
+		regs[1] = 1
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_WINDOW_OFFSET_OFFSET as u32, &regs[0] as *const u32, 2)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_LRZ_CNTL_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_FSR_CONFIG_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_WINDOW_OFFSET2_OFFSET as u32, 0)
+		// 0x88e4..0x88e5: RB_BLIT_CLEAR_MODE, RB_CCU_CNTL2
+		regs[0] = 0
+		regs[1] = 0x180 << 23
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_BLIT_CLEAR_MODE_OFFSET as u32, &regs[0] as *const u32, 2)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_UNKNOWN_88F0_OFFSET as u32, 0)
+		// 0x8e06..0x8e07: RB_UNKNOWN_8E06, RB_CCU_CNTL
+		regs[0] = 0x02080000
+		regs[1] = (2 << 2) | (3 << 5)
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_UNKNOWN_8E06_OFFSET as u32, &regs[0] as *const u32, 2)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_UNKNOWN_8E09_OFFSET as u32, 4)
+
+		// Pass-invariant PC/VPC/SP/TP/VFD/HS/DS/GS state
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_PRIMITIVE_CNTL_0_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_CLIP_CNTL_OFFSET as u32, 0x00ffff00)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_CLIP_CNTL_V2_OFFSET as u32, 0x00ffff00)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_LAYER_CNTL_OFFSET as u32, 0x00ffffff)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_LAYER_CNTL_V2_OFFSET as u32, 0x00ffffff)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VARYING_INTERP_0 as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VARYING_PS_REPL_0 as u32, 0)
+		// 0x9306..0x9307: VPC_SO_DISABLE, VPC_POLYGON_MODE2
+		regs[0] = 1
+		regs[1] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.VPC_SO_DISABLE_OFFSET as u32, &regs[0] as *const u32, 2)
+
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_MODE_CNTL_OFFSET as u32, 0x3f)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_RASTER_CNTL_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_RASTER_CNTL_V2_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_PS_CNTL_OFFSET as u32, 0)
+		// 0x9809..0x980a: PC_POLYGON_MODE, PC_DGEN_SU_CONSERVATIVE_RAS_CNTL
+		regs[0] = 0
+		regs[1] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.PC_POLYGON_MODE_OFFSET as u32, &regs[0] as *const u32, 2)
+
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_ADD_OFFSET_OFFSET as u32, 1)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_MODE_CONTROL_OFFSET as u32, 5)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_WINDOW_OFFSET_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_PS_2D_WINDOW_OFFSET_OFFSET as u32, 0)
+		// 0xb300..0xb301: SP_TP_RAS_MSAA_CNTL, SP_TP_DEST_MSAA_CNTL
+		regs[0] = 0
+		regs[1] = 4
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_TP_RAS_MSAA_CNTL_OFFSET as u32, &regs[0] as *const u32, 2)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_TP_WINDOW_OFFSET_OFFSET as u32, 0)
+
+		// Disable unused shader stages (HS, DS, GS)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_HS_CONFIG_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_HS_CNTL_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_DS_CONFIG_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_DS_CNTL_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_GS_CONFIG_OFFSET as u32, 0)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_GS_CNTL_OFFSET as u32, 0)
+	end
+
+	// 3. Hardware 3D Viewport, Scissors & Cull Mode
+	if skip_vp == 0 then
+		local vp_x: u32 = 0
+		local vp_y: u32 = 0
+		local vp_w: u32 = width
+		local vp_h: u32 = height
+		if (st as u64) ~= 0 and st.vp_w ~= 0 and st.vp_h ~= 0 then
+			vp_x = st.vp_x
+			vp_y = st.vp_y
+			vp_w = st.vp_w
+			vp_h = st.vp_h
+		end
+		local half_w: f32 = (vp_w as f32) * 0.5
+		local xoff_f: f32 = half_w + (vp_x as f32)
+		local half_h: f32 = (vp_h as f32) * 0.5
+		local yoff_f: f32 = half_h + (vp_y as f32)
+
+		// 0x8010..0x8015: GRAS_CL_VPORT_XOFFSET_0..ZSCALE_0
+		regs[0] = _f32_bits(xoff_f)
+		regs[1] = _f32_bits(half_w)
+		regs[2] = _f32_bits(yoff_f)
+		regs[3] = _f32_bits(half_h) ^ 0x80000000
+		regs[4] = 0
+		regs[5] = 0x3f800000
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_CL_VPORT_XOFFSET_0 as u32, &regs[0] as *const u32, 6)
+		// 0x8070..0x8071: GRAS_CL_Z_CLAMP_MIN_0..MAX_0
+		regs[0] = 0
+		regs[1] = 0x3f800000
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_CL_Z_CLAMP_MIN_0 as u32, &regs[0] as *const u32, 2)
+
+		local max_x: u32 = width - 1
+		local max_y: u32 = height - 1
+		local tl_xy: u32 = 0
+		local br_xy: u32 = max_x | (max_y << 16)
+		if (st as u64) ~= 0 and st.sc_w ~= 0 and st.sc_h ~= 0 then
+			local sx: i32 = st.sc_x
+			if sx < 0 then
+				sx = 0
+			end
+			local sxu: u32 = sx as u32
+			if sxu > max_x then
+				sxu = max_x
+			end
+			local sy: i32 = st.sc_y
+			if sy < 0 then
+				sy = 0
+			end
+			local syu: u32 = sy as u32
+			if syu > max_y then
+				syu = max_y
+			end
+			tl_xy = sxu | (syu << 16)
+			local bx: u32 = sxu + st.sc_w - 1
+			if bx > max_x then
+				bx = max_x
+			end
+			local by: u32 = syu + st.sc_h - 1
+			if by > max_y then
+				by = max_y
+			end
+			br_xy = bx | (by << 16)
+		end
+		regs[0] = tl_xy
+		regs[1] = br_xy
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_SC_WINDOW_SCISSOR_TL_OFFSET as u32, &regs[0] as *const u32, 2)
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_SC_VIEWPORT_SCISSOR_TL_0 as u32, &regs[0] as *const u32, 2)
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_SC_SCREEN_SCISSOR_TL_0 as u32, &regs[0] as *const u32, 2)
+	end
+
+	local su_cntl: u32 = 0
+	local cm: u32 = cull_raw & 3
+	if cm == 1 then
+		su_cntl = 2
+	elseif cm == 2 then
+		su_cntl = 1
+	end
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_CNTL_OFFSET as u32, su_cntl)
+
+	// 5. Vertex Fetch & Decode (VFD)
+	local vfd_f4: u32 = ((r3d.FMT6_32_32_32_32_FLOAT as u32) << 20) | (1 << 30) | (1 << 31)
+	if pipe_sw == 0 then
+		// 0xa000..0xa007: VFD_CONTROL_0..6, VFD_MODE_CNTL
+		regs[0] = 1 | (nattrs << 8)
+		regs[1] = 0xfcfc0c0d
+		regs[2] = 0x0000fcfc
+		regs[3] = 0xfcfcfcfc
+		regs[4] = 0xfc
+		regs[5] = 0xfcfc
+		regs[6] = 0
+		regs[7] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_CONTROL_0_OFFSET as u32, &regs[0] as *const u32, 8)
+		// 0xa00e..0xa013: VFD_INDEX_OFFSET, VFD_INSTANCE_START_OFFSET, [VFD_FETCH_0_BASE..STRIDE]
+		regs[0] = 0
+		regs[1] = 0
+		if skip_vb == 0 then
+			regs[2] = desc.vb_gpu_va as u32
+			regs[3] = (desc.vb_gpu_va >> 32) as u32
+			regs[4] = desc.vb_size
+			regs[5] = desc.vb_stride
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_INDEX_OFFSET_OFFSET as u32, &regs[0] as *const u32, 6)
+		else
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_INDEX_OFFSET_OFFSET as u32, &regs[0] as *const u32, 2)
+		end
+		// 0xa090..0xa093 (or ..0xa095): VFD_DECODE_0..2
+		regs[0] = vfd_f4
+		regs[1] = 1
+		regs[2] = (16 << 5) | vfd_f4
+		regs[3] = 1
+		if nattrs == 3 then
+			regs[4] = (32 << 5) | vfd_f4
+			regs[5] = 1
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_DECODE_0_INSTR as u32, &regs[0] as *const u32, 6)
+		else
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_DECODE_0_INSTR as u32, &regs[0] as *const u32, 4)
+		end
+		// 0xa0d0..0xa0d1 (or ..0xa0d2): VFD_DEST_CNTL_0..2
+		regs[0] = 0xf | (0 << 4)
+		regs[1] = 0xf | (4 << 4)
+		if nattrs == 3 then
+			regs[2] = 0xf | (8 << 4)
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_DEST_CNTL_0 as u32, &regs[0] as *const u32, 3)
+		else
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_DEST_CNTL_0 as u32, &regs[0] as *const u32, 2)
+		end
 	else
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEPTH_CNTL_OFFSET as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_DEPTH_CNTL_OFFSET as u32, 0)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEPTH_BUFFER_INFO_OFFSET as u32, r3d.DEPTH6_NONE as u32)
-		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_SU_DEPTH_BUFFER_INFO_OFFSET as u32, r3d.DEPTH6_NONE as u32)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_CONTROL_0_OFFSET as u32, 1 | (nattrs << 8))
+		if skip_vb == 0 then
+			regs[0] = desc.vb_gpu_va as u32
+			regs[1] = (desc.vb_gpu_va >> 32) as u32
+			regs[2] = desc.vb_size
+			regs[3] = desc.vb_stride
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_FETCH_0_BASE as u32, &regs[0] as *const u32, 4)
+		end
+		if nattrs == 3 then
+			regs[0] = (32 << 5) | vfd_f4
+			regs[1] = 1
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_DECODE_2_INSTR as u32, &regs[0] as *const u32, 2)
+			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VFD_DEST_CNTL_2 as u32, 0xf | (8 << 4))
+		end
+	end
+
+	// 6. Vertex Shader (SP_VS_*) + VPC Linkage
+	local vs_ctrl0: u32 = ((vs_fr & 0x3f) << 7) | ((vs_bs & 0x7e) << 13) | (1 << 20)
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_CTRL_REG0_OFFSET as u32, vs_ctrl0)
+	if pipe_sw == 0 then
+		// 0xa81b..0xa821: SP_VS_OBJ_FIRST_EXEC, SP_VS_OBJ_START (2), SP_VS_PVT_MEM_PARAM, SP_VS_PVT_MEM_ADDR (2), SP_VS_PVT_MEM_SIZE
+		regs[0] = 0
+		regs[1] = desc.vs_gpu_va as u32
+		regs[2] = (desc.vs_gpu_va >> 32) as u32
+		regs[3] = 0
+		regs[4] = 0
+		regs[5] = 0
+		regs[6] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_VS_OBJ_FIRST_EXEC_OFFSET as u32, &regs[0] as *const u32, 7)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_VGPR_CONFIG_OFFSET as u32, 0)
+		// 0xa823..0xa825: SP_VS_CONFIG, SP_VS_INSTRLEN, SP_VS_PVT_MEM_HW_STACK
+		regs[0] = 0x100
+		regs[1] = desc.vs_instrlen
+		regs[2] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_VS_CONFIG_OFFSET as u32, &regs[0] as *const u32, 3)
+	else
+		ok = ok & pm4.emit_pkt4_reg2(stream, r3d.SP_VS_OBJ_START_OFFSET as u32, desc.vs_gpu_va)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_INSTRLEN_OFFSET as u32, desc.vs_instrlen)
+	end
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.HLSQ_VS_CNTL_OFFSET as u32, (((vs_cv4 + 3) >> 2) & 0xff) | 0x100)
+
+	// 0xa802..: SP_VS_PRIMITIVE_CNTL, SP_VS_OUT_0..
+	if nvars == 4 then
+		regs[0] = 2
+		regs[1] = (20 | (0xf << 8)) | ((16 | (0xf << 8)) << 16)
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_VS_PRIMITIVE_CNTL_OFFSET as u32, &regs[0] as *const u32, 2)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_VPC_DST_0 as u32, 0 | (4 << 8))
+	elseif nvars == 8 then
+		regs[0] = 3
+		regs[1] = (20 | (0xf << 8)) | ((24 | (0xf << 8)) << 16)
+		regs[2] = 16 | (0xf << 8)
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_VS_PRIMITIVE_CNTL_OFFSET as u32, &regs[0] as *const u32, 3)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_VPC_DST_0 as u32, 0 | (4 << 8) | (8 << 16))
+	elseif nvars == 12 then
+		regs[0] = 4
+		regs[1] = (20 | (0xf << 8)) | ((24 | (0xf << 8)) << 16)
+		regs[2] = (28 | (0xf << 8)) | ((16 | (0xf << 8)) << 16)
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_VS_PRIMITIVE_CNTL_OFFSET as u32, &regs[0] as *const u32, 3)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_VS_VPC_DST_0 as u32, 0 | (4 << 8) | (8 << 16) | (12 << 24))
+	else
+		regs[0] = 5
+		regs[1] = (20 | (0xf << 8)) | ((24 | (0xf << 8)) << 16)
+		regs[2] = (28 | (0xf << 8)) | ((32 | (0xf << 8)) << 16)
+		regs[3] = 16 | (0xf << 8)
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_VS_PRIMITIVE_CNTL_OFFSET as u32, &regs[0] as *const u32, 4)
+		regs[0] = 0 | (4 << 8) | (8 << 16) | (12 << 24)
+		regs[1] = 16
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_VS_VPC_DST_0 as u32, &regs[0] as *const u32, 2)
+	end
+
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VS_PACK_OFFSET as u32, (nvars + 4) | (nvars << 8) | (0xff << 16))
+	if pipe_sw == 0 then
+		// 0x9b00..0x9b01: PC_PRIMITIVE_CNTL_0, PC_VS_OUT_CNTL
+		regs[0] = 0
+		regs[1] = nvars + 4
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.PC_PRIMITIVE_CNTL_0_OFFSET as u32, &regs[0] as *const u32, 2)
+	else
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.PC_VS_OUT_CNTL_OFFSET as u32, nvars + 4)
+	end
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_CNTL_0_OFFSET as u32, nvars | (0xff << 8) | (1 << 16) | (0xff << 24))
+	if pipe_sw == 0 then
+		// 0x9300..0x9303: VPC_VAR_DISABLE_0..3
+		regs[0] = (0xffffffff as u32) << nvars
+		regs[1] = 0xffffffff
+		regs[2] = 0xffffffff
+		regs[3] = 0xffffffff
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.VPC_VAR_DISABLE_0 as u32, &regs[0] as *const u32, 4)
+	else
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.VPC_VAR_DISABLE_0 as u32, (0xffffffff as u32) << nvars)
+	end
+
+	// 7. Fragment Shader (SP_FS_*, HLSQ_*) + Color Output (SP_FS_OUTPUT/MRT)
+	local fs_ctrl0: u32 = ((fs_fr & 0x3f) << 7) | ((fs_bs & 0x7e) << 13) | (1 << 31) | (1 << 24) | (1 << 22) | (1 << 20)
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_CTRL_REG0_OFFSET as u32, fs_ctrl0)
+	if pipe_sw == 0 then
+		// 0xa982..0xa98f: SP_FS_OBJ_FIRST_EXEC, SP_FS_OBJ_START (2), SP_FS_PVT_MEM_PARAM, SP_FS_PVT_MEM_ADDR (2),
+		//                 SP_FS_PVT_MEM_SIZE, SP_BLEND_CNTL, SP_SRGB_CNTL, SP_FS_RENDER_COMPONENTS,
+		//                 SP_FS_OUTPUT_CNTL0, SP_FS_OUTPUT_CNTL1, [SP_FS_OUTPUT_0, SP_FS_OUTPUT_1]
+		regs[0] = 0
+		regs[1] = desc.fs_gpu_va as u32
+		regs[2] = (desc.fs_gpu_va >> 32) as u32
+		regs[3] = 0
+		regs[4] = 0
+		regs[5] = 0
+		regs[6] = 0
+		regs[7] = sp_bl
+		regs[8] = 0
+		regs[9] = rc_mask
+		regs[10] = 0xfcfcfc00
+		regs[11] = mrt_cnt
+		if cswap == 0xffffffff then
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_FS_OBJ_FIRST_EXEC_OFFSET as u32, &regs[0] as *const u32, 12)
+		elseif mrt1_fmt ~= 0 then
+			regs[12] = 4
+			regs[13] = 8
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_FS_OBJ_FIRST_EXEC_OFFSET as u32, &regs[0] as *const u32, 14)
+		else
+			regs[12] = 4
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_FS_OBJ_FIRST_EXEC_OFFSET as u32, &regs[0] as *const u32, 13)
+		end
+
+		// 0xaa01..0xaa03: SP_FS_VGPR_CONFIG, SP_PS_ALIASED_COMPONENTS_CTRL, SP_PS_ALIASED_COMPONENTS
+		regs[0] = 0
+		regs[1] = 0
+		regs[2] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_FS_VGPR_CONFIG_OFFSET as u32, &regs[0] as *const u32, 3)
+		// 0xa9a9..0xa9aa: SP_FS_PVT_MEM_HW_STACK, HLSQ_FS_UNKNOWN_A9AA
+		regs[0] = 0
+		regs[1] = 0
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_FS_PVT_MEM_HW_STACK_OFFSET as u32, &regs[0] as *const u32, 2)
+		ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_PREFETCH_CNTL_OFFSET as u32, (0x1ff << 6) | (0x1ff << 16))
+		// 0xa9ac..0xa9ae: SP_DITHER_CNTL, SP_FSR_CONFIG, HLSQ_UNKNOWN_A9AE
+		regs[0] = 0
+		regs[1] = 0
+		regs[2] = 2 | (1 << 8) | (1 << 9)
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_DITHER_CNTL_OFFSET as u32, &regs[0] as *const u32, 3)
+		// 0xa9c6..0xa9cb: HLSQ_FS_CNTL_0, HLSQ_CONTROL_1..5
+		regs[0] = 1 | (1 << 1)
+		regs[1] = 7
+		regs[2] = 0xfcfcfcfc
+		regs[3] = 0xfcfcfc00
+		regs[4] = 0xfcfcfcfc
+		regs[5] = 0xfcfc
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.HLSQ_FS_CNTL_0_OFFSET as u32, &regs[0] as *const u32, 6)
+	else
+		ok = ok & pm4.emit_pkt4_reg2(stream, r3d.SP_FS_OBJ_START_OFFSET as u32, desc.fs_gpu_va)
+		if cswap ~= 0xffffffff then
+			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_BLEND_CNTL_OFFSET as u32, sp_bl)
+		end
+	end
+
+	// 0xab03..0xab05: HLSQ_FS_CNTL, SP_FS_CONFIG, SP_FS_INSTRLEN
+	regs[0] = (((fs_cv4 + 3) >> 2) & 0xff) | 0x100
+	regs[1] = 0x100 | (tcnt << 9) | (tcnt << 17)
+	regs[2] = desc.fs_instrlen
+	ok = ok & pm4.emit_pkt4_regs(stream, r3d.HLSQ_FS_CNTL_OFFSET as u32, &regs[0] as *const u32, 3)
+	if tcnt ~= 0 then
+		ok = ok & emit_tex_state(stream, ext)
+	end
+
+	// 8. Color Output (RB_MRT_*, SP_FS_MRT_*)
+	if pipe_sw == 0 then
+		if cswap == 0xffffffff then
+			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_CONTROL_0 as u32, 0)
+			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_MRT_BUF_INFO_0 as u32, 0)
+		else
+			if mrt1_fmt ~= 0 then
+				local sp_mrt1: u32 = r3d.FMT6_8_8_8_8_UNORM as u32
+				local ctrl1: u32 = 0xf << 7
+				local bi1: u32 = r3d.FMT6_8_8_8_8_UNORM as u32
+				if mrt1_fmt == 2 then
+					bi1 = bi1 | (1 << 13)
+				elseif mrt1_fmt == 5 then
+					sp_mrt1 = FMT6_32_UINT | SP_FS_MRT_COLOR_UINT
+					ctrl1 = 0x1 << 7
+					bi1 = FMT6_32_UINT
+				end
+				// 0xa996..0xa997: SP_FS_MRT_0..1
+				regs[0] = sp_mrt0
+				regs[1] = sp_mrt1
+				ok = ok & pm4.emit_pkt4_regs(stream, r3d.SP_FS_MRT_0 as u32, &regs[0] as *const u32, 2)
+				// 0x8820..0x882f: RB_MRT_0 (8) + RB_MRT_1 (8)
+				regs[0] = mrt0_ctrl
+				regs[1] = bl_ctrl
+				regs[2] = buf_info0
+				regs[3] = desc.color_pitch >> 6
+				regs[4] = 0
+				regs[5] = desc.color_gpu_va as u32
+				regs[6] = (desc.color_gpu_va >> 32) as u32
+				regs[7] = 0
+				regs[8] = ctrl1
+				regs[9] = 0
+				regs[10] = bi1
+				regs[11] = st.mrt1_pitch >> 6
+				regs[12] = 0
+				regs[13] = st.mrt1_gpu_va as u32
+				regs[14] = (st.mrt1_gpu_va >> 32) as u32
+				regs[15] = 0
+				ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_MRT_CONTROL_0 as u32, &regs[0] as *const u32, 16)
+			else
+				ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_FS_MRT_0 as u32, sp_mrt0)
+				// 0x8820..0x8827: RB_MRT_0 (8)
+				regs[0] = mrt0_ctrl
+				regs[1] = bl_ctrl
+				regs[2] = buf_info0
+				regs[3] = desc.color_pitch >> 6
+				regs[4] = 0
+				regs[5] = desc.color_gpu_va as u32
+				regs[6] = (desc.color_gpu_va >> 32) as u32
+				regs[7] = 0
+				ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_MRT_CONTROL_0 as u32, &regs[0] as *const u32, 8)
+			end
+		end
+	else
+		if cswap ~= 0xffffffff then
+			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_BLEND_CNTL_OFFSET as u32, rb_bl)
+			// 0x8820..0x8821: RB_MRT_CONTROL_0, RB_MRT_BLEND_CONTROL_0
+			regs[0] = mrt0_ctrl
+			regs[1] = bl_ctrl
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_MRT_CONTROL_0 as u32, &regs[0] as *const u32, 2)
+		end
+	end
+
+	// 9. Optional Hardware Z32_FLOAT Depth Buffer
+	if pipe_sw == 0 then
+		if dva ~= 0 then
+			// 0x8870..0x8877: RB_DEPTH_PLANE_CNTL..RB_DEPTH_BUFFER_BASE_GMEM
+			regs[0] = 0
+			regs[1] = zcntl
+			regs[2] = rb_zinfo
+			regs[3] = desc.depth_pitch >> 6
+			regs[4] = 0
+			regs[5] = dva as u32
+			regs[6] = (dva >> 32) as u32
+			regs[7] = 0
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_DEPTH_PLANE_CNTL_OFFSET as u32, &regs[0] as *const u32, 8)
+		else
+			// 0x8870..0x8872: RB_DEPTH_PLANE_CNTL, RB_DEPTH_CNTL, RB_DEPTH_BUFFER_INFO
+			regs[0] = 0
+			regs[1] = 0
+			regs[2] = rb_zinfo
+			ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_DEPTH_PLANE_CNTL_OFFSET as u32, &regs[0] as *const u32, 3)
+		end
+	else
+		if dva ~= 0 then
+			ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_DEPTH_CNTL_OFFSET as u32, zcntl)
+		end
 	end
 
 	// 10. Upload optional VS & FS constants
@@ -1033,17 +1235,25 @@ export function emit_draw_fast(stream: *pm4.Pm4Stream, desc: *const GfxDrawDesc)
 		return 0
 	end
 	local saved_dw: u64 = stream.dwords
-	if desc.vertex_count == 0 or desc.vb_gpu_va == 0 then
+	if desc.vertex_count == 0 or desc.vb_gpu_va == 0 or (desc.vb_gpu_va & 3) ~= 0 then
+		return 0
+	end
+	if desc.vb_stride > 4095 or (desc.vb_stride & 3) ~= 0 then
+		return 0
+	end
+	if desc.ib_gpu_va ~= 0 and (desc.ib_gpu_va & 3) ~= 0 then
 		return 0
 	end
 	local ok: u64 = 1
 
-	local vb_regs: [4]u32
-	vb_regs[0] = desc.vb_gpu_va as u32
-	vb_regs[1] = (desc.vb_gpu_va >> 32) as u32
-	vb_regs[2] = desc.vb_size
-	vb_regs[3] = desc.vb_stride
-	ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_FETCH_0_BASE as u32, &vb_regs[0] as *const u32, 4)
+	if (desc.cull_mode & GFX_FLAG_SKIP_VB) == 0 then
+		local vb_regs: [4]u32
+		vb_regs[0] = desc.vb_gpu_va as u32
+		vb_regs[1] = (desc.vb_gpu_va >> 32) as u32
+		vb_regs[2] = desc.vb_size
+		vb_regs[3] = desc.vb_stride
+		ok = ok & pm4.emit_pkt4_regs(stream, r3d.VFD_FETCH_0_BASE as u32, &vb_regs[0] as *const u32, 4)
+	end
 
 	if desc.vs_const_upload_vec4s ~= 0 then
 		ok = ok & pm4.emit_load_state6_stage(stream, r3d.CP_LOAD_STATE6_GEOM as u32, r3d.SB6_VS_SHADER as u32, 0, desc.vs_consts_ptr as *const u32, desc.vs_const_upload_vec4s)
@@ -1098,6 +1308,148 @@ export function emit_end_pass(stream: *pm4.Pm4Stream, has_color: u32, has_depth:
 		return 0
 	end
 	if pm4.emit_wait_for_idle(stream) == 0 then
+		stream.dwords = saved_dw
+		return 0
+	end
+	return 1
+end
+
+// emit_clear_2d_init(stream) -> 1 ok / 0 invalid or overflow (atomic)
+// One-time per-pass A7xx RB 2D blit engine preamble before one or more emit_clear_2d calls.
+export function emit_clear_2d_init(stream: *pm4.Pm4Stream): u64
+	if (stream as u64) == 0 then
+		return 0
+	end
+	local saved_dw: u64 = stream.dwords
+	local ok: u64 = 1
+	local regs: [2]u32
+
+	ok = ok & pm4.emit_thread_control(stream, (pm4r.CP_SET_THREAD_BR as u32) | (pm4r.CP_THREAD_CONTROL_0_CONCURRENT_BIN_DISABLE_MASK as u32))
+	ok = ok & pm4.emit_set_marker(stream, pm4r.RM6_BLIT2DSCALE as u32)
+	ok = ok & pm4.emit_pkt7_1(stream, pm4r.CP_SET_MODE as u32, 0)
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_BIN_CONTROL_OFFSET as u32, 0)
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.RB_WINDOW_OFFSET_OFFSET as u32, 0)
+	// 0x88e4..0x88e5: RB_BLIT_CLEAR_MODE, RB_CCU_CNTL2
+	regs[0] = 0
+	regs[1] = 0x180 << 23
+	ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_BLIT_CLEAR_MODE_OFFSET as u32, &regs[0] as *const u32, 2)
+	// 0x8e06..0x8e07: RB_UNKNOWN_8E06, RB_CCU_CNTL
+	regs[0] = 0x02080000
+	regs[1] = (2 << 2) | (3 << 5)
+	ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_UNKNOWN_8E06_OFFSET as u32, &regs[0] as *const u32, 2)
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.TPL1_A2D_BLT_CNTL_OFFSET as u32, 1 << 29)
+
+	if ok == 0 then
+		stream.dwords = saved_dw
+		return 0
+	end
+	return 1
+end
+
+// emit_clear_2d(stream, desc) -> 1 ok / 0 invalid or overflow (atomic)
+// Emits an A7xx RB 2D solid-fill blit (CP_BLIT / BLIT_OP_SCALE) covering 0..width-1 x 0..height-1.
+export function emit_clear_2d(stream: *pm4.Pm4Stream, desc: *const GfxClear2dDesc): u64
+	if (stream as u64) == 0 or (desc as u64) == 0 then
+		return 0
+	end
+	local saved_dw: u64 = stream.dwords
+	local dst_va: u64 = desc.dst_gpu_va
+	if dst_va == 0 or (dst_va & 63) ~= 0 then
+		return 0
+	end
+	local width: u32 = desc.width
+	local height: u32 = desc.height
+	if width == 0 or height == 0 or width > 16384 or height > 16384 then
+		return 0
+	end
+	local pitch: u32 = desc.pitch
+	if pitch < 64 or (pitch & 63) ~= 0 or pitch > 0x3fffc0 then
+		return 0
+	end
+	local cswap: u32 = desc.color_swap
+	if cswap > 3 then
+		return 0
+	end
+	local tmode: u32 = desc.tile_mode
+	if tmode ~= 0 and tmode ~= 3 then
+		return 0
+	end
+	if tmode == 3 then
+		local min_dp: u32 = ((width + 63) & 0xffffffc0) << 2
+		if (dst_va & 4095) ~= 0 or (pitch & 255) ~= 0 or pitch < min_dp then
+			return 0
+		end
+	end
+
+	local cfmt: u32 = desc.color_fmt
+	local ifmt: u32 = 0
+	local out_ifmt: u32 = 0
+	local half_prec: u32 = 0
+	local bpp_shift: u32 = 2
+	if cfmt == (r3d.FMT6_8_8_8_8_UNORM as u32) then
+		ifmt = 0
+		out_ifmt = 0
+	elseif cfmt == FMT6_16_16_FLOAT then
+		ifmt = 3
+		out_ifmt = 0
+		half_prec = 1
+	elseif cfmt == FMT6_16_16_16_16_FLOAT then
+		ifmt = 3
+		out_ifmt = 0
+		half_prec = 1
+		bpp_shift = 3
+	elseif cfmt == FMT6_32_FLOAT then
+		ifmt = 4
+		out_ifmt = 0
+	elseif cfmt == FMT6_32_32_32_32_FLOAT then
+		ifmt = 4
+		out_ifmt = 0
+		bpp_shift = 4
+	elseif cfmt == FMT6_32_UINT then
+		ifmt = 7
+		out_ifmt = 2
+	else
+		return 0
+	end
+	if pitch < (width << bpp_shift) then
+		return 0
+	end
+
+	local ok: u64 = 1
+	local regs: [4]u32
+
+	// Configure A2D solid-fill control (RB + GRAS + SP)
+	local blt_cntl: u32 = (1 << 7) | (cfmt << 8) | (0xf << 20) | (ifmt << 24)
+	regs[0] = blt_cntl
+	regs[1] = 0 // RB_A2D_PIXEL_CNTL: PIXEL_OP_DISABLED
+	ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_A2D_BLT_CNTL_OFFSET as u32, &regs[0] as *const u32, 2)
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.GRAS_A2D_BLT_CNTL_OFFSET as u32, blt_cntl)
+	local out_info: u32 = half_prec | (out_ifmt << 1) | (cfmt << 3) | (0xf << 12)
+	ok = ok & pm4.emit_pkt4_reg1(stream, r3d.SP_A2D_OUTPUT_INFO_OFFSET as u32, out_info)
+
+	// Destination surface: 0x8c17..0x8c1a (INFO, BASE_LO, BASE_HI, PITCH)
+	regs[0] = cfmt | (tmode << 8) | (cswap << 10)
+	regs[1] = dst_va as u32
+	regs[2] = (dst_va >> 32) as u32
+	regs[3] = pitch >> 6
+	ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_A2D_DEST_BUFFER_INFO_OFFSET as u32, &regs[0] as *const u32, 4)
+
+	// Clear color: 0x8c2c..0x8c2f (DW0..DW3)
+	regs[0] = desc.clear_dw0
+	regs[1] = desc.clear_dw1
+	regs[2] = desc.clear_dw2
+	regs[3] = desc.clear_dw3
+	ok = ok & pm4.emit_pkt4_regs(stream, r3d.RB_A2D_CLEAR_COLOR_DW0_OFFSET as u32, &regs[0] as *const u32, 4)
+
+	// Destination rectangle: 0x8405..0x8406 (DEST_TL, DEST_BR)
+	regs[0] = 0
+	regs[1] = (width - 1) | ((height - 1) << 16)
+	ok = ok & pm4.emit_pkt4_regs(stream, r3d.GRAS_A2D_DEST_TL_OFFSET as u32, &regs[0] as *const u32, 2)
+
+	// Trigger A2D solid fill via CP_BLIT (BLIT_OP_SCALE = 3)
+	ok = ok & pm4.emit_pkt7_1(stream, pm4r.CP_BLIT as u32, pm4r.BLIT_OP_SCALE as u32)
+
+	if ok == 0 then
 		stream.dwords = saved_dw
 		return 0
 	end

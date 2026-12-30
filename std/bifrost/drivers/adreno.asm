@@ -2232,6 +2232,16 @@ if_arch aarch64
 						if fmt:32 ~= bt.Format.D32F then
 							goto .fallback
 						end
+						t0 = mem64[desc + agfx.GfxClear2dDesc.dst_gpu_va]
+						t0 &= 4095
+						if t0 ~= 0 then
+							goto .fallback
+						end
+						t0:32 = mem32[desc + agfx.GfxClear2dDesc.pitch]
+						t0:32 &= 255
+						if t0:32 ~= 0 then
+							goto .fallback
+						end
 						t0 = 3 // TILE6_3
 						mem32[desc + agfx.GfxClear2dDesc.tile_mode] = t0:32
 						mem32[desc + agfx.GfxClear2dDesc.clear_dw0] = a3:32
