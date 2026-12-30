@@ -489,7 +489,7 @@ _start:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let dev @ abi.s0, err @ abi.s1, ix @ abi.s2, iy @ abi.s3, iz @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(d: bt.Device, dd: bt.DeviceDesc, cmd: bt.Cmd, fence: bt.Fence, gd: bt.GfxDesc, td: bt.TextureDesc, bd: bt.BufferDesc, pass: bt.Pass, dr: bt.Draw, p_base: bt.Handle, p_flat: bt.Handle, p_slope: bt.Handle, p_tone: bt.Handle, p_fxaa: bt.Handle, p_msaa: bt.Handle, tc: bt.Texture, tdepth: bt.Texture, tsrc: bt.Texture, tdst: bt.Texture, tmsrc: bt.Texture, t3d: bt.Texture, ubo: bt.Buffer, ppd: post.PostPassDesc, pu: post.PostUniforms, ctd: cabi.CpuTexDesc, out3: u32[4], out4: u32[4], cnt: u32, cval: u32, pitch: u32, spitch: u32, hash: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(d: bt.Device, dd: bt.DeviceDesc, cmd: bt.Cmd, fence: bt.Fence, gd: bt.GfxDesc, td: bt.TextureDesc, bd: bt.BufferDesc, pass: bt.Pass, dr: bt.Draw, p_base: bt.Handle, p_flat: bt.Handle, p_slope: bt.Handle, p_tone: bt.Handle, p_fxaa: bt.Handle, p_msaa: bt.Handle, tc: bt.Texture, tdepth: bt.Texture, tsrc: bt.Texture, tdst: bt.Texture, tmsrc: bt.Texture, t3d: bt.Texture, ubo: bt.Buffer, ppd: post.PostPassDesc, pu: post.PostUniforms, ctd: cabi.CpuTexDesc, tone_tbl: cabi.CpuTexDesc[2], tone_bind: bt.TexBinding[2], tone_buf: bt.Buffer, out3: u32[4], out4: u32[4], cnt: u32, cval: u32, pitch: u32, spitch: u32, hash: u64), align 16
 			err = 0
 			movi @t0, 0xCBF29CE484222325
 			mem64[stack + frame.hash] = t0
@@ -1233,6 +1233,29 @@ _start:
 			addr_stack @a1, frame.pu
 			a2 = 32
 			invoke bcore._copy
+			// The tonemap references slots 0 and 1; explicitly bind an empty second slot.
+			addr_stack @a0, frame.tone_bind
+			a1 = bt.TexBinding.SIZE * 2
+			invoke bcore._zero
+			addr_stack @t0, frame.tsrc
+			mem64[stack + frame.tone_bind + bt.TexBinding.tex] = t0
+			addr_stack @a0, frame.tone_buf
+			a1 = bt.Buffer.SIZE
+			invoke bcore._zero
+			addr_stack @t0, frame.tone_tbl
+			mem64[stack + frame.tone_buf + bt.Buffer.cpu_va] = t0
+			mem64[stack + frame.tone_buf + bt.Buffer.gpu_va] = t0
+			movi @t0, cabi.CpuTexDesc.SIZE * 2
+			mem64[stack + frame.tone_buf + bt.Buffer.size] = t0
+			a0 := dev
+			addr_stack @a1, frame.tone_buf
+			addr_stack @a2, frame.tone_bind
+			a3 = 2
+			invoke bf.write_tex_table
+			if r0 ~= bt.Status.OK then
+				err = 69
+				goto .fail
+			end
 			// ppd
 			addr_stack @a0, frame.ppd
 			a1 = post.PostPassDesc.SIZE
@@ -1246,7 +1269,7 @@ _start:
 			mem64[a1 + post.PostPassDesc.vb_va] = t0
 			t0 = mem64[stack + frame.ubo + bt.Buffer.gpu_va]
 			mem64[a1 + post.PostPassDesc.ubo_va] = t0
-			t0 = mem64[stack + frame.tsrc + bt.Texture.gpu_va]
+			t0 = mem64[stack + frame.tone_buf + bt.Buffer.gpu_va]
 			mem64[a1 + post.PostPassDesc.tex_tbl_va] = t0
 			t0:32 = 16
 			mem32[a1 + post.PostPassDesc.vp_w] = t0:32

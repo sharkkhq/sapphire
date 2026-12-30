@@ -23,7 +23,7 @@ expect_grep() {
     local desc="$1"
     local pat="$2"
     local text="$3"
-    if echo "$text" | grep -qE "$pat"; then
+    if grep -qE -- "$pat" <<< "$text"; then
         pass=$((pass + 1))
     else
         echo "FAIL: $desc (expected /$pat/)" >&2

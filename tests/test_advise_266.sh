@@ -21,7 +21,7 @@ fail() { echo "FAIL: $*" >&2; FAIL=$((FAIL + 1)); }
 
 assert_contains() {
 	local out="$1" needle="$2" label="$3"
-	if printf '%s\n' "$out" | grep -qF -- "$needle"; then
+	if grep -qF -- "$needle" <<< "$out"; then
 		ok
 	else
 		fail "$label (expected '$needle')"
@@ -31,7 +31,7 @@ assert_contains() {
 
 assert_not_contains() {
 	local out="$1" needle="$2" label="$3"
-	if printf '%s\n' "$out" | grep -qF -- "$needle"; then
+	if grep -qF -- "$needle" <<< "$out"; then
 		fail "$label (unexpected '$needle')"
 		printf '  output:\n%s\n' "$out" >&2
 	else
@@ -41,7 +41,7 @@ assert_not_contains() {
 
 assert_matches() {
 	local out="$1" pattern="$2" label="$3"
-	if printf '%s\n' "$out" | grep -Eq -- "$pattern"; then
+	if grep -Eq -- "$pattern" <<< "$out"; then
 		ok
 	else
 		fail "$label (expected regex '$pattern')"
@@ -187,8 +187,8 @@ emit text
 emit tiny.text
 EOF
 
-COLD_X=$(grep -n 'call cold_helper' "$TMP/main.asm" | head -1 | cut -d: -f1)
-COLD_A=$(grep -n 'bl cold_helper' "$TMP/main.asm" | head -1 | cut -d: -f1)
+COLD_X=$(grep -m1 -n 'call cold_helper' "$TMP/main.asm" | cut -d: -f1)
+COLD_A=$(grep -m1 -n 'bl cold_helper' "$TMP/main.asm" | cut -d: -f1)
 
 # ---- 1. Positive tests on BOTH sysv_x64 and aapcs64 (text + --json) ----
 for tgt in sysv_x64 aapcs64; do

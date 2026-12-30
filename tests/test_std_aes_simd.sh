@@ -55,15 +55,17 @@ for tgt in sysv_x64 aapcs64; do
 done
 
 echo "=== 4. Hydro FFI Metadata Check ==="
-API_OUT=$("$SAPPHIRE" api std/crypto/aes_simd.hydro)
-for sym in "function ctr_xor_avx2(p: *const aes.AesModeParams): bool" \
-           "function ctr_xor_asimd(p: *const aes.AesModeParams): bool" \
-           "function ctr_xor_auto(p: *const aes.AesModeParams): bool"; do
-    if ! echo "$API_OUT" | grep -Fq "$sym"; then
-        echo "FAIL: missing Hydro FFI signature: $sym"
-        exit 1
-    fi
-done
+"$SAPPHIRE" inspect api std/crypto/aes_simd.hydro --json > "$TMP/api.json"
+python3 - "$TMP/api.json" <<'PY'
+import json, sys
+
+with open(sys.argv[1]) as source:
+    signatures = {item['hydro'] for item in json.load(source)['items'] if item['kind'] == 'function'}
+for variant in ('avx2', 'asimd', 'auto'):
+    signature = f'export function ctr_xor_{variant}(p: *const aes.AesModeParams): bool'
+    if signature not in signatures:
+        sys.exit(f'FAIL: missing Hydro FFI signature: {signature}')
+PY
 echo "PASS: Hydro FFI signatures verified (ctr_xor_avx2, ctr_xor_asimd, ctr_xor_auto)"
 
 echo "=== 5. Dual-Arch Bit-Exact Parity + NIST SP 800-38A + Edge Cases (sysv_x64 & aapcs64) ==="

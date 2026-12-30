@@ -13,12 +13,12 @@ expect_contains() {
 	local label="$1"
 	local needle="$2"
 	local hay="$3"
-	if printf '%s\n' "$hay" | grep -qF "$needle"; then
+	if grep -qF -- "$needle" <<< "$hay"; then
 		PASS=$((PASS + 1))
 	else
 		echo "FAIL: $label (expected '$needle')"
 		echo "  output:"
-		printf '%s\n' "$hay" | head -n 40
+		head -n 40 <<< "$hay"
 		FAIL=$((FAIL + 1))
 	fi
 }
@@ -27,10 +27,10 @@ expect_not_contains() {
 	local label="$1"
 	local needle="$2"
 	local hay="$3"
-	if printf '%s\n' "$hay" | grep -qF "$needle"; then
+	if grep -qF -- "$needle" <<< "$hay"; then
 		echo "FAIL: $label (did NOT expect '$needle')"
 		echo "  output:"
-		printf '%s\n' "$hay" | head -n 40
+		head -n 40 <<< "$hay"
 		FAIL=$((FAIL + 1))
 	else
 		PASS=$((PASS + 1))

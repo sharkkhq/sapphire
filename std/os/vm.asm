@@ -3,6 +3,7 @@
 // Dependencies: Layer 0 (`std/abi/linux.asm`, `std/abi/darwin.asm`, or `std/abi/win32.asm`).
 // Emits 0 bytes on import. Pin-safe (never touches `abi.s5`/`r15`/`x28`).
 // Caller emits `vm.text` (and `vm.iat`/`vm.idt`/`vm.rdata` on Win64).
+// Flat Win64 checks can emit `vm.flat_imports` instead of placing PE sections.
 //
 // Uniform Public API:
 //   alloc_rw(size: usize) -> *u8
@@ -1872,6 +1873,12 @@ elseif_abi darwin
 							region rdata, align=8
 								emit wvm_rdata
 								emit memory.memory_rdata
+							end
+
+							region flat_imports, align=8
+								emit_once iat
+								emit_once idt
+								emit_once rdata
 							end
 
 						else

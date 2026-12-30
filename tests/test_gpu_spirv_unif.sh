@@ -22,7 +22,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== Issue #130: std/gpu/spirv.hydro PushConstant 128B Cap & std140 UBO Fallback ==="
 
-# 1. Direct check (--contracts --lint --fmt --pin-safe) + 0-bytes-on-import + 18/18 PROVEN under pin rt
+# 1. Direct check (--contracts --lint --fmt --pin-safe) + 0-bytes-on-import + 19/19 PROVEN under pin rt
 "$KY" check --target sysv_x64,aapcs64,darwin_a64 --contracts --lint --fmt --pin-safe std/gpu/spirv.hydro > "$TMP/direct_check.txt"
 if [ "$(grep -c '0 violated, 0 unproven, 0 findings' "$TMP/direct_check.txt")" -ne 3 ]; then
     echo "FAIL: direct check on std/gpu/spirv.hydro did not report 0 findings on all 3 targets" >&2
@@ -49,12 +49,12 @@ org 0x400000
 emit gspv.text
 EOF
 "$KY" check --target sysv_x64,aapcs64,darwin_a64 --contracts "$TMP/pin_check.asm" > "$TMP/pin_check.txt"
-if [ "$(grep -c '18 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pin_check.txt")" -ne 3 ]; then
-    echo "FAIL: pinned contract check did not prove 18/18 on all 3 targets" >&2
+if [ "$(grep -c '19 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pin_check.txt")" -ne 3 ]; then
+    echo "FAIL: pinned contract check did not prove 19/19 on all 3 targets" >&2
     cat "$TMP/pin_check.txt" >&2
     exit 1
 fi
-echo "  PASS: 18/18 contracts PROVEN under pin rt (sysv_x64, aapcs64, darwin_a64)"
+echo "  PASS: 19/19 contracts PROVEN under pin rt (sysv_x64, aapcs64, darwin_a64)"
 
 # 2. Portable wrapper exporting spirv.lower & spirv.lower_ext
 cat > "$TMP/wrap.asm" << 'EOF'

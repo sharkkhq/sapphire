@@ -349,7 +349,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR function and module lowering driver.",
       "kind": "asm",
-      "lines": 4783,
+      "lines": 5732,
       "path": "src/compiler/ir/direct_lower.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1064,7 +1064,7 @@
       "imported_in": [],
       "justification": "Stateful multi-pass assembler driver and directive dispatcher.",
       "kind": "asm",
-      "lines": 9817,
+      "lines": 10092,
       "path": "src/core.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1482,7 +1482,7 @@
       "imported_in": [],
       "justification": "Stateful `std/manifest.toml` and `std/api.kidx` Merkle index reader.",
       "kind": "asm",
-      "lines": 2871,
+      "lines": 2872,
       "path": "src/host/manifest.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1818,7 +1818,7 @@
       "imported_in": [],
       "justification": "Portable GPU shader parser and multi-backend ISA lowering dispatcher.",
       "kind": "asm",
-      "lines": 7454,
+      "lines": 7527,
       "path": "src/shader.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2176,7 +2176,7 @@
   "forbidden_cross_domain_edges": [],
   "summary": {
     "asm_remaining_count": 93,
-    "asm_remaining_lines": 469000,
+    "asm_remaining_lines": 470298,
     "category_counts": {
       "composition_root_boot": 3,
       "embedded_solver_snapshot": 1,
@@ -2192,22 +2192,22 @@
       "embedded_solver_snapshot": 147251,
       "host_os_caps": 9929,
       "hydro_canonical": 5046,
-      "isa_exact_codec": 70122,
+      "isa_exact_codec": 70195,
       "object_exe_emit": 28146,
       "shared_layout_abi": 4710,
-      "stateful_compiler_pass": 208519
+      "stateful_compiler_pass": 209744
     },
     "cycle_count": 0,
     "forbidden_cross_domain_edge_count": 0,
     "generated_asm_companions": [],
-    "graph_edges_total": 1525,
+    "graph_edges_total": 1570,
     "graph_nodes_by_domain": {
       "src": 106,
-      "std": 657,
+      "std": 671,
       "tools_hydro": 34,
       "unown": 10
     },
-    "graph_nodes_total": 807,
+    "graph_nodes_total": 821,
     "hydro_canonical_count": 13,
     "hydro_canonical_lines": 5046,
     "stale_manifest_entries": [],

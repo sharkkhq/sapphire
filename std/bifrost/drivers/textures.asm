@@ -5,7 +5,10 @@ import "std/bifrost/resources.hydro" as res
 import "amd_layout.asm" as tiled
 import "std/gpu/amd/gfx.hydro" as agfx
 import "std/gpu/cpu/abi.hydro" as cabi
+import "std/gpu/shader_ir.hydro" as shir
 import "cpu_tex_tables.asm" as tables
+
+alias register_tex_table = tables.register
 
 assert bt.Wrap.REPEAT == agfx.AMD_TEX_CLAMP_REPEAT
 assert bt.Wrap.CLAMP == agfx.AMD_TEX_CLAMP_EDGE
@@ -58,6 +61,15 @@ contract cpu_format
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function texture_slot_capacity(dev: *const bt.Device): u32
+contract texture_slot_capacity
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.t0, flags
 	stack_max 0
 	stack_net 0
 end
@@ -960,6 +972,26 @@ format_usage:
 			.unsupported:
 			r0 = 0
 			.done:
+		end
+		ret
+	end
+
+// Known driver limits also work for unopened descriptors; custom drivers must advertise their own limit.
+texture_slot_capacity:
+	do
+		let dev @ abi.arg0, kind @ abi.t0, result @ abi.ret0
+		if dev == 0 then
+			result = 0
+			ret
+		end
+		kind:32 = mem32[dev + bt.Device.kind]
+		result = 0
+		if kind:32 == bt.BackendKind.CPU then
+			result = shir.TEX_MAX
+		elseif kind:32 >=u bt.BackendKind.AMD then
+			if kind:32 <=u bt.BackendKind.METAL then
+				result = 16
+			end
 		end
 		ret
 	end

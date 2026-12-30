@@ -7,7 +7,7 @@
 module_version 1, 0, 0
 
 import "std/gpu/shader_ir.hydro" as shir
-import "std/bifrost/core.asm" as core
+import "std/bifrost/resources.hydro" as res
 import "std/gpu/cpu/abi.hydro" as cabi
 
 CF_STACK_MAX = 32
@@ -80,6 +80,7 @@ contract _barrier_cb
 
 	region text, align=16
 		emit_once shir.packed_math
+		emit_once res.text
 
 	// The CPU ABI helper accepts slot 0..15. Remap an explicitly bounded descriptor to slot 0.
 	align 4
@@ -112,7 +113,7 @@ contract _barrier_cb
 					addr_stack @a0, frame.mapped
 					a1 = mem64[stack + frame.original]
 					a2 = cabi.CpuWaveCtx.SIZE
-					invoke core._copy
+					invoke res._copy
 					ctx = mem64[stack + frame.original]
 					uv = mem64[stack + frame.uv_ptr]
 					out = mem64[stack + frame.out_ptr]
@@ -159,7 +160,7 @@ contract _barrier_cb
 					addr_stack @a0, frame.mapped
 					a1 = mem64[stack + frame.original]
 					a2 = cabi.CpuWaveCtx.SIZE
-					invoke core._copy
+					invoke res._copy
 					ctx = mem64[stack + frame.original]
 					uv = mem64[stack + frame.uv_ptr]
 					out = mem64[stack + frame.out_ptr]

@@ -484,7 +484,7 @@ contract _error
 	stack_net 0
 end
 
-region native_text, align=16
+region native_text, exec, align=16
 native_open:
 	do
 		let parent @ abi.arg0, name @ abi.arg1, mode @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0

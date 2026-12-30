@@ -344,7 +344,7 @@ assert DirWalker.path_cap == 36
 assert DirWalker.depth == 40
 assert DirWalker.max_depth == 44
 
-region position_text, align=16
+region position_text, exec, align=16
 end
 
 // Canonical Hydro FFI signatures for cross-OS dir_walk_* aliases (bind nominal DirWalker/DirWalkEntry to this facade)
@@ -566,7 +566,7 @@ else
 	end
 end
 
-region position_text, align=16
+region position_text, exec, align=16
 read_exact_at:
 	do
 		let mode @ abi.t0

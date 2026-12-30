@@ -19,7 +19,7 @@ if [ "$HELP_LINES" -gt 45 ]; then
 	fail "--help too long ($HELP_LINES lines, expected <= 45)"
 fi
 for kw in "build" "check" "fix" "test" "inspect" "new" "exe" "serve" "version" "--profile" "--debug" "--help-all" "sapphire.toml"; do
-	if ! printf '%s\n' "$HELP_OUT" | grep -q -- "$kw"; then
+	if ! grep -q -- "$kw" <<< "$HELP_OUT"; then
 		fail "--help missing '$kw'"
 	fi
 done
@@ -30,7 +30,7 @@ HELP_ALL_LINES="$(printf '%s\n' "$HELP_ALL_OUT" | wc -l)"
 if [ "$HELP_ALL_LINES" -le "$HELP_LINES" ]; then
 	fail "--help-all should be longer than --help ($HELP_ALL_LINES <= $HELP_LINES)"
 fi
-if ! printf '%s\n' "$HELP_ALL_OUT" | grep -q -- "std-manifest"; then
+if ! grep -q -- "std-manifest" <<< "$HELP_ALL_OUT"; then
 	fail "--help-all missing full catalog entries"
 fi
 ok "--help-all prints full legacy/advanced option catalog ($HELP_ALL_LINES lines)"
@@ -147,10 +147,10 @@ ok "All 8 v2 negative sapphire.toml cases rejected cleanly"
 echo "=== 4. check --profile fast|strict|stdlib + [check] defaults + --prove ==="
 # Verify [project].targets (multi-target) + [check] profile=strict + failures_only=true inherited
 CHK_OUT="$(cd "$TMP/v2proj" && "$SAPPHIRE" check src/app.asm)"
-if ! printf '%s\n' "$CHK_OUT" | grep -q "# target: sysv_x64"; then
+if ! grep -q -- "# target: sysv_x64" <<< "$CHK_OUT"; then
 	fail "check did not inherit multi-target [project].targets (missing sysv_x64): $CHK_OUT"
 fi
-if ! printf '%s\n' "$CHK_OUT" | grep -q "# target: aapcs64"; then
+if ! grep -q -- "# target: aapcs64" <<< "$CHK_OUT"; then
 	fail "check did not inherit multi-target [project].targets (missing aapcs64): $CHK_OUT"
 fi
 ok "sapphire check inherits [project].targets and [check] profile=strict"
@@ -203,7 +203,7 @@ id_fn:
 EOF
 PROVE_NEW="$(cd "$TMP/v2proj" && "$SAPPHIRE" check --prove --target sysv_x64 src/prove_ok.asm 2>&1 || true)"
 PROVE_OLD="$(cd "$TMP/v2proj" && "$SAPPHIRE" prove --target sysv_x64 src/prove_ok.asm 2>&1 || true)"
-if ! printf '%s\n' "$PROVE_NEW" | grep -q "# prove summary:"; then
+if ! grep -q -- "# prove summary:" <<< "$PROVE_NEW"; then
 	fail "sapphire check --prove did not route to formal prover: $PROVE_NEW"
 fi
 if [ "$PROVE_NEW" != "$PROVE_OLD" ]; then
@@ -289,7 +289,7 @@ fmt = false
 EOF
 cp "$TMP/fmtproj/badfmt.asm" "$TMP/chk_off/badfmt.asm"
 CHK_OFF_OUT="$(cd "$TMP/chk_off" && "$SAPPHIRE" check badfmt.asm 2>&1)"
-if printf '%s\n' "$CHK_OFF_OUT" | grep -q "format"; then
+if grep -q -- "format" <<< "$CHK_OFF_OUT"; then
 	fail "[check] fmt = false did not disable fmt check under profile = strict: $CHK_OFF_OUT"
 fi
 ok "[check] explicit lint = false / fmt = false overrides profile = strict"
@@ -312,21 +312,21 @@ ok "empty string and empty array in sapphire.toml rejected cleanly"
 echo "=== 6. Milestone 2 CLI: no-arg help, scoped help, new project, run, fmt, inspect plan, serve plan ==="
 # No-arg sapphire prints concise help on stdout and exits 0
 NOARG_OUT="$("$SAPPHIRE")"
-if ! printf '%s\n' "$NOARG_OUT" | grep -q "Usage: sapphire"; then
+if ! grep -q -- "Usage: sapphire" <<< "$NOARG_OUT"; then
 	fail "no-arg sapphire did not print concise help on stdout"
 fi
 ok "no-arg sapphire prints concise help on stdout (exit 0)"
 
 # Scoped per-verb --help teaches that verb (not top-level catalog)
 BLD_HELP="$("$SAPPHIRE" build --help)"
-if ! printf '%s\n' "$BLD_HELP" | grep -q "Examples:"; then
+if ! grep -q -- "Examples:" <<< "$BLD_HELP"; then
 	fail "sapphire build --help missing Examples section: $BLD_HELP"
 fi
-if printf '%s\n' "$BLD_HELP" | grep -q "Core verbs:"; then
+if grep -q -- "Core verbs:" <<< "$BLD_HELP"; then
 	fail "sapphire build --help repeated top-level catalog instead of scoped help"
 fi
 RUN_HELP="$("$SAPPHIRE" run --help)"
-if ! printf '%s\n' "$RUN_HELP" | grep -q "sapphire run"; then
+if ! grep -q -- "sapphire run" <<< "$RUN_HELP"; then
 	fail "sapphire run --help missing scoped run help"
 fi
 ok "scoped per-verb --help teaches build/run without repeating top-level catalog"
@@ -410,15 +410,15 @@ targets = ["sysv_x64"]
 out = "build/boot.bin"
 EOF
 PLAN_HUM="$(cd "$TMP/multi" && "$SAPPHIRE" inspect plan)"
-if ! printf '%s\n' "$PLAN_HUM" | grep -q "project.default"; then
+if ! grep -q -- "project.default" <<< "$PLAN_HUM"; then
 	fail "inspect plan did not report project.default origin: $PLAN_HUM"
 fi
 PLAN_CLI_JSON="$(cd "$TMP/multi" && "$SAPPHIRE" inspect plan boot --json)"
-if ! printf '%s\n' "$PLAN_CLI_JSON" | grep -q '"target_origin":"bin.boot"'; then
+if ! grep -q -- '"target_origin":"bin.boot"' <<< "$PLAN_CLI_JSON"; then
 	fail "inspect plan boot --json missing bin.boot target origin: $PLAN_CLI_JSON"
 fi
 PLAN_SRV_JSON="$(cd "$TMP/multi" && printf '{"jsonrpc":"2.0","id":1,"method":"plan","params":{"bin":"boot"}}\n' | "$SAPPHIRE" serve)"
-if ! printf '%s\n' "$PLAN_SRV_JSON" | grep -Fq "$PLAN_CLI_JSON"; then
+if ! grep -Fq -- "$PLAN_CLI_JSON" <<< "$PLAN_SRV_JSON"; then
 	fail "serve plan JSON did not match CLI inspect plan --json: srv=$PLAN_SRV_JSON cli=$PLAN_CLI_JSON"
 fi
 ok "sapphire inspect plan (human + JSON) matches sapphire serve plan RPC"
@@ -435,15 +435,15 @@ entry = "src/a.asm"
 entry = "src/b.asm"
 EOF
 AMBIG_ERR="$(cd "$TMP/ambig" && "$SAPPHIRE" build 2>&1 || true)"
-if ! printf '%s\n' "$AMBIG_ERR" | grep -q "alpha" || ! printf '%s\n' "$AMBIG_ERR" | grep -q "beta"; then
+if ! grep -q -- "alpha" <<< "$AMBIG_ERR" || ! grep -q -- "beta" <<< "$AMBIG_ERR"; then
 	fail "ambiguous multi-bin build did not list available binaries: $AMBIG_ERR"
 fi
 ok "ambiguous multi-bin build refuses and lists valid [bin.*] names"
 
 # Multi-RPC warm serve session: consecutive plan RPCs do not concatenate stale output or leak target
 MULTI_SRV="$(cd "$TMP/multi" && printf '{"jsonrpc":"2.0","id":1,"method":"plan","params":{"bin":"boot","target":"aapcs64"}}\n{"jsonrpc":"2.0","id":2,"method":"plan","params":{"bin":"boot"}}\n' | "$SAPPHIRE" serve)"
-SECOND_LINE="$(printf '%s\n' "$MULTI_SRV" | tail -n 1)"
-if ! printf '%s\n' "$SECOND_LINE" | grep -q '"target":"sysv_x64"'; then
+SECOND_LINE="$(tail -n 1 <<< "$MULTI_SRV")"
+if ! grep -q -- '"target":"sysv_x64"' <<< "$SECOND_LINE"; then
 	fail "warm serve plan RPC leaked previous target or corrupted JSON: $SECOND_LINE"
 fi
 ok "warm serve consecutive plan RPCs isolate ST_OUT_LEN and ST_ABI"

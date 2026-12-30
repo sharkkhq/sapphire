@@ -81,9 +81,13 @@ emit ttf.text
 emit ttf.text_metrics
 EOF
 
-OUT_BT=$("$SAPPHIRE" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 --contracts --pin-safe "$TMP/check_blit_ttf.asm" 2>&1)
-if [ "$(printf '%s\n' "$OUT_BT" | grep -cE '[0-9]+ proven, 0 violated, 0 unproven, 0 findings' || true)" -ne 6 ]; then
-	printf '%s\n' "$OUT_BT"
+if ! "$SAPPHIRE" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 --contracts --pin-safe "$TMP/check_blit_ttf.asm" > "$TMP/check_blit_ttf.log" 2>&1; then
+	cat "$TMP/check_blit_ttf.log"
+	echo "FAIL: blit + ttf check failed"
+	exit 1
+fi
+if [ "$(grep -cE '[0-9]+ proven, 0 violated, 0 unproven, 0 findings' "$TMP/check_blit_ttf.log" || true)" -ne 6 ]; then
+	cat "$TMP/check_blit_ttf.log"
 	echo "FAIL: blit + ttf did not pass 51/51 proven, 0 findings across all 6 ABIs"
 	exit 1
 fi

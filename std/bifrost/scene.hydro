@@ -14,7 +14,7 @@ import "std/bifrost/bifrost.asm" as bf
 import "std/image/tex.hydro" as tex
 import "std/bifrost/sampler.hydro" as sampler
 import "std/gpu/shader_ir.hydro" as shir
-import "std/bifrost/drivers/cpu_tex_tables.asm" as tex_tables
+import "std/bifrost/drivers/textures.asm" as tex_driver
 
 export const NODE_FREE_NONE: u32 = 0xFFFFFFFF
 
@@ -1488,19 +1488,18 @@ end
 end
 
 region texture_slots, exec
-	asm [=[	emit_once shir.text]=]
+	asm [=[	emit_once shir.text
+	emit_once tex_driver.text]=]
 
 // Backend limits describe the current lowering/driver, not the device's theoretical descriptor capacity.
 export function texture_slot_limit(dev: *const bt.Device, stage: u32, op: u32): u32
 	if dev == nil or stage >= shir.SH_STAGE_COUNT then return 0 end
 	if op ~= 0 and shir.texture_slot_limit(op) == 0 then return 0 end
-	local limit: u32 = 0
-	if dev.kind == bt.BackendKind.CPU then
+	local limit = tex_driver.texture_slot_capacity(dev)
+	if limit == shir.TEX_MAX then
 		if stage == shir.SH_STAGE_COMPUTE then return 0 end
 		if op ~= 0 and not shir.cpu_texture_op(op) then return 0 end
-		limit = shir.TEX_MAX
 	end
-	if dev.kind == bt.BackendKind.AMD or dev.kind == bt.BackendKind.INTEL or dev.kind == bt.BackendKind.NVIDIA or dev.kind == bt.BackendKind.ADRENO or dev.kind == bt.BackendKind.METAL then limit = 16 end
 	if op ~= 0 and shir.texture_slot_limit(op) < limit then limit = shir.texture_slot_limit(op) end
 	return limit
 end
@@ -4382,7 +4381,7 @@ end
 region tex2d, exec
 	asm [=[	emit_once sampler.text
 	emit_once texture_slots
-	emit_once tex_tables.text]=]
+	emit_once tex_driver.text]=]
 
 export function aniso_to_filter_bits(anisotropy: u32): u32
 	if anisotropy >= 16 then
@@ -4500,8 +4499,7 @@ export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.B
 		if rc ~= bt.OK then return rc end
 		off_idx = off_idx + batch
 	end
-	if dev.kind == bt.BackendKind.CPU then return tex_tables.register(dev, dst_buf.gpu_va, dst_buf.cpu_va, count) end
-	return bt.OK
+	return tex_driver.register_tex_table(dev, dst_buf.gpu_va, dst_buf.cpu_va, count)
 end
 
 end

@@ -1353,14 +1353,14 @@ struct Item
 end
 base:
 fill 4
-region storage, address=base
+region storage, address=base + 0x100
 first:  reserve u8, align=16
 items:  reserve Item[3], align=8
 bytes:  reserve u8[9]
 end
-assert first == base
-assert items == base + 8
-assert bytes == base + 0x20
+assert first == base + 0x100
+assert items == base + 0x108
+assert bytes == base + 0x120
 addr x0, bytes
 ret
 EOF

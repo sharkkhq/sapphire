@@ -88,6 +88,10 @@ emit f57.text
 emit mesh.text
 emit mat.text
 emit gltf.text
+if_abi win64
+	import "std/os/vm.asm" as vm
+	emit vm.flat_imports
+end
 EOF
 
 check_out=$("$SAPPHIRE" check --target "$ALL_ABIS" --contracts --pin-safe "$TMP/emit_all_gfx.asm")
@@ -108,6 +112,7 @@ done
 echo "=== 3. Native win64_x64 Runtime Execution (Callee-Saved Sentinels: rdi, rsi, rbx, r15, xmm6..xmm15) ==="
 cat > "$TMP/test_gfx_win64_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
+import "std/os/vm.asm" as vm
 import "std/parse.hydro" as prs
 import "std/json.hydro" as js
 import "std/compress/deflate.hydro" as deflate
@@ -675,6 +680,7 @@ emit f57.text
 emit mesh.text
 emit mat.text
 emit gltf.text
+emit vm.flat_imports
 
 align 16
 xmm_sentinels:

@@ -10,6 +10,7 @@ module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/scene.hydro" as three
+import "std/bifrost/drivers/textures.asm" as tex_driver
 
 export const POST_UBO_STRIDE:     u64 = 256
 export const POST_TEX_TBL_STRIDE: u64 = 128
@@ -201,6 +202,7 @@ export struct GpuCuller
 end
 
 region text
+	asm [=[	emit_once tex_driver.text]=]
 
 // ============================================================================
 // Internal Helpers
@@ -239,12 +241,20 @@ function post_bake_tex_tables(p: *PostChain, targets: *const PostTexSet): i32
 			count = 2
 			if slot == 3 then binds[1] = bloom_a else binds[1] = bloom_b end
 		end
+		sub.gpu_va = p.tex_tbl_buf.gpu_va + slot * POST_TEX_TBL_STRIDE
 		local rc = bf.write_tex_table(p.dev, &sub, &binds[0], count)
 		if rc ~= bt.OK then return rc end
 		sub.cpu_va += POST_TEX_TBL_STRIDE
 	end
 	local dst = p.tex_tbl_buf.cpu_va as *PostTables
 	dst.* = staged
+	for slot in 0 ..< POST_TEX_TBL_SLOTS do
+		local offset = slot * POST_TEX_TBL_STRIDE
+		local count: u32 = 1
+		if slot >= 3 then count = 2 end
+		local rc = tex_driver.register_tex_table(p.dev, p.tex_tbl_buf.gpu_va + offset, p.tex_tbl_buf.cpu_va + offset, count)
+		if rc ~= bt.OK then return rc end
+	end
 	return bt.OK
 end
 

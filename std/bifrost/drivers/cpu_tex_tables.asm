@@ -45,6 +45,10 @@ end
 
 region text, align=16
 	emit_once vm.text
+if_abi win64
+	emit_once vm.flat_imports
+end
+	align 16
 
 // CPU state places this registry immediately after the 104-byte shader helper table.
 	TABLE_OFFSET = 104
@@ -80,7 +84,7 @@ register:
 			end
 			state = mem64[dev + bt.Device.state]
 			if state == 0 then
-				r0 = bt.Status.INVALID
+				r0 = bt.Status.OK
 				goto .done
 			end
 			state += TABLE_OFFSET
