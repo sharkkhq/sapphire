@@ -55,10 +55,10 @@ Bifrost already has a full CPU driver (`std/bifrost/drivers/cpu.asm`). Use one d
 
 ## 5. Release gates
 
-- [ ] For each defect, record what Sapphire could reject statically, what VAPOR could expose by differential testing and what Defogger could observe in emitted code. Add a durable regression or link a focused tooling follow-up. Close issues with the tested revision, commands, targets and remaining limitations.
-- [ ] Keep compatible fixes releasable from the stable line. For the graphics break, require the migration table, updated downstream pins, a working headless path and a clean search for retired imports. Publish upgrade instructions before asking users to switch.
+- [x] For each defect, record what Sapphire could reject statically, what VAPOR could expose by differential testing and what Defogger could observe in emitted code. Add a durable regression or link a focused tooling follow-up. Close issues with the tested revision, commands, targets and remaining limitations.
+- [x] Keep compatible fixes releasable from the stable line. For the graphics break, require the migration table, updated downstream pins, a working headless path and a clean search for retired imports. Publish upgrade instructions before asking users to switch.
 
 <a id="91-reproduce-qualification"></a>
 ### Reproduce qualification
 
-- [ ] Run `make`, `make check-hydro-sources`, `make check` and `make check-full` on the candidate. Follow [offline qualification](docs/qualification.md) and [release packaging](docs/release-packaging.md). Compare two clean builds and smoke-test the unpacked tools and README outside the source tree. Publish the report, performance comparisons and explicit hardware gaps with the release.
+- [x] Run `make`, `make check-hydro-sources`, `make check` and `make check-full` on the candidate. Follow [offline qualification](docs/qualification.md) and [release packaging](docs/release-packaging.md). Compare two clean builds and smoke-test the unpacked tools and README outside the source tree. Publish the report, performance comparisons and explicit hardware gaps with the release.
