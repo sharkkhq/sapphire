@@ -21,7 +21,7 @@
 //   emit ergo.pack_tex   (ergo_pack_tex.text — SPK1/SIDX AssetPack + TEX1 streaming + TexResidencyCache; zero scene/anim/post deps!)
 //   emit ergo.pack_scene (ergo_pack.text — MEX1/MATS/SKEL mex_load_scene/mex_load_geometry; pair with ergo.core + ergo.anim + ergo.post)
 //   emit ergo.pack       (Backwards-compatible umbrella emitting both pack_tex + pack_scene via emit_once)
-//   emit ergo.pack_deps  (Format & codec deps for ergo.pack: crc32c/blake3/lz4/zstd/spk/sidx/tex/mex; emit std/mem.asm once in host)
+//   emit ergo.pack_deps  (Format & codec deps for ergo.pack: crc32c/blake3/lz4/zstd/pack/sidx/texture/model; emit std/mem.asm once in host)
 // Note: Built-in GPU/CPU shaders live in `std/bifrost/shaders.asm` and `std/bifrost/ui2d_shaders.asm`
 //       and lower via `emit sh.<name> as <target>` / `emit uish.<name> as <target>`.
 
@@ -32,13 +32,13 @@ import "../crypto/blake3.hydro" as blake3
 import "../compress/lz4.hydro" as lz4
 import "../compress/zstd.hydro" as zstd
 import "../compress/corphish.hydro" as crph
-import "../storage/spk.hydro" as spk
+import "std/storage/pack.hydro" as archive
 import "../storage/sidx.hydro" as sidx
-import "std/image/tex.hydro" as tex
-import "std/image/tex_codec.hydro" as tcodec
-import "std/scene/mex.hydro" as mex
-import "std/scene/mex_mat.hydro" as mmat
-import "std/scene/mex_filter.hydro" as mflt
+import "std/image/texture.hydro" as image
+import "std/image/texture_codec.hydro" as tcodec
+import "std/scene/model.hydro" as model
+import "std/scene/model_mat.hydro" as mmat
+import "std/scene/model_filter.hydro" as mflt
 import "../parse.hydro" as prs
 import "../json.hydro" as json
 import "scene.hydro" as sc
@@ -604,18 +604,18 @@ region pack_spk_deps, align=16
 	emit_once zstd.text
 	emit_once crph.rodata
 	emit_once crph.text
-	emit_once spk.decode
+	emit_once archive.decode
 	emit_once sidx.decode
 end
 
 region pack_tex_deps, align=16
 	emit_once pack_spk_deps
-	emit_once tex.decode
+	emit_once image.decode
 	emit_once tcodec.decode
 end
 
 region pack_mex_deps, exec, align=16
-	emit_once mex.decode
+	emit_once model.decode
 	emit_once mmat.text
 	emit_once mflt.decode
 end
@@ -628,11 +628,11 @@ end
 
 region pack_encode_deps, align=16
 	emit_once pack_deps
-	emit_once spk.encode
+	emit_once archive.encode
 	emit_once sidx.encode
-	emit_once tex.encode
+	emit_once image.encode
 	emit_once tcodec.encode
-	emit_once mex.encode
+	emit_once model.encode
 	emit_once mflt.encode
 end
 

@@ -6,8 +6,8 @@ module_version 1, 0, 0
 
 import "std/image/types.asm" as it
 import "std/image/etc.hydro" as etc
-import "std/image/tex.hydro" as tex
-import "std/image/tex_codec.hydro" as tex_codec
+import "std/image/texture.hydro" as tex
+import "std/image/texture_codec.hydro" as tex_codec
 
 const _PVR_MAGIC_LE: u32 = 0x03525650 // 'P', 'V', 'R', 0x03
 const _PVR_MAGIC_BE: u32 = 0x50565203 // reversed endian
@@ -609,12 +609,12 @@ region text
 	end
 
 	function _fmt_to_tex_codec(fmt: u32): u16
-		if fmt == it.FMT_BC1 then return tex.TEX_FMT_BC1 as u16
-		elseif fmt == it.FMT_BC3 then return tex.TEX_FMT_BC3 as u16
-		elseif fmt == it.FMT_BC4 then return tex.TEX_FMT_BC4 as u16
-		elseif fmt == it.FMT_BC5 then return tex.TEX_FMT_BC5 as u16
-		elseif fmt == it.FMT_BC7 then return tex.TEX_FMT_BC7 as u16
-		elseif fmt == it.FMT_ASTC_4X4 then return tex.TEX_FMT_ASTC_4X4 as u16
+		if fmt == it.FMT_BC1 then return tex.FMT_BC1 as u16
+		elseif fmt == it.FMT_BC3 then return tex.FMT_BC3 as u16
+		elseif fmt == it.FMT_BC4 then return tex.FMT_BC4 as u16
+		elseif fmt == it.FMT_BC5 then return tex.FMT_BC5 as u16
+		elseif fmt == it.FMT_BC7 then return tex.FMT_BC7 as u16
+		elseif fmt == it.FMT_ASTC_4X4 then return tex.FMT_ASTC_4X4 as u16
 		end
 		return 0
 	end
@@ -797,7 +797,7 @@ region text
 			return it.ERR_UNSUPPORTED
 		end
 
-		local treq: tex_codec.TexBlockDecodeReq
+		local treq: tex_codec.BlockDecodeReq
 		treq.blocks = slice_ptr
 		treq.blocks_len = slice_len as usize
 		treq.dst_rgba = desc.dst

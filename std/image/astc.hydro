@@ -5,8 +5,8 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/image/tex.hydro" as tex
-import "std/image/tex_codec.hydro" as tex_codec
+import "std/image/texture.hydro" as tex
+import "std/image/texture_codec.hydro" as tex_codec
 
 const _ASTC_MAGIC: u32 = 0x5CA1AB13
 const _ASTC_HEADER_SIZE: u64 = 16
@@ -324,14 +324,14 @@ region text
 			return it.ERR_BUFFER
 		end
 
-		local req: tex_codec.TexBlockDecodeReq
+		local req: tex_codec.BlockDecodeReq
 		req.blocks = src_blocks
 		req.blocks_len = hdr.payload_bytes as usize
 		req.dst_rgba = desc.dst
 		req.dst_cap = desc.dst_capacity
 		req.width = hdr.width
 		req.height = hdr.height
-		req.fmt = tex.TEX_FMT_ASTC_4X4 as u16
+		req.fmt = tex.FMT_ASTC_4X4 as u16
 		req._pad0 = 0
 		req._pad1 = 0
 		local drc: i64 = tex_codec.decode_blocks(&req)
