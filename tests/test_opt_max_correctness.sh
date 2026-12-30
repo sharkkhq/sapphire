@@ -267,5 +267,71 @@ for t in sysv_x64 aapcs64; do
 done
 [ "$df_ok" -eq 1 ] && ok "defogger builds cleanly under --opt max (sysv_x64 + aapcs64)"
 
+# ---------------------------------------------------------------------------
+# 7. --opt-stats, --opt-disable, --opt-only, and basic-block opt_max_bb rules
+# ---------------------------------------------------------------------------
+cat > "$TMP/bb_opt.asm" <<'EOF'
+import "std/host_exe.asm" as hex
+
+org hex.ORG_BASE
+emit hex.header_wx(entry=hex._start, text_end=text_end, mem_end=mem_end)
+emit hex.start_main(entry_fn=main)
+
+main:
+	do
+		let a @ abi.s0, b @ abi.s1, c @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(slot0: u64, slot1: u64), align 16
+			// Redundant constants, redundant copies, dead pure def, zero-stores
+			t0 = 0
+			mem64[stack + frame.slot0] = t0
+			t0 = 0
+			mem64[stack + frame.slot1] = t0
+			a = 13
+			b = a
+			a = b
+			t1 = 99
+			t1 += 7
+			c = a
+			c += 29
+			r0 = c
+		end
+		ret
+	end
+
+align hex.PAGE_SIZE
+text_end:
+mem_end:
+emit hex.footer
+EOF
+
+"$SAP" build --no-cache -t "$HOST_ABI" --opt none "$TMP/bb_opt.asm" -o "$TMP/bb_none"
+"$SAP" build --no-cache -t "$HOST_ABI" --opt max --opt-stats "$TMP/bb_opt.asm" -o "$TMP/bb_max" 2>"$TMP/bb_stats.err"
+"$SAP" build --no-cache -t "$HOST_ABI" --opt max --opt-disable cfg_fold --opt-stats "$TMP/bb_opt.asm" -o "$TMP/bb_nocf" 2>"$TMP/bb_nocf.err"
+chmod +x "$TMP/bb_none" "$TMP/bb_max" "$TMP/bb_nocf"
+
+set +e
+"$TMP/bb_none"; rc_bb_none=$?
+"$TMP/bb_max";  rc_bb_max=$?
+"$TMP/bb_nocf"; rc_bb_nocf=$?
+set -e
+
+if [ "$rc_bb_none" -eq 42 ] && [ "$rc_bb_max" -eq 42 ] && [ "$rc_bb_nocf" -eq 42 ]; then
+	ok "opt_max_bb runtime differential exact (none=42 == max=42 == no-cfg_fold=42)"
+else
+	bad "opt_max_bb runtime mismatch (none=$rc_bb_none max=$rc_bb_max nocf=$rc_bb_nocf)"
+fi
+
+if grep -q "opt-stats: lvl=2" "$TMP/bb_stats.err" && ! grep -q "cfg_fold=0" "$TMP/bb_stats.err"; then
+	ok "--opt-stats reports active cfg_fold transformations under --opt max"
+else
+	bad "--opt-stats did not report active cfg_fold: $(cat "$TMP/bb_stats.err")"
+fi
+
+if grep -q "cfg_fold=0" "$TMP/bb_nocf.err"; then
+	ok "--opt-disable cfg_fold cleanly disables opt_max_bb pass"
+else
+	bad "--opt-disable cfg_fold failed: $(cat "$TMP/bb_nocf.err")"
+fi
+
 echo "=== Summary: $pass passed, $fail failed ==="
 [ "$fail" -eq 0 ]

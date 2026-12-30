@@ -490,6 +490,17 @@ opt_thread_jumps:
 					if r0 == 0 then
 						goto .nx
 					end
+				else
+					// Unconditional b: +-128 MiB (+-33,554,431 insns) conservative statement-distance check
+					t0 = mem64[stack + frame.cur_t]
+					t0 -= idx
+					if t0 <s 0 then
+						t0 = -t0
+					end
+					movi @t1, 33554431
+					if t0 >s t1 then
+						goto .nx
+					end
 				end
 			elseif t1 == 2 then
 				t0 += a64_enc.AI_OPS + a64_enc.AO_SIZE

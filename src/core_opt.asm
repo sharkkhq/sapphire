@@ -1400,7 +1400,7 @@ run_opt_stream:
 			t0 = skip
 			t0 &= sapphire.OPTSKIP_PEEPHOLE
 			if t0 ~= 0 then
-				goto .branch_passes
+				goto .cfg_fold_pass
 			end
 			a0 = ctx
 			t0 = mem64[state + sapphire.ST_ARCH]
@@ -1434,6 +1434,7 @@ run_opt_stream:
 				end
 				goto .pass_lp
 			end
+			.cfg_fold_pass:
 			// Under --opt max, run basic-block const/copy/zero-store/4-op-fold/dead-def pass (gated by OPTSKIP_CFG_FOLD)
 			t0 = skip
 			t0 &= sapphire.OPTSKIP_CFG_FOLD
@@ -1691,6 +1692,13 @@ _print_opt_stats:
 				invoke sys.write_dec
 
 				a0 = 2
+				addr.near @a1, .s_irj
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = mem64[sp_ptr + sapphire.OS_INLINE_REJ_SIZE]
+				invoke sys.write_dec
+
+				a0 = 2
 				addr.near @a1, .s_pp
 				invoke sys.write_cstr
 				a0 = 2
@@ -1759,6 +1767,7 @@ _print_opt_stats:
 .s_it:  byte " iters=", 0
 .s_rw:  byte " rewrite=", 0
 .s_in:  byte " inline=", 0
+.s_irj: byte " inline_rej=", 0
 .s_pp:  byte " peep=", 0
 .s_bi:  byte " br_inv=", 0
 .s_jt:  byte " jthread=", 0

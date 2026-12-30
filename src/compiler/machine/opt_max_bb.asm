@@ -297,24 +297,6 @@ _bb_is_x64_pure_mnem:
 				goto .yes
 			end
 			a0 = s
-			addr.near @a1, .x_shl
-			invoke sys.streq
-			if r0 ~= 0 then
-				goto .yes
-			end
-			a0 = s
-			addr.near @a1, .x_shr
-			invoke sys.streq
-			if r0 ~= 0 then
-				goto .yes
-			end
-			a0 = s
-			addr.near @a1, .x_sar
-			invoke sys.streq
-			if r0 ~= 0 then
-				goto .yes
-			end
-			a0 = s
 			addr.near @a1, .x_imul
 			invoke sys.streq
 			if r0 ~= 0 then
@@ -581,9 +563,20 @@ opt_max_bb_pass:
 									if a2 ~= 0 then
 										t1:32 = mem32[a2 + sapphire.EX_KIND]
 										if t1 == sapphire.EXPR_INT then
+											t0 = mem64[a2 + sapphire.EX_HI]
 											t1 = mem64[a2 + sapphire.EX_LO]
-											mem64[stack + frame.imm_v] = t1
-											goto .handle_const_def
+											if t0 == 0 then
+												mem64[stack + frame.imm_v] = t1
+												goto .handle_const_def
+											else
+												t0 += 1
+												if t0 == 0 then
+													if t1 <s 0 then
+														mem64[stack + frame.imm_v] = t1
+														goto .handle_const_def
+													end
+												end
+											end
 										end
 									end
 								elseif t1 == x86_enc.XOP_REG then
@@ -805,9 +798,20 @@ opt_max_bb_pass:
 									if a2 ~= 0 then
 										t1:32 = mem32[a2 + sapphire.EX_KIND]
 										if t1 == sapphire.EXPR_INT then
+											t0 = mem64[a2 + sapphire.EX_HI]
 											t1 = mem64[a2 + sapphire.EX_LO]
-											mem64[stack + frame.imm_v] = t1
-											goto .handle_const_def
+											if t0 == 0 then
+												mem64[stack + frame.imm_v] = t1
+												goto .handle_const_def
+											else
+												t0 += 1
+												if t0 == 0 then
+													if t1 <s 0 then
+														mem64[stack + frame.imm_v] = t1
+														goto .handle_const_def
+													end
+												end
+											end
 										end
 									end
 								elseif t1 == a64_enc.AOP_REG then
