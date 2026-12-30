@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ulimit -c 0
-cd "$(dirname "$0")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source tests/test_common.sh
 SAP=${SAPPHIRE:-./sapphire}
 TMP=$(mktemp -d)
@@ -52,6 +52,7 @@ import "std/fmt.hydro" as fmt
 import "std/hash/crc32c.hydro" as crc
 import "std/enc/codec.hydro" as codec
 import "std/unicode.hydro" as unicode
+import "std/unicode/norm.hydro" as norm
 import "./test.hydro" as test
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE
@@ -73,6 +74,8 @@ emit test.text
 emit test.rodata
 emit unicode.text_props
 emit unicode.rodata_props
+emit norm.text
+emit norm.rodata
 emit runs.text
 emit font.text
 emit packs.text
@@ -162,6 +165,8 @@ region text
 		if runs.shape(&req, &work, &result) ~= font.MISSING then return 13 end
 		req.text = "ب"
 		if runs.shape(&req, &work, &result) ~= font.BAD_TEXT then return 14 end
+		local clusters, segmented = runs.segment("क्ष👩‍💻🇨🇦", 28, false, &spans[0], 16)
+		if segmented ~= 0 or clusters ~= 3 or spans[0].stop ~= 9 or spans[1].stop ~= 20 or spans[2].stop ~= 28 then return 15 end
 		return 0
 	end
 end

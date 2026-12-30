@@ -4,6 +4,7 @@ module_version 1, 0, 0
 import "std/font/glyf3.hydro" as font
 import "std/enc/codec.hydro" as codec
 import "std/unicode.hydro" as unicode
+import "std/unicode/norm.hydro" as norm
 
 export struct Box
 	left: i64
@@ -144,6 +145,7 @@ region text
 		local previous = base
 		local pending: u32 = 0
 		local join = false
+		local virama = false
 		local regional = false
 		local left = false
 		while pos < length do
@@ -153,7 +155,7 @@ region text
 			local category = unicode.unicode_general_category(cp)
 			local flag = cp >= 0x1f1e6 and cp <= 0x1f1ff
 			local mark = category >= unicode.GC_MN and category <= unicode.GC_ME
-			if count > 0 and (mark or join or cp == 0x200d or (flag and regional) or (cp >= 0x1f3fb and cp <= 0x1f3ff)) then
+			if count > 0 and (mark or (virama and category == unicode.GC_LO) or join or cp == 0x200d or (flag and regional) or (cp >= 0x1f3fb and cp <= 0x1f3ff)) then
 				spans[count - 1].stop = stop
 			else
 				if count >= capacity then return 0, font.NO_SPACE end
@@ -179,7 +181,8 @@ region text
 				count += 1
 			end
 			regional = flag and not regional
-			join = cp == 0x200d
+			virama = (virama and cp == 0x200d) or (mark and (virama or norm.ccc(cp) == 9))
+			join = cp == 0x200d and count > 0 and unicode.unicode_is_emoji(spans[count - 1].code)
 			pos = stop
 		end
 		return count, font.OK
