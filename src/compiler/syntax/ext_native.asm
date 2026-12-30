@@ -2594,6 +2594,21 @@ parse_port_tail_invoke:
 			end
 			tgt = r0
 			a0 = ctx
+			invoke ext_helpers.cur_tok
+			if r0 ~= 0 then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 == sapphire.TOK_LPAREN then
+					a0 = ctx
+					a1 = tgt
+					a2 = 1
+					a3 = line
+					invoke ext_ergo2.parse_invoke_args
+					if r0 == 0 then
+						goto .ti_fail
+					end
+				end
+			end
+			a0 = ctx
 			invoke ext_helpers.expect_eol
 			a0 = ctx
 			a1 = tgt

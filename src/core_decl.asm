@@ -1991,7 +1991,7 @@ parse_struct_decl:
 		assert_distinct r0, a1
 		assert_distinct r0, a2
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_c: u64, max_al: u64, fld_al: u64, tmp_s: u64, tmod: u64, elem_sz: u64, arr_cnt: u64, fld_bytes: u64, acia: u64[7]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_c: u64, max_al: u64, fld_al: u64, tmp_s: u64, tmod: u64, elem_sz: u64, arr_cnt: u64, fld_bytes: u64, fld_meta: u64, acia: u64[7]), align 16
 			args = a0
 			pos_p = mem64[args + DBA_POS_PTR]
 			t0 = 0
@@ -2288,11 +2288,29 @@ parse_struct_decl:
 			mem64[pos_p] = t1
 
 			// Primitive types
+			t1 = 0
+			mem64[stack + frame.fld_meta] = t1
 			a0 = t0
 			a1 = mem64[args + DBA_BITS]
 			invoke lookup_prim_type
 			if r0 ~= 0 then
 				mem64[stack + frame.elem_sz] = r0
+				// Record scalar field metadata: (is_signed << 8) | width
+				t1 = r0
+				mem64[stack + frame.fld_meta] = t1
+				a0 = mem64[stack + frame.tmp_s]
+				a1 = mem8[a0]
+				if a1 == 'i' then
+					t1 |= 0x100
+					mem64[stack + frame.fld_meta] = t1
+				elseif a1 == 'c' then
+					a1 = mem8[a0 + 2]
+					if a1 == 'l' then
+						t1 |= 0x100
+						mem64[stack + frame.fld_meta] = t1
+					end
+				end
+				r0 = mem64[stack + frame.elem_sz]
 				if r0 == 8 then
 					a0 = mem64[state + sapphire.ST_ABI]
 					invoke sapphire.abi_profile
@@ -2498,6 +2516,22 @@ parse_struct_decl:
 			mem64[stack + frame.acia + ACIA_LINE] = t0
 			addr_stack @a0, frame.acia
 			invoke add_const_int
+
+			t0 = mem64[stack + frame.fld_meta]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.arr_cnt]
+				if t1 == 1 then
+					a0 = mem64[args + DBA_MOD]
+					a1 = mem64[stack + frame.tmp_s]
+					invoke core.find_ordinary_sym
+					if r0 >=s 0 then
+						a0 := r0
+						invoke core.sym_ptr
+						t0 = mem64[stack + frame.fld_meta]
+						mem64[r0 + sapphire.SM_SYM_SIZE] = t0
+					end
+				end
+			end
 
 			t0 = mem64[state + sapphire.ST_COLLECT_ADV]
 			if t0 ~= 0 then

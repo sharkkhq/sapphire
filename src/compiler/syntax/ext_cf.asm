@@ -2788,6 +2788,15 @@ parse_block:
 						goto .stmt_loop
 					when sapphire.TOK_LBRACKET then
 						a0 = kw
+						addr.near @a1, ext_ergo2.kw_field
+						invoke sys.streq
+						if r0 ~= 0 then
+							a0 = ctx
+							a1 = line
+							invoke ext_ergo2.parse_field_store
+							goto .stmt_loop
+						end
+						a0 = kw
 						invoke ext_alias.mem_width
 						if r0 == 0 then
 							a0 = kw
@@ -3454,6 +3463,13 @@ parse_block:
 							goto .stmt_loop
 						end
 					end
+				end
+				a0 = ctx
+				a1 = kw
+				a2 = line
+				invoke ext_ergo2.parse_vec_stmt
+				if r0 ~= 0 then
+					goto .stmt_loop
 				end
 			end
 

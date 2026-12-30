@@ -3270,6 +3270,48 @@ parse_assign:
 				end
 			end
 
+			// Case 1b2g: Typed struct-field load: `d = field[base + Struct.member]`
+			a0 = cur
+			addr.near @a1, ext_ergo2.kw_field
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ctx
+				a1 = 1
+				invoke ext_helpers.peek_tok
+				if r0 ~= 0 then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_LBRACKET then
+						a0 = ctx
+						a1 = dname
+						a2 = dreg
+						a3 = line
+						invoke ext_ergo2.parse_field_load
+						goto .ret
+					end
+				end
+			end
+
+			// Case 1b2h: Portable vector movemask: `d = vmovemask8(vr)`
+			a0 = cur
+			addr.near @a1, ext_ergo2.kw_vmovemask8
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ctx
+				a1 = 1
+				invoke ext_helpers.peek_tok
+				if r0 ~= 0 then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_LPAREN then
+						a0 = ctx
+						a1 = dname
+						a2 = dreg
+						a3 = line
+						invoke ext_ergo2.parse_vmovemask_rhs
+						goto .ret
+					end
+				end
+			end
+
 			// Case 1b3: Portable scalar FP intrinsics: `d = f32_sqrt(s)` / `d = f64_add(a, b)` / `d = f64_cmp_lt(a, b)`
 			a0 = cur
 			invoke ext_alias.fpop_kind
@@ -3792,6 +3834,21 @@ parse_invoke:
 				goto .inv_fail
 			end
 			tgt = r0
+			a0 = ctx
+			invoke ext_helpers.cur_tok
+			if r0 ~= 0 then
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 == sapphire.TOK_LPAREN then
+					a0 = ctx
+					a1 = tgt
+					a2 = 0
+					a3 = line
+					invoke ext_ergo2.parse_invoke_args
+					if r0 == 0 then
+						goto .inv_fail
+					end
+				end
+			end
 			a0 = ctx
 			invoke ext_helpers.expect_eol
 			t0 = mem64[state + sapphire.ST_ARCH]
