@@ -485,6 +485,7 @@ NFLG_HAS_DEFER      = 524288 // function contains at least one defer statement
 NFLG_NO_INLINE      = 1048576 // call site gated from auto-inlining by caller pressure/budget/site cap
 NFLG_INLINE         = 2097152 // explicit `inline function` modifier
 NFLG_NOINLINE       = 4194304 // explicit `noinline function` modifier (never inlined)
+NFLG_STATIC_ARRAY   = 1073741824 // identifier or qualified name with read-only static storage
 NFLG_PAREN          = 8388608 // expression root was explicitly parenthesized
 NFLG_DISTINCT       = 16777216 // `type Name = distinct T` nominal type
 NFLG_BOUND_PROVEN   = 33554432 // span index proven in-bounds by sema
@@ -504,7 +505,7 @@ REG_ATTR_RELRO      = 32
 // ---- AST Node Kinds ----
 NK_NONE         = 0
 NK_MODULE       = 1     // a = first top-level decl (linked via .next)
-NK_CONST_DECL   = 2     // ptr/len = name, a = type_node (0=inferred), b = init_expr, d = sym_id
+NK_CONST_DECL   = 2     // a = type, b = initializer, d = sym_id; arrays: b = expr list, op = width, c = byte size, val = packed bytes
 NK_STRUCT_DECL  = 3     // ptr/len = name, a = first NK_FIELD_DECL, d = sym_id
 NK_FIELD_DECL   = 4     // ptr/len = name, a = type_node, val = computed byte offset
 NK_FUNC_DECL    = 5     // ptr/len = name, a = first NK_PARAM, b = ret1_type_node, c = body_block (or 0 for extern), d = sym_id, op = ret2_type_node
@@ -867,6 +868,7 @@ SFLG_ROOT_MOD      = 131072 // SYMK_MODULE directly imported at root compilation
 SFLG_INLINE        = 262144 // explicit `inline function` modifier (generous inlining budget)
 SFLG_NOINLINE      = 524288 // explicit `noinline function` modifier (never inlined)
 SFLG_CLOBBER_PROVEN = 1048576 // imported .asm func/method clobbers proven by local contract or resolved alias target
+SFLG_STATIC_ARRAY   = 4194304 // SYMK_CONST with storage instead of an immediate value
 SFLG_DISTINCT       = 2097152 // SYMK_TYPE_ALIAS is a nominal `distinct` type
 
 // ---- Cross-Module Function Interfaces ----

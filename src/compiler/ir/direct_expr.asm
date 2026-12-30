@@ -969,6 +969,17 @@ address:
 			dst = a2
 			spare = a3
 			line = mem32[item + defs.AstNode.line]
+			tmp = mem32[item + defs.AstNode.flags]
+			tmp &= defs.NFLG_STATIC_ARRAY
+			if tmp ~= 0 then
+				invoke _target
+				a1 = r0
+				a0 = f
+				a2 = dst
+				a3 = line
+				invoke symbol_address
+				goto .done
+			end
 			tmp = mem32[item + defs.AstNode.kind]
 			if tmp == defs.NK_IDENT then
 				a1 = mem32[item + defs.AstNode.d]
@@ -2003,7 +2014,14 @@ _target:
 			invoke symbol
 			sym = r0
 			tmp = mem32[sym + defs.Sym.kind]
-			if tmp == defs.SYMK_IMPORT_FUNC then
+			if tmp == defs.SYMK_CONST then
+				tmp = mem32[sym + defs.Sym.slot]
+				if tmp == 0 then
+					goto .leaf
+				end
+				goto .qualified
+			elseif tmp == defs.SYMK_IMPORT_FUNC then
+			.qualified:
 				a0 = f
 				a1 = mem32[sym + defs.Sym.slot]
 				invoke symbol
@@ -2032,6 +2050,7 @@ _target:
 			elseif tmp ~= defs.SYMK_FUNC then
 				goto .bad
 			end
+		.leaf:
 			a0 = mem64[sym + defs.Sym.name_ptr]
 			a1 = mem64[sym + defs.Sym.name_len]
 			invoke sys.strndup

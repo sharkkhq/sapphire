@@ -3043,10 +3043,11 @@ shader_emit_decl:
             a0 = mem64[s_np + defs.AstNode.ptr]
             a1 = mem64[s_np + defs.AstNode.len]
             invoke hsys.out_bytes
-            a0 = 46 // '.'
-            invoke hsys.out_ch
             a0 = mem32[s_np + defs.AstNode.a]
             if a0 ~= 0 then
+				a0 = 46 // '.'
+				invoke hsys.out_ch
+				a0 = mem32[s_np + defs.AstNode.a]
                 invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
@@ -3179,6 +3180,84 @@ const_name_nl:
 		ret
 	end
 
+contract _const_decl
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_const_decl:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0
+		let s_np @ abi.s0, s_sym @ abi.s1, width @ abi.s2, data @ abi.s3, limit @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_np := a0
+			width = mem32[s_np + defs.AstNode.op]
+			if width ~= 0 then
+				addr.near @a0, codegen.s_region_rodata
+				invoke hsys.out_cstr
+				addr.near @a0, .alignment
+				invoke hsys.out_cstr
+				a0 = mem32[s_np + defs.AstNode.d]
+				invoke emit_expr.sym_name
+				addr.near @a0, codegen.s_colon_nl
+				invoke hsys.out_cstr
+				data = mem64[s_np + defs.AstNode.val]
+				limit = mem32[s_np + defs.AstNode.c]
+				limit += data
+				while data <u limit do
+					if width == 1 then
+						addr.near @a0, .bytes
+						s_sym = mem8[data]
+					elseif width == 2 then
+						addr.near @a0, .words
+						s_sym = mem16[data]
+					elseif width == 4 then
+						addr.near @a0, .dwords
+						s_sym = mem32[data]
+					else
+						addr.near @a0, .qwords
+						s_sym = mem64[data]
+					end
+					invoke hsys.out_cstr
+					a0 := s_sym
+					invoke hsys.out_u64
+					invoke hsys.out_nl
+					data += width
+				end
+				addr.near @a0, codegen.s_end_top
+				invoke hsys.out_cstr
+				goto .done
+			end
+			a0 = mem32[s_np + defs.AstNode.d]
+			invoke sema.sym_ptr
+			s_sym := r0
+			a0 = mem32[s_np + defs.AstNode.d]
+			invoke emit_expr.sym_name
+			addr.near @a0, codegen.s_sp_eq_sp
+			invoke hsys.out_cstr
+			a0 = mem32[s_sym + defs.Sym.type_id]
+			invoke emit_slots.repr_type
+			kind = mem32[r0 + defs.TypeDesc.kind]
+			a0 = mem64[s_sym + defs.Sym.val]
+			if kind == defs.TY_INT then
+				invoke hsys.out_i64
+			else
+				invoke hsys.out_u64
+			end
+			a0 = mem32[s_np + defs.AstNode.flags]
+			invoke const_name_nl
+		.done:
+		end
+		ret
+	end
+.alignment: byte "align 16", 10, 0
+.bytes: byte "\tbyte ", 0
+.words: byte "\tword ", 0
+.dwords: byte "\tdword ", 0
+.qwords: byte "\tqword ", 0
+
 contract region_p1
     inputs    abi.arg0, state
     outputs   none
@@ -3202,24 +3281,8 @@ region_p1:
                     a0 := s_cur
                     invoke import_decl
                 elseif kind == defs.NK_CONST_DECL then
-                    a0 = mem32[s_np + defs.AstNode.d]
-                    invoke sema.sym_ptr
-                    s_sym := r0
-                    a0 = mem32[s_np + defs.AstNode.d]
-                    invoke emit_expr.sym_name
-                    addr.near @a0, codegen.s_sp_eq_sp
-                    invoke hsys.out_cstr
-                    a0 = mem32[s_sym + defs.Sym.type_id]
-                    invoke emit_slots.repr_type
-                    kind = mem32[r0 + defs.TypeDesc.kind]
-                    a0 = mem64[s_sym + defs.Sym.val]
-                    if kind == defs.TY_INT then
-                        invoke hsys.out_i64
-                    else
-                        invoke hsys.out_u64
-                    end
-                    a0 = mem32[s_np + defs.AstNode.flags]
-                    invoke const_name_nl
+					a0 := s_np
+					invoke _const_decl
                 elseif kind == defs.NK_ENUM_DECL then
                     a0 := s_cur
                     invoke enum_decl
@@ -4308,24 +4371,8 @@ top_list:
                     a0 := s_cur
                     invoke region_decl
                 elseif kind == defs.NK_CONST_DECL then
-                    a0 = mem32[s_np + defs.AstNode.d]
-                    invoke sema.sym_ptr
-                    s_sym := r0
-                    a0 = mem32[s_np + defs.AstNode.d]
-                    invoke emit_expr.sym_name
-                    addr.near @a0, codegen.s_sp_eq_sp
-                    invoke hsys.out_cstr
-                    a0 = mem32[s_sym + defs.Sym.type_id]
-                    invoke emit_slots.repr_type
-                    kind = mem32[r0 + defs.TypeDesc.kind]
-                    a0 = mem64[s_sym + defs.Sym.val]
-                    if kind == defs.TY_INT then
-                        invoke hsys.out_i64
-                    else
-                        invoke hsys.out_u64
-                    end
-                    a0 = mem32[s_np + defs.AstNode.flags]
-                    invoke const_name_nl
+					a0 := s_np
+					invoke _const_decl
                 elseif kind == defs.NK_ENUM_DECL then
                     a0 := s_cur
                     invoke enum_decl

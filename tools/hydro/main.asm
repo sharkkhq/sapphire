@@ -3664,7 +3664,13 @@ run_hydro_api:
 				end
 
 				t0 = mem64[stack + frame.kind]
+				t1 = mem32[symp + defs.Sym.flags]
+				t1 &= defs.SFLG_STATIC_ARRAY
+				if t1 ~= 0 then
+					goto .json_layout
+				end
 				if t0 == defs.SYMK_STRUCT then
+				.json_layout:
 					a0:32 = mem32[symp + defs.Sym.type_id]
 					invoke sema.type_ptr
 					mem64[stack + frame.td] = r0
@@ -3744,7 +3750,13 @@ run_hydro_api:
 				a1 = mem64[symp + defs.Sym.name_len]
 				invoke sys.out_bytes
 				t0 = mem64[stack + frame.kind]
+				t1 = mem32[symp + defs.Sym.flags]
+				t1 &= defs.SFLG_STATIC_ARRAY
+				if t1 ~= 0 then
+					goto .array_layout
+				end
 				if t0 == defs.SYMK_STRUCT then
+				.array_layout:
 					a0:32 = mem32[symp + defs.Sym.type_id]
 					invoke sema.type_ptr
 					mem64[stack + frame.td] = r0

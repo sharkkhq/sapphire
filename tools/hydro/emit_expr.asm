@@ -5525,6 +5525,16 @@ addr_expr:
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
+			op = mem32[s_np + defs.AstNode.flags]
+			op &= defs.NFLG_STATIC_ARRAY
+			if op ~= 0 then
+				addr.near @a0, codegen.s_addr_t0
+				invoke hsys.out_cstr
+				a0 = mem32[s_np + defs.AstNode.d]
+				invoke sym_name
+				invoke hsys.out_nl
+				goto .done
+			end
             if kind == defs.NK_IDENT then
                 op = mem64[state + defs.State.inl_depth]
                 if op ~= 0 then

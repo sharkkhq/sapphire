@@ -4870,6 +4870,11 @@ eval_const_expr:
                     if t0 == defs.SYMK_CONST then
                         mem32[s_np + defs.AstNode.d] = s_lval:32
                         t1:32 = mem32[s_rval + defs.Sym.flags]
+						a0 := t1
+						a0 &= defs.SFLG_STATIC_ARRAY
+						if a0 ~= 0 then
+							goto .err
+						end
                         a0 := t1
                         a0 &= defs.SFLG_INIT
                         if a0 == 0 then
@@ -4984,6 +4989,11 @@ eval_const_expr:
                         r1 = 1
                         goto .ret
                     elseif t1 == defs.SYMK_CONST then
+						t0 = mem32[r0 + defs.Sym.flags]
+						t0 &= defs.SFLG_STATIC_ARRAY
+						if t0 ~= 0 then
+							goto .err
+						end
                         r0 = mem64[s_np + defs.AstNode.val]
                         r1 = 1
                         goto .ret
@@ -5042,6 +5052,11 @@ eval_const_expr:
                                     invoke sym_ptr
                                     t0:32 = mem32[r0 + defs.Sym.kind]
                                     if t0 == defs.SYMK_CONST then
+										t0 = mem32[r0 + defs.Sym.flags]
+										t0 &= defs.SFLG_STATIC_ARRAY
+										if t0 ~= 0 then
+											goto .err
+										end
                                         mem32[s_np + defs.AstNode.d] = s_lval:32
                                         t1:32 = mem32[r0 + defs.Sym.type_id]
                                         mem32[s_np + defs.AstNode.type_id] = t1:32
@@ -5058,8 +5073,32 @@ eval_const_expr:
                 goto .err
             end
             if s_kind == defs.NK_SIZEOF then
+				a0 = mem32[s_np + defs.AstNode.a]
+				invoke parser.node_ptr
+				t0 = mem32[r0 + defs.AstNode.kind]
+				if t0 == defs.NK_TY_NAME then
+					t0 = mem32[r0 + defs.AstNode.a]
+					if t0 == 0 then
+						a1 = mem64[r0 + defs.AstNode.len]
+						a0 = mem64[r0 + defs.AstNode.ptr]
+						invoke lookup_sym
+						if r0 ~= 0 then
+							a0 := r0
+							invoke sym_ptr
+							t0 = mem32[r0 + defs.Sym.flags]
+							t0 &= defs.SFLG_STATIC_ARRAY
+							if t0 ~= 0 then
+								r0 = mem32[r0 + defs.Sym.type_id]
+								if r0 ~= 0 then
+									goto .size_type
+								end
+							end
+						end
+					end
+				end
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 invoke resolve_type
+			.size_type:
                 if r0 == 0 then
                     r0 = 0
                     r1 = 0
@@ -5556,6 +5595,12 @@ is_lval_const:
                 invoke parser.node_ptr
                 t0:32 = mem32[r0 + defs.AstNode.kind]
                 if t0 == defs.NK_FIELD then
+					t0 = mem32[r0 + defs.AstNode.flags]
+					t0 &= defs.NFLG_STATIC_ARRAY
+					if t0 ~= 0 then
+						r0 = 1
+						goto .ilc_ret
+					end
                     goto .ilc_step
                 elseif t0 == defs.NK_INDEX then
                     goto .ilc_step
@@ -5627,6 +5672,12 @@ mark_lval_addr_taken:
 				a0 := s_cur
 				invoke parser.node_ptr
 				s_np := r0
+				t0 = mem32[s_np + defs.AstNode.flags]
+				t0 &= defs.NFLG_STATIC_ARRAY
+				if t0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
 				t0:32 = mem32[s_np + defs.AstNode.kind]
 				if t0 == defs.NK_FIELD then
 					// Reject vector swizzle (.xy, .x) and non-storage fields (enum variant, mod const)
@@ -6095,6 +6146,16 @@ check_expr:
                             mem32[r0 + defs.Sym.flags] = t1:32
                         end
                     end
+					r0 = mem64[stack + frame.tmp1]
+					t0 = mem32[r0 + defs.Sym.flags]
+					t0 &= defs.SFLG_STATIC_ARRAY
+					if t0 ~= 0 then
+					.static_ref:
+						t0 = mem32[s_np + defs.AstNode.flags]
+						t0 |= defs.NFLG_STATIC_ARRAY
+						mem32[s_np + defs.AstNode.flags] = t0:32
+						goto .store
+					end
                     goto .ident_hint
                 end
                 if t0 == defs.SYMK_PIN then
@@ -6267,6 +6328,20 @@ check_expr:
                     if s_res == defs.TY_ID_ERROR then
                         goto .store
                     end
+					a0 = mem64[stack + frame.tmp2]
+					invoke parser.node_ptr
+					t0 = mem32[r0 + defs.AstNode.kind]
+					if t0 == defs.NK_INDEX then
+						a0 = mem32[r0 + defs.AstNode.a]
+						invoke parser.node_ptr
+						t0 = mem32[r0 + defs.AstNode.flags]
+						t0 &= defs.NFLG_STATIC_ARRAY
+						if t0 ~= 0 then
+							t0 = mem32[s_np + defs.AstNode.flags]
+							t0 |= defs.NFLG_CONST_PTR
+							mem32[s_np + defs.AstNode.flags] = t0:32
+						end
+					end
                     a0 = mem64[stack + frame.tmp2]
                     invoke is_lval_const
                     a1 := r0
@@ -7067,6 +7142,23 @@ check_expr:
                                 invoke mark_mod_uses_fp
                             end
                         end
+						// A direct reference to static data cannot grant write access.
+						a0 = mem32[s_np + defs.AstNode.a]
+						invoke parser.node_ptr
+						t0 = mem32[r0 + defs.AstNode.flags]
+						t0 &= defs.NFLG_CONST_PTR
+						if t0 ~= 0 then
+							a0 := s_res
+							invoke type_ptr
+							t0 = mem32[r0 + defs.TypeDesc.kind]
+							if t0 == defs.TY_PTR then
+								a0 = mem64[stack + frame.line]
+								addr.near @a1, m_bad_cast
+								invoke hsys.diag_err
+								s_res = defs.TY_ID_ERROR
+								goto .store
+							end
+						end
                         // Reject casts involving structs/arrays/void
                         a0 := s_res
                         invoke is_scalar_type
@@ -7181,6 +7273,11 @@ check_expr:
                             t1 = mem64[r0 + defs.Sym.val]
                             mem64[s_np + defs.AstNode.val] = t1
                             s_res:32 = mem32[r0 + defs.Sym.type_id]
+							t0 = mem32[r0 + defs.Sym.flags]
+							t0 &= defs.SFLG_STATIC_ARRAY
+							if t0 ~= 0 then
+								goto .static_ref
+							end
                             t1:32 = mem32[r0 + defs.Sym.scope]
                             if s_hint ~= 0 then
                                 if s_res == defs.TY_ID_UNTYPED_INT then
@@ -9804,6 +9901,11 @@ check_stmt:
                 while t1 ~= 0 do
                     t0:32 = mem32[t1 + defs.AstNode.kind]
                     if t0 == defs.NK_FIELD then
+						t0 = mem32[t1 + defs.AstNode.flags]
+						t0 &= defs.NFLG_STATIC_ARRAY
+						if t0 ~= 0 then
+							goto .lvc_const
+						end
                         goto .lvc_step
                     elseif t0 == defs.NK_INDEX then
                         goto .lvc_step
@@ -11593,6 +11695,12 @@ collect_types:
                         t1 = defs.SFLG_EXPORT
                         mem32[r0 + defs.Sym.flags] = t1:32
                     end
+					t0 = mem32[s_np + defs.AstNode.op]
+					if t0 ~= 0 then
+						t1 = mem32[r0 + defs.Sym.flags]
+						t1 |= defs.SFLG_STATIC_ARRAY
+						mem32[r0 + defs.Sym.flags] = t1:32
+					end
                 end
             elseif s_kind == defs.NK_FUNC_DECL then
                 // Methods (function Type.method) are attached to owner type in collect_decls
@@ -12338,6 +12446,190 @@ layout_one_struct:
 		ret
 	end
 
+contract _typed_const
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_typed_const:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let item @ abi.s0, ty @ abi.s1, sign @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			item := a0
+			ty := a1
+			a0 := ty
+			invoke is_float_type
+			if r0 == 0 then
+				a0 := item
+				invoke eval_const_expr
+				a0 := r0
+				a1 := ty
+				invoke norm_const_val
+				goto .done
+			end
+			a0 := item
+			a1 := ty
+			invoke concretize_untyped
+			a0 := item
+			invoke parser.node_ptr
+			item := r0
+			sign = 0
+			t0 = mem32[item + defs.AstNode.kind]
+			if t0 == defs.NK_UNARY then
+				t0 = mem32[item + defs.AstNode.op]
+				if t0 ~= defs.OP_NEG then
+					goto .bad
+				end
+				movi @sign, 0x8000000000000000
+				if ty == defs.TY_ID_F32 then
+					sign >>= 32
+				end
+				a0 = mem32[item + defs.AstNode.a]
+				invoke parser.node_ptr
+				item := r0
+				t0 = mem32[item + defs.AstNode.kind]
+			end
+			if t0 == defs.NK_FLOAT_LIT then
+				if ty == defs.TY_ID_F32 then
+					r0 = mem32[item + defs.AstNode.a]
+				else
+					r0 = mem64[item + defs.AstNode.val]
+				end
+			elseif t0 == defs.NK_IDENT then
+				goto .named
+			elseif t0 == defs.NK_FIELD then
+			.named:
+				a0 = mem32[item + defs.AstNode.d]
+				if a0 == 0 then
+					goto .bad
+				end
+				invoke sym_ptr
+				t0 = mem32[r0 + defs.Sym.kind]
+				if t0 ~= defs.SYMK_CONST then
+					goto .bad
+				end
+				t0 = mem32[r0 + defs.Sym.type_id]
+				if t0 == defs.TY_ID_UNTYPED_FLOAT then
+					if ty == defs.TY_ID_F32 then
+						r0 = mem64[r0 + defs.Sym.aux]
+						goto .signed
+					end
+				end
+				r0 = mem64[r0 + defs.Sym.val]
+			else
+			.bad:
+				a0 = mem32[item + defs.AstNode.line]
+				addr.near @a1, m_not_const
+				invoke hsys.diag_err
+				r0 = 0
+				goto .done
+			end
+		.signed:
+			r0 ^= sign
+		.done:
+		end
+		ret
+	end
+
+contract _const_array
+	inputs abi.arg0, abi.arg1, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_const_array:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let decl @ abi.s0, elem @ abi.s1, width @ abi.s2, dest @ abi.s3, cur @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(limit: u64), align 16
+			decl := a0
+			mem32[decl + defs.AstNode.type_id] = a1:32
+			if a1 == 0 then
+				goto .bad
+			end
+			a0 := a1
+			invoke type_ptr
+			t0 = mem32[r0 + defs.TypeDesc.kind]
+			if t0 ~= defs.TY_ARRAY then
+				goto .bad
+			end
+			elem = mem32[r0 + defs.TypeDesc.elem]
+			if elem <u defs.TY_ID_BOOL then
+				goto .bad
+			elseif elem >u defs.TY_ID_F64 then
+				goto .bad
+			end
+			width = mem32[r0 + defs.TypeDesc.align]
+			mem32[decl + defs.AstNode.op] = width:32
+			a0 = mem32[r0 + defs.TypeDesc.size]
+			mem32[decl + defs.AstNode.c] = a0:32
+			// Zeroed arena storage also supplies the omitted suffix.
+			invoke hsys.alloc
+			dest := r0
+			mem64[decl + defs.AstNode.val] = dest
+			t0 = mem32[decl + defs.AstNode.c]
+			t0 += dest
+			mem64[stack + frame.limit] = t0
+			cur = mem32[decl + defs.AstNode.b]
+			while cur ~= 0 do
+				t0 = mem64[stack + frame.limit]
+				if dest >=u t0 then
+					a0 = mem32[decl + defs.AstNode.line]
+					addr.near @a1, .excess
+					invoke hsys.diag_err
+					goto .done
+				end
+				a0 := cur
+				a1 := elem
+				invoke check_expr
+				if r0 == defs.TY_ID_ERROR then
+					goto .done
+				end
+				a1 := r0
+				a0 := elem
+				invoke types_compatible
+				if r0 == 0 then
+					a0 := cur
+					invoke parser.node_ptr
+					a0 = mem32[r0 + defs.AstNode.line]
+					addr.near @a1, m_ty_mismatch
+					invoke hsys.diag_err
+					goto .done
+				end
+				a0 := cur
+				a1 := elem
+				invoke _typed_const
+				if width == 1 then
+					mem8[dest] = r0
+				elseif width == 2 then
+					mem16[dest] = r0
+				elseif width == 4 then
+					mem32[dest] = r0:32
+				else
+					mem64[dest] = r0
+				end
+				dest += width
+				a0 := cur
+				invoke parser.node_ptr
+				cur = mem32[r0 + defs.AstNode.next]
+			end
+			goto .done
+		.bad:
+			a0 = mem32[decl + defs.AstNode.line]
+			addr.near @a1, .invalid
+			invoke hsys.diag_err
+		.done:
+		end
+		ret
+	end
+.invalid: byte "constant array requires [N]T with integer, bool or float elements", 0
+.excess: byte "too many constant array elements", 0
+
+align 4
 // layout_structs(head_id: arg0): evaluate consts, const asserts, function signatures, imports, emits
 layout_structs:
     do
@@ -12382,6 +12674,10 @@ layout_structs:
             elseif s_kind == defs.NK_IMPORT_DECL then
                 // Already loaded by resolve_imports before collect_decls
             elseif s_kind == defs.NK_EMIT_DECL then
+				t0 = mem32[s_np + defs.AstNode.a]
+				if t0 == 0 then
+					goto .next_decl
+				end
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 = mem64[s_np + defs.AstNode.len]
                 invoke lookup_sym
@@ -12485,6 +12781,18 @@ layout_structs:
                 a0 := s_cur
                 invoke sh.check_emit
             elseif s_kind == defs.NK_CONST_DECL then
+				t0 = mem32[s_np + defs.AstNode.op]
+				if t0 ~= 0 then
+					a0 = mem32[s_np + defs.AstNode.a]
+					invoke resolve_type
+					s_tmp := r0
+					a0 := s_np
+					a1 := s_tmp
+					invoke _const_array
+					t0 = 0
+					mem64[stack + frame.off] = t0
+					goto .const_symbol
+				end
                 s_tmp = 0
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 if a0 ~= 0 then
@@ -12542,72 +12850,11 @@ layout_structs:
                     if s_tmp == defs.TY_ID_ERROR then
                         goto .const_clear_eval
                     end
-                    // Float const: allow float literal or unary -float literal (or float const ident)
-                    a0 := s_tmp
-                    invoke is_float_type
-                    if r0 ~= 0 then
-                        a0:32 = mem32[s_np + defs.AstNode.b]
-                        a1 := s_tmp
-                        invoke concretize_untyped
-                        a0:32 = mem32[s_np + defs.AstNode.b]
-                        invoke parser.node_ptr
-                        t0:32 = mem32[r0 + defs.AstNode.kind]
-                        if t0 == defs.NK_FLOAT_LIT then
-                            if s_tmp == defs.TY_ID_F32 then
-                                t0:32 = mem32[r0 + defs.AstNode.a]
-                            else
-                                t0 = mem64[r0 + defs.AstNode.val]
-                            end
-                            mem64[stack + frame.off] = t0
-                            goto .const_clear_eval
-                        elseif t0 == defs.NK_UNARY then
-                            t0:32 = mem32[r0 + defs.AstNode.op]
-                            if t0 == defs.OP_NEG then
-                                a0:32 = mem32[r0 + defs.AstNode.a]
-                                invoke parser.node_ptr
-                                t0:32 = mem32[r0 + defs.AstNode.kind]
-                                if t0 == defs.NK_FLOAT_LIT then
-                                    if s_tmp == defs.TY_ID_F32 then
-                                        t0:32 = mem32[r0 + defs.AstNode.a]
-                                        movi @a0, 0x80000000
-                                        t0 ^= a0
-                                    else
-                                        t0 = mem64[r0 + defs.AstNode.val]
-                                        movi @a0, 0x8000000000000000
-                                        t0 ^= a0
-                                    end
-                                    mem64[stack + frame.off] = t0
-                                    goto .const_clear_eval
-                                end
-                            end
-                        elseif t0 == defs.NK_IDENT then
-                            a0:32 = mem32[r0 + defs.AstNode.d]
-                            if a0 ~= 0 then
-                                invoke sym_ptr
-                                t0:32 = mem32[r0 + defs.Sym.kind]
-                                if t0 == defs.SYMK_CONST then
-                                    t0 = mem64[r0 + defs.Sym.val]
-                                    mem64[stack + frame.off] = t0
-                                    goto .const_clear_eval
-                                end
-                            end
-                        end
-                        t0 = mem64[stack + frame.fsize]
-                        if t0 ~= defs.TY_ID_ERROR then
-                            a0:32 = mem32[s_np + defs.AstNode.line]
-                            addr.near @a1, m_not_const
-                            invoke hsys.diag_err
-                        end
-                        goto .const_clear_eval
-                    end
-                    // Non-float declared type: evaluate via eval_const_expr
-                    a0:32 = mem32[s_np + defs.AstNode.b]
-                    invoke eval_const_expr
-                    a0 := r0
-                    a1 := s_tmp
-                    invoke norm_const_val
-                    mem64[stack + frame.off] = r0
-                    goto .const_clear_eval
+					a0 = mem32[s_np + defs.AstNode.b]
+					a1 := s_tmp
+					invoke _typed_const
+					mem64[stack + frame.off] = r0
+					goto .const_clear_eval
                 else
                     // Inferred const type from check_expr result
                     t0 = mem64[stack + frame.fsize]
@@ -12712,6 +12959,7 @@ layout_structs:
                 mem32[s_np + defs.AstNode.type_id] = s_tmp:32
                 t0 = mem64[stack + frame.off]
                 mem64[s_np + defs.AstNode.val] = t0
+			.const_symbol:
                 a0:32 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
                     invoke sym_ptr
@@ -13066,6 +13314,7 @@ layout_structs:
                 end
             end
 
+		.next_decl:
             s_cur:32 = mem32[s_np + defs.AstNode.next]
             goto .loop
         .ret:

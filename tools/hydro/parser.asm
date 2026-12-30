@@ -1816,41 +1816,11 @@ postfix:
                 invoke peek_line
                 s_line := r0
                 invoke advance
-                s_head = 0
-                s_tail = 0
-                t0 = 0
-                mem64[stack + frame.argc] = t0
-            .arg_loop:
-                invoke peek_kind
-                if r0 == defs.TK_RPAREN then
-                    goto .arg_done
-                end
-                if r0 == defs.TK_EOF then
-                    goto .arg_done
-                end
-                a0 = 1
-                invoke expr
-                s_nid := r0
-                if s_nid ~= 0 then
-                    if s_head == 0 then
-                        s_head := s_nid
-                        s_tail := s_nid
-                    else
-                        a0 := s_tail
-                        invoke node_ptr
-                        mem32[r0 + defs.AstNode.next] = s_nid:32
-                        s_tail := s_nid
-                    end
-                    t0 = mem64[stack + frame.argc]
-                    t0 += 1
-                    mem64[stack + frame.argc] = t0
-                end
-                invoke peek_kind
-                if r0 == defs.TK_COMMA then
-                    invoke advance
-                    goto .arg_loop
-                end
-            .arg_done:
+				a0 = defs.TK_RPAREN
+				invoke _expr_list
+				s_head := r0
+				let amount @ abi.ret1
+				mem64[stack + frame.argc] = amount
                 a0 = defs.TK_RPAREN
                 addr.near @a1, m_exp_rparen
                 invoke expect
@@ -1906,6 +1876,57 @@ postfix:
         end
         ret
     end
+
+contract _expr_list
+	inputs abi.arg0, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_expr_list:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1
+		let s_head @ abi.s0, s_tail @ abi.s1, s_nid @ abi.s2, closing @ abi.s3, amount @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			closing := a0
+			s_head = 0
+			s_tail = 0
+			amount = 0
+		.arg_loop:
+			invoke peek_kind
+			if r0 == closing then
+				goto .arg_done
+			end
+			if r0 == defs.TK_EOF then
+				goto .arg_done
+			end
+			a0 = 1
+			invoke expr
+			s_nid := r0
+			if s_nid ~= 0 then
+				if s_head == 0 then
+					s_head := s_nid
+					s_tail := s_nid
+				else
+					a0 := s_tail
+					invoke node_ptr
+					mem32[r0 + defs.AstNode.next] = s_nid:32
+					s_tail := s_nid
+				end
+				amount += 1
+			end
+			invoke peek_kind
+			if r0 == defs.TK_COMMA then
+				invoke advance
+				goto .arg_loop
+			end
+		.arg_done:
+			r0 := s_head
+			r1 := amount
+		end
+		ret
+	end
 
 // expr(min_prec: arg0) -> node_id: ret0
 expr:
@@ -6002,9 +6023,23 @@ top_decl:
                 a0 = defs.TK_EQ
                 addr.near @a1, m_exp_eq
                 invoke expect
-                a0 = 1
-                invoke expr
-                s_b := r0
+			invoke peek_kind
+			if r0 == defs.TK_LBRACE then
+				invoke advance
+				a0 = defs.TK_RBRACE
+				invoke _expr_list
+				s_b := r0
+				a0 = defs.TK_RBRACE
+				addr.near @a1, m_exp_rbrace
+				invoke expect
+				t0 = 1
+			else
+				a0 = 1
+				invoke expr
+				s_b := r0
+				t0 = 0
+			end
+			mem64[stack + frame.fty] = t0
                 invoke _name_exceptions
                 s_c := r0
                 a0 = defs.NK_CONST_DECL
@@ -6014,6 +6049,8 @@ top_decl:
                 if s_nid ~= 0 then
                     a0 := s_nid
                     invoke node_ptr
+				t0 = mem64[stack + frame.fty]
+				mem32[r0 + defs.AstNode.op] = t0:32
                     mem32[r0 + defs.AstNode.a] = s_a:32
                     mem32[r0 + defs.AstNode.b] = s_b:32
                     mem32[r0 + defs.AstNode.flags] = s_c:32
@@ -6842,6 +6879,11 @@ top_decl:
                     invoke shader_emit_tail
                     goto .ret
                 end
+				invoke peek_kind
+				if r0 ~= defs.TK_DOT then
+					s_a = 0
+					goto .emit_decl
+				end
 			.member_dot:
                 a0 = defs.TK_DOT
                 addr.near @a1, m_exp_dot
@@ -6892,6 +6934,7 @@ top_decl:
 					mem64[r0 + defs.AstNode.len] = t0
 					s_b := s_nid
 				end
+			.emit_decl:
                 a0 = defs.NK_EMIT_DECL
                 a1 := s_line
                 invoke alloc_node

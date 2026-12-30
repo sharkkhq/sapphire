@@ -2662,6 +2662,21 @@ lower_declarations:
 				a1 = mem64[node + defs.AstNode.len]
 				invoke copy_bytes
 				mem64[stack + frame.args] = r0
+				t0 = mem32[node + defs.AstNode.op]
+				if t0 ~= 0 then
+					// The Hydro arena is released before Sapphire lays out the image.
+					a0 = mem64[node + defs.AstNode.val]
+					a1 = mem32[node + defs.AstNode.c]
+					invoke copy_bytes
+					a2 = r0
+					a0 = ctx
+					a1 = mem64[stack + frame.args]
+					a3 = mem32[node + defs.AstNode.c]
+					a4 = 1
+					a5 = 16
+					invoke rodata_data
+					goto .next
+				end
 				a0 = ctx
 				a1 = mem32[node + defs.AstNode.d]
 				invoke hydro_sym
@@ -4287,7 +4302,9 @@ emit_rodata_u64_table:
 			a1 = label
 			a2 = entries
 			a3 = count
+			let alignment @ abi.arg5
 			a4 = 8
+			alignment = 1
 			invoke rodata_data
 			r0 = 1
 		end
@@ -4360,7 +4377,9 @@ intern_str_lit:
 			a1 = mem64[stack + frame.value]
 			a2 = data
 			a3 = length
+			let alignment @ abi.arg5
 			a4 = 1
+			alignment = 1
 			invoke rodata_data
 			r0 = mem64[stack + frame.value]
 		.done:
@@ -4419,7 +4438,7 @@ emit_prove_annot:
 	end
 
 contract rodata_data
-	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
 	stack_net 0
@@ -4435,12 +4454,25 @@ rodata_data:
 			data = a2
 			count = a3
 			width = a4
+			mem64[stack + frame.index] = a5
 			t0 = mem64[state + sapphire.ST_ACT_REG]
 			mem64[stack + frame.saved] = t0
 			a0 = mem64[ctx + DirectCtx.mod_idx]
 			addr.near @a1, _dl_rodata
 			invoke core_decl.find_or_create_region
 			mem64[state + sapphire.ST_ACT_REG] = r0
+			t0 = mem64[stack + frame.index]
+			if t0 >u 1 then
+				a0 = sapphire.STMT_ALIGN
+				a1 = mem64[ctx + DirectCtx.src_path]
+				a2 = 1
+				a3 = mem64[ctx + DirectCtx.mod_idx]
+				a4 = -1
+				a5 = 64
+				invoke core.add_stmt
+				t0 = mem64[stack + frame.index]
+				mem64[r0 + sapphire.SN_ARG1] = t0
+			end
 			a0 = sapphire.SYM_LABEL
 			a1 = label
 			a2 = mem64[ctx + DirectCtx.mod_idx]

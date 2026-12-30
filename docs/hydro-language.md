@@ -116,6 +116,10 @@ Hydro uses **postfix type annotations** (`name: Type`), matching LuaLS/Luau/Teal
 - **Pointer semantics:** A pointer is a typed machine address with target alignment/validity obligations at dereference. Hydro does **not** import C's strict-aliasing / effective-type UB rules.
 - **0-based indexing:** Both `[N]T` and `*T` index from `0`, scaling offsets by `sizeof(T)`. Indexing is unchecked (explicit bounds checks belong in user code or helper methods, just like C).
 
+**Static arrays.** At module or region scope, `const table: [4]u16 = { 10, 2 * 3, }` defines the read-only values `10, 6, 0, 0`. Elements use scalar `const` rules (integer, bool or float); a trailing comma is optional, omitted elements are zero, and excess elements are an error. `table[i]` reads a `u16`; `&table[i]` yields `*const u16`. `sizeof(table)` and `sizeof([4]u16)` both give the byte size. `export const` makes the array available through the importing module alias.
+
+The defining module owns the storage. Emit its `rodata` region alongside its code, as for strings. A Hydro region can include its own module's data with `emit rodata` when the caller should only need to emit that region. Importing a module alone places no array bytes.
+
 ### 3.3 Structs and Enums
 
 #### Structs
