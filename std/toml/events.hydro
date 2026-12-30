@@ -5,6 +5,7 @@
 module_version 1, 0, 0
 
 import "types.asm" as tt
+import "std/unicode/utf.hydro" as utf
 
 // 256-byte character class LUT:
 //   bit 0 (0x01): bare key [A-Za-z0-9_-]
@@ -68,6 +69,7 @@ const _toml_days_in_month: [12]u8 = {
 
 region text, align=16
 	emit rodata
+	asm [=[ emit_once utf.text ]=]
 
 inline function _f64_to_bits(v: f64): u64
 	local tmp: f64 = v
@@ -115,30 +117,9 @@ function _toml_scan_utf8_char(cur: *const u8, lim: *const u8): *const u8
 end
 
 // validate_utf8_scalar(ptr, len) -> true if valid RFC 3629 UTF-8
-// Referenced by std/toml/simd.hydro on win64_x64.
+// Referenced by std/toml/simd.hydro on win64_x64 and std/toml/doc.hydro.
 export function validate_utf8_scalar(ptr: *const u8, len: usize): bool
-	if len == 0 then return true end
-	if (ptr as usize) == 0 then return false end
-	local p: usize = ptr as usize
-	local lim: usize = p + len
-	while p < lim do
-		if (lim - p) >= 8 then
-			local w: u64 = (p as *const u64)[0]
-			if (w & 0x8080808080808080) == 0 then
-				p += 8
-				continue
-			end
-		end
-		local c0: u8 = (p as *const u8)[0]
-		if c0 < 0x80 then
-			p += 1
-			continue
-		end
-		local nxt = _toml_scan_utf8_char(p as *const u8, lim as *const u8)
-		if (nxt as usize) == 0 then return false end
-		p = nxt as usize
-	end
-	return true
+	return utf.validate_utf8(ptr, len)
 end
 
 // _toml_scale_f64_bits(mant, eff_exp, neg) -> IEEE-754 f64 bits

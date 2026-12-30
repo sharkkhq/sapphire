@@ -44,51 +44,7 @@ region text_doc, align=16
 	emit rodata
 
 function _doc_validate_utf8(ptr: *const u8, len: usize): bool
-	if len == 0 then return true end
-	if (ptr as usize) == 0 then return false end
-	local p: usize = ptr as usize
-	local lim: usize = p + len
-	while p < lim do
-		if (lim - p) >= 8 then
-			local w: u64 = (p as *const u64)[0]
-			if (w & 0x8080808080808080) == 0 then
-				p += 8
-				continue
-			end
-		end
-		local cp = p as *const u8
-		local c0: u8 = cp[0]
-		if c0 < 0x80 then
-			p += 1
-			continue
-		end
-		if c0 < 0xc2 then return false end
-		if c0 <= 0xdf then
-			if p + 2 > lim then return false end
-			if (cp[1] & 0xc0) ~= 0x80 then return false end
-			p += 2
-		elseif c0 <= 0xef then
-			if p + 3 > lim then return false end
-			local c1: u8 = cp[1]
-			if (c1 & 0xc0) ~= 0x80 then return false end
-			if c0 == 0xe0 and c1 < 0xa0 then return false end
-			if c0 == 0xed and c1 >= 0xa0 then return false end
-			if (cp[2] & 0xc0) ~= 0x80 then return false end
-			p += 3
-		elseif c0 <= 0xf4 then
-			if p + 4 > lim then return false end
-			local c1: u8 = cp[1]
-			if (c1 & 0xc0) ~= 0x80 then return false end
-			if c0 == 0xf0 and c1 < 0x90 then return false end
-			if c0 == 0xf4 and c1 >= 0x90 then return false end
-			if (cp[2] & 0xc0) ~= 0x80 then return false end
-			if (cp[3] & 0xc0) ~= 0x80 then return false end
-			p += 4
-		else
-			return false
-		end
-	end
-	return true
+	return ev.validate_utf8_scalar(ptr, len)
 end
 
 function _doc_scan_basic_esc(cur_after_bs: *const u8, lim: *const u8, allow_ml: u64): (*const u8, u64)
