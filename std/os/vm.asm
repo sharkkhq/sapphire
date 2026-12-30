@@ -26,6 +26,23 @@
 
 module_version 1, 0, 0
 
+// Optional memory observations: emit vm.text_headroom. See vm.hydro for
+// sources, status values, and the distinction between estimates and budgets.
+import "vm_headroom.hydro" as memory
+alias Observation = memory.Observation
+alias Headroom = memory.Headroom
+alias headroom = memory.headroom
+alias headroom_at = memory.headroom_at
+alias headroom_with_host = memory.headroom_with_host
+UNKNOWN = 0
+OBSERVED = 1
+UNSUPPORTED = 2
+UNLIMITED = 3
+region text_headroom, align=16
+	emit memory.text
+	emit memory.rodata
+end
+
 // ---- Portable Page Protection Flags ----
 PROT_NONE  = 0
 PROT_READ  = 1
@@ -1844,14 +1861,17 @@ elseif_abi darwin
 
 							region iat, align=8
 								emit wvm_iat
+								emit memory.memory_iat
 							end
 
 							region idt, align=4
 								emit wvm_idt
+								emit memory.memory_idt
 							end
 
 							region rdata, align=8
 								emit wvm_rdata
+								emit memory.memory_rdata
 							end
 
 						else

@@ -1,0 +1,250 @@
+// Filesystem Unix streams. No implicit unlink, including on setup failures.
+module_version 1, 0, 0
+import "std/abi/linux.asm" as sys
+
+export const ERR_UNSUPPORTED: i64 = -95
+export const PID_VALID: u32 = 1
+export const UID_VALID: u32 = 2
+export const GID_VALID: u32 = 4
+export struct PeerCred
+	pid: i32
+	uid: u32
+	gid: u32
+	valid: u32
+end
+
+region text
+function platform(): u32
+	local result: u32
+	asm portable (out(value = result @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @value, 1
+		elseif_abi darwin
+			movi @value, 2
+		else
+			movi @value, 0
+		end
+	]=]
+	return result
+end
+
+// Only Linux accept4 needs argument four.
+function request(number: u64, first: i64, second: u64, third: u64): i64
+	local result: i64
+	asm portable (in(one = first @ abi.arg0, two = second @ abi.arg1, three = third @ abi.arg2, op = number @ abi.arg3), out(value = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi sysv_x64
+			mov rax, rcx
+			mov r10d, sys.SOCK_CLOEXEC
+			syscall
+		elseif_abi aapcs64
+			mov x8, x3
+			mov x3, sys.SOCK_CLOEXEC
+			svc 0
+		elseif_abi darwin_x64
+			mov rax, rcx
+			or eax, 0x2000000
+			syscall
+			jnc .ok
+			neg rax
+		.ok:
+		elseif_abi darwin_a64
+			mov x16, x3
+			svc 0x80
+			b.cc .ok
+			neg x0, x0
+		.ok:
+		else
+			movi @value, -95
+		end
+	]=]
+	return result
+end
+
+function option(fd: i64, key: u32, data: *u8, size: *u32): i64
+	local result: i64
+	asm portable (in(sock = fd @ abi.arg0, name = key @ abi.arg1, dest = data @ abi.arg2, length = size @ abi.arg3), out(value = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi linux
+			if_arch x86
+				mov r8, rcx
+				mov r10, rdx
+				mov edx, esi
+				mov esi, 1
+				sys_trap 55
+			else
+				mov x4, x3
+				mov x3, x2
+				mov x2, x1
+				mov x1, 1
+				sys_trap 209
+			end
+		elseif_abi darwin_x64
+			mov r8, rcx
+			mov r10, rdx
+			mov edx, esi
+			xor esi, esi
+			mov eax, 0x2000076
+			cmp edx, 0x1022
+			jne .trap
+			mov esi, 65535
+			mov r8d, 4
+			mov eax, 0x2000069
+		.trap:
+			syscall
+			jnc .ok
+			neg rax
+		.ok:
+		elseif_abi darwin_a64
+			mov x4, x3
+			mov x3, x2
+			mov x2, x1
+			mov x1, 0
+			mov x16, 118
+			mov x8, 0x1022
+			cmp w2, w8
+			b.ne .trap
+			mov x1, 65535
+			mov x4, 4
+			mov x16, 105
+		.trap:
+			svc 0x80
+			b.cc .ok
+			neg x0, x0
+		.ok:
+		else
+			movi @value, -95
+		end
+	]=]
+	return result
+end
+
+export function local_close(fd: i64): i64
+	if platform() == 1 then return request(sys.SYS_CLOSE, fd, 0, 0) end
+	return request(6, fd, 0, 0)
+end
+
+function configure(fd: i64): i64
+	if fd < 0 or platform() ~= 2 then return fd end
+	local status = request(92, fd, 2, 1) // F_SETFD, FD_CLOEXEC
+	local one: u32 = 1
+	if status == 0 then status = option(fd, 0x1022, &one as *u8, &one) end // SO_NOSIGPIPE
+	if status == 0 then return fd end
+	local_close(fd)
+	return status
+end
+
+export function local_accept(listener: i64): i64
+	if platform() == 1 then return request(sys.SYS_ACCEPT4, listener, 0, 0) end
+	return configure(request(30, listener, 0, 0))
+end
+
+function endpoint(path: *const u8, backlog: i32, bind: bool, remove: bool): i64
+	local os = platform()
+	if os == 0 then return ERR_UNSUPPORTED end
+	if path as u64 == 0 or path[0] == 0 or backlog < 0 then return -22 end
+	local address: [110]u8
+	local limit: usize = 108
+	if os == 2 then limit = 104 end
+	local n: usize = 0
+	while n < limit and path[n] ~= 0 do
+		address[n + 2] = path[n]
+		n += 1
+	end
+	if n == limit then return -36 end
+	if remove then
+		local info: [18]u64
+		if os == 1 then
+			local status: i64
+			// newfstatat(AT_FDCWD, path, info, AT_SYMLINK_NOFOLLOW)
+			asm portable (in(dir = -100 @ abi.arg0, name = path @ abi.arg1, dest = &info[0] @ abi.arg2), out(value = status @ abi.ret0), clobber(abi.volatile, flags)) [=[
+				if_abi sysv_x64
+					mov r10d, 256
+					sys_trap 262
+				elseif_abi aapcs64
+					mov x3, 256
+					sys_trap 79
+				else
+					movi @value, -95
+				end
+			]=]
+			if status < 0 then return status end
+			local metadata = &info[0] as *sys.LinuxStat
+			if (metadata.st_mode & 0xf000) ~= 0xc000 then return -22 end
+			return request(sys.SYS_UNLINKAT, -100, path as u64, 0)
+		end
+		local status = request(340, path as i64, &info[0] as u64, 0)
+		if status < 0 then return status end
+		if ((info[0] >> 32) & 0xf000) ~= 0xc000 then return -22 end
+		return request(10, path as i64, 0, 0)
+	end
+	address[n + 2] = 0
+	local size = (n as u64) + 3
+	local fd: i64
+	local op: u64
+	local listen: u64
+	if os == 1 then
+		address[0] = 1
+		address[1] = 0
+		fd = request(sys.SYS_SOCKET, 1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC, 0)
+		op = sys.SYS_CONNECT
+		if bind then op = sys.SYS_BIND end
+		listen = sys.SYS_LISTEN
+	else
+		address[0] = size as u8
+		address[1] = 1
+		fd = configure(request(97, 1, 1, 0))
+		op = 98
+		if bind then op = 104 end
+		listen = 106
+	end
+	if fd < 0 then return fd end
+	local status = request(op, fd, &address[0] as u64, size)
+	if os == 2 and bind and status == -48 then status = -98 end
+	if status == 0 and bind then status = request(listen, fd, backlog as u64, 0) end
+	if status == 0 then return fd end
+	local_close(fd)
+	return status
+end
+export function local_listen(path: *const u8, backlog: i32): i64
+	return endpoint(path, backlog, true, false)
+end
+export function local_connect(path: *const u8): i64
+	return endpoint(path, 0, false, false)
+end
+export function local_unlink(path: *const u8): i64
+	return endpoint(path, 0, false, true)
+end
+
+export function local_peer_cred(fd: i64, out: *PeerCred): i64
+	if out as u64 ~= 0 then out.valid = 0 end
+	if platform() == 0 then return ERR_UNSUPPORTED end
+	if out as u64 == 0 then return -22 end
+	local size: u32 = 12
+	if platform() == 1 then
+		local status = option(fd, 17, out as *u8, &size) // SO_PEERCRED
+		if status < 0 then return status end
+		if size ~= 12 or out.pid <= 0 then return -107 end
+	else
+		local cred: [19]u32 // xucred: version, uid, ngroups, groups[16]
+		size = 76
+		local status = option(fd, 1, &cred[0] as *u8, &size) // LOCAL_PEERCRED
+		if status < 0 then return status end
+		if size < 16 or cred[0] ~= 0 or (cred[2] & 65535) == 0 then return -107 end
+		out.uid = cred[1]
+		out.gid = cred[3]
+		size = 4
+		status = option(fd, 2, &out.pid as *u8, &size) // LOCAL_PEERPID
+		if status < 0 then return status end
+		if size ~= 4 or out.pid <= 0 then return -107 end
+	end
+	out.valid = PID_VALID | UID_VALID | GID_VALID
+	return 0
+end
+
+// Convert a monotonic nanosecond deadline to a finite poll.wait timeout.
+export function local_timeout_ms(deadline: u64, now: u64): i32
+	if now >= deadline then return 0 end
+	local ms = (deadline - now - 1) / 1000000 + 1
+	if ms > 2147483647 then return 2147483647 end
+	return ms as i32
+end
+end

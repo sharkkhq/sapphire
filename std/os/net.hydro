@@ -10,6 +10,14 @@
 module_version 1, 0, 0
 
 import "std/os/net.asm" as raw
+import "std/os/net_local.hydro" as ipc
+
+export type PeerCred = ipc.PeerCred
+export const PID_VALID: u32 = ipc.PID_VALID
+export const UID_VALID: u32 = ipc.UID_VALID
+export const GID_VALID: u32 = ipc.GID_VALID
+export const ERR_UNSUPPORTED: i64 = ipc.ERR_UNSUPPORTED
+export const ERR_ADDR_IN_USE: i64 = -98
 import "std/abi/linux.asm" as sys
 
 export const INPROGRESS: i64 = -115
@@ -26,6 +34,38 @@ export struct Address
 end
 
 region text
+	asm [=[emit_once ipc.text]=]
+
+// Filesystem AF_UNIX streams (Windows: ERR_UNSUPPORTED). Paths are NUL
+// terminated, at most 107 bytes on Linux or 103 on Darwin. Setup blocks;
+// use set_nonblock and poll.add/wait for subsequent I/O and accept.
+// Close never unlinks. Only unlink your own path in a controlled directory:
+// the socket type check cannot exclude a concurrent pathname replacement.
+export function local_listen(path: *const u8, backlog: i32): i64
+	return ipc.local_listen(path, backlog)
+end
+export function local_connect(path: *const u8): i64
+	return ipc.local_connect(path)
+end
+export function local_accept(listener: i64): i64
+	return ipc.local_accept(listener)
+end
+export function local_close(fd: i64): i64
+	return ipc.local_close(fd)
+end
+export function local_unlink(path: *const u8): i64
+	return ipc.local_unlink(path)
+end
+// Kernel snapshot at connection establishment (listener credentials at
+// listen on Linux), not per-message identity. On success valid marks the
+// peer PID, effective UID and effective/primary GID (xucred.groups[0]).
+export function local_peer_cred(fd: i64, out: *PeerCred): i64
+	return ipc.local_peer_cred(fd, out)
+end
+// Pass clock_monotonic_ns() as now; recompute after wakeups or interruption.
+export function local_timeout_ms(deadline: u64, now: u64): i32
+	return ipc.local_timeout_ms(deadline, now)
+end
 
 export function open(): i64
 	local result: i64

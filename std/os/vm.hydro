@@ -4,6 +4,43 @@ module_version 1, 0, 0
 
 import "std/os/vm.asm" as native
 
+import "std/os/vm_headroom.hydro" as memory
+
+// Emit text_headroom separately. Observation.bytes is meaningful only when
+// status == OBSERVED (including zero). UNKNOWN means missing, inaccessible
+// or invalid; STATUS_UNSUPPORTED means no such metric; UNLIMITED is an
+// explicit absence of a ceiling. remaining is the smallest known margin,
+// not a reservation or guarantee. Samples are not atomic; unknown constraints
+// can reduce the actual margin. No fields are cached between calls.
+// Linux: MemTotal/MemAvailable, VmSize/VmData vs soft AS/DATA limits, and
+// the memory controller with least remaining space among visible ancestors.
+// container_limit and container_used belong to that same cgroup. Incomplete
+// walks mark container_remaining UNKNOWN but still apply known constraints.
+// Darwin: sysctl total/free pages, proc_pidinfo virtual size and DATA limit;
+// pass a borrowed host port and host_statistics64 for VM_STATISTICS64 free
+// pages instead of vm.page_free_count. Windows: GlobalMemoryStatusEx physical
+// and virtual totals/availability, also bounded by available commit.
+export type Observation = memory.Observation
+export type Headroom = memory.Headroom
+export type HostStatistics = memory.HostStatistics
+export const UNKNOWN: u32 = memory.UNKNOWN
+export const OBSERVED: u32 = memory.OBSERVED
+export const STATUS_UNSUPPORTED: u32 = memory.UNSUPPORTED
+export const UNLIMITED: u32 = memory.UNLIMITED
+region text_headroom
+	emit native.text_headroom
+export function headroom(out: *Headroom): i64
+	return memory.headroom(out)
+end
+// Linux fixture root prefixes /proc and /sys/fs/cgroup; empty for live data.
+export function headroom_at(out: *Headroom, root: *const u8): i64
+	return memory.headroom_at(out, root)
+end
+export function headroom_with_host(out: *Headroom, host: u32, statistics: HostStatistics): i64
+	return memory.headroom_with_host(out, host, statistics)
+end
+end
+
 export const INVALID: i64 = -22
 export const UNSUPPORTED: i64 = -95
 export const NOMEM: i64 = -12

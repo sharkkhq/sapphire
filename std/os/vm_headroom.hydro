@@ -1,0 +1,429 @@
+// Byte observations, not a reservation. No allocation or cached samples.
+module_version 1, 0, 0
+import "std/parse.hydro" as parse
+import "std/abi/linux.asm" as sys
+
+export const UNKNOWN: u32 = 0
+export const OBSERVED: u32 = 1
+export const UNSUPPORTED: u32 = 2
+export const UNLIMITED: u32 = 3
+export type HostStatistics = function(u32, i32, *u32, *u32): i32
+export struct Observation
+	bytes: u64
+	status: u32
+end
+export struct Headroom
+	host_total: Observation
+	host_available: Observation
+	address_limit: Observation
+	address_used: Observation
+	data_limit: Observation
+	data_used: Observation
+	container_limit: Observation
+	container_used: Observation
+	container_remaining: Observation
+	remaining: Observation
+end
+
+asm [=[
+if_abi win64
+	dll_import memory, "KERNEL32.dll"
+		GlobalMemoryStatusEx
+	end
+	contract iat_GlobalMemoryStatusEx
+		callback
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+end
+]=]
+
+region text
+asm [=[emit_once parse.text]=]
+function observed(field: *Observation, bytes: u64)
+	field.bytes = bytes
+	field.status = OBSERVED
+end
+function difference(limit: u64, used: u64): u64
+	if used >= limit then return 0 end
+	return limit - used
+end
+function constrain(field: *Observation, bytes: u64)
+	if field.status ~= OBSERVED or bytes < field.bytes then observed(field, bytes) end
+end
+function process_limit(out: *Headroom, limit: *Observation, used: *Observation)
+	if limit.status == OBSERVED and used.status == OBSERVED then constrain(&out.remaining, difference(limit.bytes, used.bytes)) end
+end
+
+// A kernel pathname (including NUL) fits PATH_MAX. Stream proc files so a
+// large status or controller list cannot truncate a later record.
+struct Source
+	path: [4096]u8
+	root: usize
+	legacy: bool
+	fd: i64
+	chunk: [4096]u8
+	pos: usize
+	end_pos: usize
+	line: [4096]u8
+end
+function append(s: *Source, start: usize, name: *const u8): usize
+	local n = start
+	while n < 4096 do
+		local c = name[n - start]
+		s.path[n] = c
+		if c == 0 then return n end
+		n += 1
+	end
+	return n
+end
+function open_source(s: *Source, start: usize, name: *const u8): bool
+	if append(s, start, name) >= 4096 then s.fd = -36; return false end
+	local fd: i64
+	asm portable (in(dir = -100 @ abi.arg0, path = &s.path[0] @ abi.arg1, mode = sys.O_CLOEXEC @ abi.arg2), out(value = fd @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi linux
+			sys_trap sys.SYS_OPENAT
+		else
+			movi @value, -95
+		end
+	]=]
+	s.pos = 0
+	s.end_pos = 0
+	s.fd = fd
+	return fd >= 0
+end
+function close_source(s: *Source)
+	asm portable (in(file = s.fd @ abi.arg0), clobber(abi.volatile, flags)) [=[
+		if_abi linux
+			sys_trap sys.SYS_CLOSE
+		else
+			nop
+		end
+	]=]
+end
+function line(s: *Source): usize
+	local n: usize = 0
+	while true do
+		if s.pos == s.end_pos then
+			local count: i64
+			asm portable (in(file = s.fd @ abi.arg0, data = &s.chunk[0] @ abi.arg1, amount = 4096 @ abi.arg2), out(value = count @ abi.ret0), clobber(abi.volatile, flags)) [=[
+				if_abi linux
+					sys_trap sys.SYS_READ
+				else
+					movi @value, -95
+				end
+			]=]
+			if count == -4 then continue end
+			if count < 0 then return 0 end
+			if count == 0 then break end
+			s.pos = 0
+			s.end_pos = count as usize
+		end
+		local c = s.chunk[s.pos]
+		s.pos += 1
+		if c == 10 then
+			if n == 0 or n >= 4096 then n = 0; continue end
+			break
+		end
+		if n < 4096 then s.line[n] = c; n += 1 end
+	end
+	if n >= 4096 then return 0 end
+	s.line[n] = 0
+	return n
+end
+function prefix(p: *const u8, name: *const u8): usize
+	local i: usize = 0
+	while name[i] ~= 0 do
+		if p[i] ~= name[i] then return 0 end
+		i += 1
+	end
+	return i
+end
+function field(p: *const u8, stop: *const u8, key: *const u8, limit: bool, dest: *Observation)
+	local n = prefix(p, key)
+	if n == 0 then return end
+	local start = parse.skip_hws_req(&p[n], stop)
+	if start as usize == 0 then return end
+	if limit and prefix(start, "unlimited") == 9 and (start[9] == 0 or start[9] == 32 or start[9] == 9) then dest.status = UNLIMITED; return end
+	local next, value = parse.scan_u64(start, stop)
+	if next as usize == 0 then return end
+	if limit then
+		if next == stop or next[0] == 32 or next[0] == 9 then observed(dest, value) end
+	elseif value <= 0x3fffffffffffff and parse.tok_eq(parse.skip_hws(next, stop), stop, "kB") then
+		observed(dest, value * 1024)
+	end
+end
+function pair(s: *Source, name: *const u8, first: *const u8, second: *const u8, a: *Observation, b: *Observation, limits: bool)
+	if not open_source(s, s.root, name) then return end
+	defer close_source(s)
+	while a.status == UNKNOWN or b.status == UNKNOWN do
+		local n = line(s)
+		if n == 0 then break end
+		field(&s.line[0], &s.line[n], first, limits, a)
+		field(&s.line[0], &s.line[n], second, limits, b)
+	end
+end
+function controller(p: *const u8, n: usize): usize
+	local pos: usize = 0
+	while pos < n and p[pos] >= 48 and p[pos] <= 57 do pos += 1 end
+	if pos == 0 or p[pos] ~= 58 then return 0 end
+	pos += 1
+	local memory = false
+	while pos < n do
+		local start = pos
+		while pos < n and p[pos] ~= 44 and p[pos] ~= 58 do pos += 1 end
+		if parse.tok_eq(&p[start], &p[pos], "memory") then memory = true end
+		if p[pos] == 58 and memory then return pos + 1 end
+		if p[pos] ~= 44 then break end
+		pos += 1
+	end
+	return 0
+end
+function membership(s: *Source): (usize, usize)
+	if not open_source(s, s.root, "/proc/self/cgroup") then return 0, 0 end
+	defer close_source(s)
+	local base: usize = 0
+	local end_pos: usize = 0
+	while true do
+		local n = line(s)
+		if n == 0 then break end
+		local p = &s.line[0]
+		local pos = controller(p, n)
+		local legacy = pos ~= 0
+		if not legacy then pos = prefix(p, "0::") end
+		if pos == 0 then continue end
+		if p[pos] ~= 47 then return 0, 0 end
+		local start = pos + 1
+		for i in start ..< n + 1 do
+			if i < n and p[i] == 0 then return 0, 0 end
+			if i == n or p[i] == 47 then
+				if parse.tok_eq(&p[start], &p[i], ".") or parse.tok_eq(&p[start], &p[i], "..") then return 0, 0 end
+				start = i + 1
+			end
+		end
+		s.legacy = legacy
+		base = append(s, s.root, "/sys/fs/cgroup")
+		if legacy then base = append(s, base, "/memory") end
+		end_pos = append(s, base, &p[pos])
+		if end_pos >= 4096 then return 0, 0 end
+		while end_pos > base and s.path[end_pos - 1] == 47 do end_pos -= 1 end
+		// On hybrid hosts the explicit v1 memory controller takes precedence.
+		if legacy then return base, end_pos end
+	end
+	return base, end_pos
+end
+function scalar(s: *Source, pos: usize, name: *const u8, maximum: bool, legacy: bool, dest: *Observation)
+	dest.status = UNKNOWN
+	dest.bytes = 0
+	if not open_source(s, pos, name) then return end
+	defer close_source(s)
+	local n = line(s)
+	if n == 0 then return end
+	local p = &s.line[0]
+	if maximum and not legacy and parse.tok_eq(p, &p[n], "max") then dest.status = UNLIMITED; return end
+	local next, value = parse.scan_u64(p, &p[n])
+	if next ~= &p[n] then return end
+	if maximum and legacy and value >= 0x7fffffffffff0000 then dest.status = UNLIMITED; return end
+	observed(dest, value)
+end
+function containers(s: *Source, out: *Headroom)
+	local base, pos = membership(s)
+	if base == 0 then return end
+	local leaf = pos
+	local legacy = s.legacy
+	local maximum: *const u8 = "/memory.max"
+	local current: *const u8 = "/memory.current"
+	if legacy then maximum = "/memory.limit_in_bytes"; current = "/memory.usage_in_bytes" end
+	local incomplete = false
+	while true do
+		local limit: Observation
+		local used: Observation
+		scalar(s, pos, maximum, true, legacy, &limit)
+		// The real v2 root has no memory.max. A delegated root may have one.
+		local no_root_limit = pos == base and not legacy and s.fd == -2
+		scalar(s, pos, current, false, legacy, &used)
+		if no_root_limit and pos ~= leaf then break end
+		if limit.status == UNKNOWN then incomplete = true end
+		if limit.status == OBSERVED and used.status ~= OBSERVED then incomplete = true end
+		local room: u64 = 0
+		local finite = limit.status == OBSERVED and used.status == OBSERVED
+		if finite then room = difference(limit.bytes, used.bytes) end
+		local tighter = finite and (out.container_remaining.status ~= OBSERVED or room < out.container_remaining.bytes)
+		if pos == leaf or tighter or (limit.status == OBSERVED and out.container_limit.status ~= OBSERVED) then
+			out.container_limit.status = limit.status
+			out.container_limit.bytes = limit.bytes
+			out.container_used.status = used.status
+			out.container_used.bytes = used.bytes
+			if finite then observed(&out.container_remaining, room) end
+		end
+		if pos == base then break end
+		while pos > base and s.path[pos - 1] ~= 47 do pos -= 1 end
+		pos -= 1
+	end
+	if out.container_remaining.status == OBSERVED then constrain(&out.remaining, out.container_remaining.bytes) end
+	if incomplete then
+		out.container_remaining.status = UNKNOWN
+		out.container_remaining.bytes = 0
+	elseif out.container_limit.status == UNLIMITED then out.container_remaining.status = UNLIMITED end
+end
+function clear(out: *Headroom)
+	local data = out as *u8
+	for i in 0 ..< sizeof(Headroom) do data[i] = 0 end
+end
+function finish(out: *Headroom)
+	if out.host_available.status == OBSERVED then constrain(&out.remaining, out.host_available.bytes) end
+	process_limit(out, &out.address_limit, &out.address_used)
+	process_limit(out, &out.data_limit, &out.data_used)
+end
+function linux_sample(out: *Headroom, root: *const u8): i64
+	if out as usize == 0 or root as usize == 0 then return -22 end
+	clear(out)
+	local s: Source
+	s.root = append(&s, 0, root)
+	if s.root >= 4096 then return -36 end
+	pair(&s, "/proc/meminfo", "MemTotal:", "MemAvailable:", &out.host_total, &out.host_available, false)
+	pair(&s, "/proc/self/status", "VmSize:", "VmData:", &out.address_used, &out.data_used, false)
+	pair(&s, "/proc/self/limits", "Max address space", "Max data size", &out.address_limit, &out.data_limit, true)
+	containers(&s, out)
+	finish(out)
+	return 0
+end
+
+function windows(out: *Headroom)
+	local info: [8]u64
+	info[0] = 64
+	local ok: u32
+	asm portable (in(dest = &info[0] @ abi.arg0), out(value = ok @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi win64_x64
+			sub rsp, 32
+			call [iat_GlobalMemoryStatusEx] // advise:contract iat_GlobalMemoryStatusEx
+			add rsp, 32
+		elseif_abi win64_a64
+			stp x29, x30, [sp, -16]!
+			call [iat_GlobalMemoryStatusEx] using x8
+			ldp x29, x30, [sp], 16
+		else
+			movi @value, 0
+		end
+	]=]
+	out.data_limit.status = UNSUPPORTED
+	out.data_used.status = UNSUPPORTED
+	if ok == 0 then return end
+	observed(&out.host_total, info[1])
+	observed(&out.host_available, info[2])
+	observed(&out.address_limit, info[5])
+	observed(&out.address_used, difference(info[5], info[6]))
+	constrain(&out.remaining, info[4]) // available commit
+end
+
+function sysctl(name: *const u8, size: u64, field: *Observation)
+	local amount: u64 = 0
+	local length: u64 = 8
+	local status: i64
+	asm portable (in(key = name @ abi.arg0, count = size @ abi.arg1, data = &amount @ abi.arg2, len = &length @ abi.arg3), out(value = status @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi darwin_x64
+			mov r10, rcx
+			xor r8d, r8d
+			xor r9d, r9d
+			sys_trap 0x2000112
+		elseif_abi darwin_a64
+			mov x4, 0
+			mov x5, 0
+			sys_trap 274
+		else
+			movi @value, -95
+		end
+	]=]
+	if status == 0 and (length == 4 or length == 8) then observed(field, amount) end
+end
+function darwin(out: *Headroom, host: u32, statistics: HostStatistics)
+	sysctl("hw.memsize", 10, &out.host_total)
+	local pages: Observation
+	local size: Observation
+	sysctl("hw.pagesize", 11, &size)
+	if statistics ~= nil then
+		local counters: [38]u32
+		local count: u32 = 38
+		if statistics(host, 4, &counters[0], &count) == 0 and count >= 1 then observed(&pages, counters[0] as u64) end
+	else
+		sysctl("vm.page_free_count", 18, &pages)
+	end
+	if pages.status == OBSERVED and size.status == OBSERVED and size.bytes > 0 and pages.bytes <= 0xffffffffffffffff / size.bytes then observed(&out.host_available, pages.bytes * size.bytes) end
+	// Darwin's RLIMIT_AS is an alias for RSS, not a virtual address ceiling.
+	out.address_limit.status = UNSUPPORTED
+	out.data_used.status = UNSUPPORTED
+	local limits: [2]u64
+	local status: i64
+	asm portable (in(resource = 2 @ abi.arg0, data = &limits[0] @ abi.arg1), out(value = status @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi darwin_x64
+			sys_trap 0x20000c2
+		elseif_abi darwin_a64
+			sys_trap 194
+		else
+			movi @value, -95
+		end
+	]=]
+	if status == 0 then
+		if limits[0] == 0x7fffffffffffffff then out.data_limit.status = UNLIMITED
+		else observed(&out.data_limit, limits[0]) end
+	end
+	local task: [12]u64
+	asm portable (in(data = &task[0] @ abi.arg0), out(value = status @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi darwin_x64
+			mov r8, rdi
+			sys_trap 0x2000014
+			mov rsi, rax
+			mov edi, 2
+			mov edx, 4
+			xor r10d, r10d
+			mov r9d, 96
+			sys_trap 0x2000150
+		elseif_abi darwin_a64
+			mov x4, x0
+			sys_trap 20
+			mov x1, x0
+			mov x0, 2
+			mov x2, 4
+			mov x3, 0
+			mov x5, 96
+			sys_trap 336
+		else
+			movi @value, -95
+		end
+	]=]
+	if status == 96 then observed(&out.address_used, task[0]) end
+end
+function platform(): u32
+	local target: u32
+	asm portable (out(value = target @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @value, 1
+		elseif_abi darwin
+			movi @value, 2
+		else
+			movi @value, 3
+		end
+	]=]
+	return target
+end
+export function headroom_at(out: *Headroom, root: *const u8): i64
+	if platform() ~= 1 then return -95 end
+	return linux_sample(out, root)
+end
+export function headroom_with_host(out: *Headroom, host: u32, statistics: HostStatistics): i64
+	if out as usize == 0 then return -22 end
+	if platform() == 1 then return linux_sample(out, "") end
+	clear(out)
+	out.container_limit.status = UNSUPPORTED
+	out.container_used.status = UNSUPPORTED
+	out.container_remaining.status = UNSUPPORTED
+	if platform() == 2 then darwin(out, host, statistics) else windows(out) end
+	finish(out)
+	return 0
+end
+export function headroom(out: *Headroom): i64
+	return headroom_with_host(out, 0, nil)
+end
+end

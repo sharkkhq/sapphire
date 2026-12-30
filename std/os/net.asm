@@ -37,6 +37,23 @@
 
 module_version 1, 0, 0
 
+// Emit text_local for filesystem streams; see net.hydro for ownership and deadlines.
+import "net_local.hydro" as ipc
+region text_local, align=16
+	emit_once ipc.text
+end
+alias PeerCred = ipc.PeerCred
+alias local_listen = ipc.local_listen
+alias local_connect = ipc.local_connect
+alias local_accept = ipc.local_accept
+alias local_close = ipc.local_close
+alias local_unlink = ipc.local_unlink
+alias local_peer_cred = ipc.local_peer_cred
+alias local_timeout_ms = ipc.local_timeout_ms
+ERR_UNSUPPORTED = -95
+PID_VALID = 1
+UID_VALID = 2
+GID_VALID = 4
 ERR_ADDR_IN_USE     = -98
 TCP_LISTEN_EXCLUSIVE = 0
 TCP_LISTEN_SHARED    = 1
