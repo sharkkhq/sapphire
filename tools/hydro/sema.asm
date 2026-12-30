@@ -591,6 +591,7 @@ t_u32x4:  byte "u32x4", 0
 t_u8x16:  byte "u8x16", 0
 t_u8x32:  byte "u8x32", 0
 
+i_select:              byte "select", 0
 i_dot:                 byte "dot", 0
 i_min:                 byte "min", 0
 i_max:                 byte "max", 0
@@ -668,6 +669,8 @@ m_uninit_use:   byte "use of uninitialized local", 0
 m_uninit_noty:  byte "uninitialized local requires explicit type annotation", 0
 m_nil_noty:     byte "cannot infer pointer type from untyped nil", 0
 m_ty_mismatch:  byte "type mismatch", 0
+m_select_cond: byte "select condition must be bool", 0
+m_select_type: byte "select operands must have matching scalar, pointer, or enum types", 0
 m_readonly:     byte "cannot assign to read-only variable", 0
 m_not_lval:     byte "assignment target is not assignable", 0
 m_const_write:  byte "cannot write through *const pointer", 0
@@ -8092,11 +8095,15 @@ check_expr:
                         a1 = mem64[t1 + defs.AstNode.len]
                         invoke lookup_intrinsic
                         if r0 ~= 0 then
-                            mem32[s_np + defs.AstNode.op] = r0:32
+                            if r0 == defs.INTR_SELECT then
+                                mem64[s_np + defs.AstNode.val] = r0
+                            else
+                                mem32[s_np + defs.AstNode.op] = r0:32
+                            end
                             mem64[stack + frame.tmp2] = r0
                             a1 := r0
                             a0 := s_np
-                            a2 = mem64[stack + frame.line]
+                            a2 := s_hint
                             invoke check_intrinsic_call
                             s_res := r0
                             t0 = mem64[stack + frame.tmp2]
@@ -14287,6 +14294,14 @@ lookup_intrinsic:
 			when 's' then
 				a0 := s_ptr
 				a1 := s_len
+				addr.near @a2, i_select
+				invoke hsys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_SELECT
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
 				addr.near @a2, i_store16
 				invoke hsys.streq_cstr
 				if r0 ~= 0 then
@@ -14358,7 +14373,231 @@ lookup_intrinsic:
 		ret
 	end
 
-// check_intrinsic_call(call_np: arg0, intr_id: arg1, line: arg2) -> ret_type_id: ret0
+contract check_select
+    inputs abi.arg0, abi.arg1, abi.arg2, state
+    outputs abi.ret0
+    clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+check_select:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+        let item @ abi.s0, hint @ abi.s1, line @ abi.s2, left @ abi.s3, right @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lt: u64, rt: u64), align 16
+            item = a0
+            hint = a1
+            line = a2
+            tmp = mem32[item + defs.AstNode.c]
+            if tmp ~= 3 then
+                addr.near @a1, m_bad_argc
+                goto .error
+            end
+            a0 = mem32[item + defs.AstNode.b]
+            a1 = defs.TY_ID_BOOL
+            invoke check_expr
+            if r0 == defs.TY_ID_ERROR then
+                goto .done
+            elseif r0 ~= defs.TY_ID_BOOL then
+                addr.near @a1, m_select_cond
+                goto .error
+            end
+            a0 = mem32[item + defs.AstNode.b]
+            invoke parser.node_ptr
+            left = mem32[r0 + defs.AstNode.next]
+            a0 = left
+            invoke parser.node_ptr
+            right = mem32[r0 + defs.AstNode.next]
+            if hint == 0 then
+                a0 = left
+                invoke parser.node_ptr
+                tmp = mem32[r0 + defs.AstNode.kind]
+                if tmp == defs.NK_ENUM_DOT then
+                    a0 = right
+                    a1 = 0
+                    invoke check_expr
+                    hint = r0
+                end
+            end
+            a0 = left
+            a1 = hint
+            invoke check_expr
+            mem64[stack + frame.lt] = r0
+            if r0 == defs.TY_ID_ERROR then
+                goto .done
+            end
+            a0 = right
+            a1 = hint
+            tmp = mem64[stack + frame.lt]
+            if tmp ~= defs.TY_ID_UNTYPED_INT then
+                if tmp ~= defs.TY_ID_UNTYPED_FLOAT then
+                    if tmp ~= defs.TY_ID_NIL then
+                        a1 = tmp
+                    end
+                end
+            end
+            invoke check_expr
+            mem64[stack + frame.rt] = r0
+            if r0 == defs.TY_ID_ERROR then
+                goto .done
+            end
+            tmp = mem64[stack + frame.lt]
+            other = mem64[stack + frame.rt]
+            if tmp == defs.TY_ID_UNTYPED_INT then
+                if other == defs.TY_ID_UNTYPED_INT then
+                    if hint ~= 0 then
+                        a0 = hint
+                        invoke unwrap_distinct
+                        a0 := r0
+                        invoke is_int_type
+                        if r0 ~= 0 then
+                            goto .int_hint
+                        end
+                    end
+                    hint = defs.TY_ID_U64
+                    .int_hint:
+                    a0 = left
+                    a1 = hint
+                    invoke concretize_untyped
+                    a0 = right
+                    a1 = hint
+                    invoke concretize_untyped
+                    tmp = hint
+                    other = hint
+                elseif other == defs.TY_ID_UNTYPED_FLOAT then
+                    goto .bad_type
+                else
+                    a0 = other
+                    a1 = tmp
+                    invoke types_compatible
+                    if r0 == 0 then
+                        goto .bad_type
+                    end
+                    other = mem64[stack + frame.rt]
+                    a0 = left
+                    a1 = other
+                    invoke concretize_untyped
+                    other = mem64[stack + frame.rt]
+                    tmp = other
+                end
+            elseif tmp == defs.TY_ID_UNTYPED_FLOAT then
+                if other == defs.TY_ID_UNTYPED_FLOAT then
+                    if hint ~= 0 then
+                        a0 = hint
+                        invoke is_float_type
+                        if r0 ~= 0 then
+                            goto .float_hint
+                        end
+                    end
+                    hint = defs.TY_ID_F64
+                    .float_hint:
+                    a0 = left
+                    a1 = hint
+                    invoke concretize_untyped
+                    a0 = right
+                    a1 = hint
+                    invoke concretize_untyped
+                    tmp = hint
+                    other = hint
+                elseif other == defs.TY_ID_UNTYPED_INT then
+                    goto .bad_type
+                else
+                    a0 = other
+                    a1 = tmp
+                    invoke types_compatible
+                    if r0 == 0 then
+                        goto .bad_type
+                    end
+                    other = mem64[stack + frame.rt]
+                    a0 = left
+                    a1 = other
+                    invoke concretize_untyped
+                    other = mem64[stack + frame.rt]
+                    tmp = other
+                end
+            elseif tmp == defs.TY_ID_NIL then
+                a0 = other
+                invoke is_ptr_type
+                if r0 == 0 then
+                    goto .bad_type
+                end
+                a0 = left
+                invoke parser.node_ptr
+                other = mem64[stack + frame.rt]
+                mem32[r0 + defs.AstNode.type_id] = other:32
+                tmp = other
+            end
+            if other == defs.TY_ID_UNTYPED_INT then
+                a0 = tmp
+                a1 = other
+                invoke types_compatible
+                if r0 == 0 then
+                    goto .bad_type
+                end
+                tmp = mem64[stack + frame.lt]
+                a0 = right
+                a1 = tmp
+                invoke concretize_untyped
+                tmp = mem64[stack + frame.lt]
+                other = tmp
+            elseif other == defs.TY_ID_UNTYPED_FLOAT then
+                a0 = tmp
+                a1 = other
+                invoke types_compatible
+                if r0 == 0 then
+                    goto .bad_type
+                end
+                tmp = mem64[stack + frame.lt]
+                a0 = right
+                a1 = tmp
+                invoke concretize_untyped
+                tmp = mem64[stack + frame.lt]
+                other = tmp
+            elseif other == defs.TY_ID_NIL then
+                a0 = tmp
+                invoke is_ptr_type
+                if r0 == 0 then
+                    goto .bad_type
+                end
+                a0 = right
+                invoke parser.node_ptr
+                tmp = mem64[stack + frame.lt]
+                mem32[r0 + defs.AstNode.type_id] = tmp:32
+                other = tmp
+            end
+            if tmp ~= other then
+                goto .bad_type
+            end
+            left = tmp
+            a0 = tmp
+            invoke unwrap_distinct
+            if r0 == 0 then
+                goto .bad_type
+            end
+            a0 := r0
+            invoke type_ptr
+            other = mem32[r0 + defs.TypeDesc.kind]
+            match other
+                when defs.TY_FLOAT then
+                    invoke mark_mod_uses_fp
+                    r0 = left
+                    goto .done
+                when defs.TY_BOOL, defs.TY_UINT, defs.TY_INT, defs.TY_PTR, defs.TY_CONST_PTR, defs.TY_ENUM then
+                    r0 = left
+                    goto .done
+            end
+            .bad_type:
+            addr.near @a1, m_select_type
+            .error:
+            a0 = line
+            invoke hsys.diag_err
+            r0 = defs.TY_ID_ERROR
+            .done:
+        end
+        ret
+    end
+
+// check_intrinsic_call(call_np: arg0, intr_id: arg1, hint: arg2) -> ret_type_id: ret0
 check_intrinsic_call:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
@@ -14367,7 +14606,13 @@ check_intrinsic_call:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argc: u64, a0k: u64, a1t: u64, a2t: u64, aty: u64), align 16
             s_np := a0
             s_intr := a1
-            s_line := a2
+            s_line = mem32[s_np + defs.AstNode.line]
+            if s_intr == defs.INTR_SELECT then
+                a1 := a2
+                a2 := s_line
+                invoke check_select
+                goto .ret
+            end
             t0 = 0
             mem64[stack + frame.argc] = t0
             mem64[stack + frame.a0k] = t0

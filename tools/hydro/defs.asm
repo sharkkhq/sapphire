@@ -613,7 +613,7 @@ NK_BINARY       = 54    // op = OP_*, a = lhs, b = rhs
 NK_CAST         = 55    // a = expr, b = target type_node
 NK_FIELD        = 56    // a = base expr, ptr/len = field name, val = byte offset (filled by sema)
 NK_INDEX        = 57    // a = base expr, b = index expr
-NK_CALL         = 58    // a = callee expr (NK_IDENT), b = first arg expr (linked via .next), c = arg_count, d = callee sym_id
+NK_CALL         = 58    // a = callee expr (NK_IDENT), b = first arg expr (linked via .next), c = arg_count, d = callee sym_id; val = INTR_SELECT for branchless select
 NK_SIZEOF       = 59    // a = type_node, val = computed size (filled by sema)
 NK_ALIGNOF      = 60    // a = type_node, val = computed align (filled by sema)
 NK_OFFSETOF     = 61    // a = struct type_node, ptr/len = field name, val = computed offset (filled by sema)
@@ -733,6 +733,7 @@ INTR_LOAD_U8X16          = 49
 INTR_LOAD_U8X32          = 50
 INTR_STORE_U8X16         = 51
 INTR_STORE_U8X32         = 52
+INTR_SELECT              = 53
 
 // ---- asm portable register roles (stored in NK_ASM_BIND.val) ----
 ASM_ROLE_ARG0            = 0

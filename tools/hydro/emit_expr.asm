@@ -1688,6 +1688,13 @@ calc_spill_expr:
                 kind = 0
                 mem64[stack + frame.argc] = kind
                 mem64[stack + frame.has_c] = kind
+                op = mem32[s_np + defs.AstNode.op]
+                if op == 0 then
+                    op = mem64[s_np + defs.AstNode.val]
+                    if op == defs.INTR_SELECT then
+                        mem64[stack + frame.has_c] = op
+                    end
+                end
                 while s_aux ~= 0 do
 					a0 := s_aux
 					invoke parser.node_ptr
@@ -5050,6 +5057,18 @@ call_raw:
             mem64[state + defs.State.cur_vdepth] = a2
             invoke parser.node_ptr
             s_np := r0
+            tmp = mem32[s_np + defs.AstNode.op]
+            if tmp == 0 then
+                tmp = mem64[s_np + defs.AstNode.val]
+                if tmp == defs.INTR_SELECT then
+                    a0 := s_np
+                    a1 := s_depth
+                    invoke emit_select
+                    addr.near @a0, codegen.s_r0_mov_t0
+                    invoke hsys.out_cstr
+                    goto .done
+                end
+            end
 
             tmp = 0
             mem64[stack + frame.xarg_n] = tmp
@@ -5499,6 +5518,7 @@ call_raw:
                 end
                 invoke hsys.out_nl
             end
+            .done:
             tmp = mem64[stack + frame.old_vd]
             mem64[state + defs.State.cur_vdepth] = tmp
         end
@@ -8144,6 +8164,15 @@ expr:
 
             if kind == defs.NK_CALL then
                 kind = mem32[s_np + defs.AstNode.op]
+                if kind == 0 then
+                    op = mem64[s_np + defs.AstNode.val]
+                    if op == defs.INTR_SELECT then
+                        a0 := s_np
+                        a1 := s_depth
+                        invoke emit_select
+                        goto .done
+                    end
+                end
                 if kind == defs.INTR_VEC_DOT then
                     s_aux = mem32[s_np + defs.AstNode.b]
                     a0 := s_aux
@@ -8283,6 +8312,57 @@ expr:
                 end
             end
         .done:
+        end
+        ret
+    end
+
+_select_cmp: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcmp @t1, 0", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tcmp @t1, 0", 10, "\t\t\tend", 10, 0
+_select_move: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tcsel @t0, @t1, @t0, ne", 10, "\t\t\telseif_arch x86_64", 10, "\t\t\t\tcmovne @t0, @t1", 10, "\t\t\tend", 10, 0
+
+contract emit_select
+    inputs abi.arg0, abi.arg1, state
+    clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_select:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let item @ abi.s0, depth @ abi.s1, arg @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            depth = a1
+            item = a0
+            arg = mem32[item + defs.AstNode.b]
+            a0 = arg
+            a1 = depth
+            invoke expr
+            a0 = depth
+            invoke emit_slots.emit_spill_e_t0
+            a0 = arg
+            invoke parser.node_ptr
+            arg = mem32[r0 + defs.AstNode.next]
+            a0 = arg
+            a1 = depth
+            a1 += 1
+            invoke expr
+            a0 = depth
+            a0 += 1
+            invoke emit_slots.emit_spill_e_t0
+            a0 = arg
+            invoke parser.node_ptr
+            a0 = mem32[r0 + defs.AstNode.next]
+            a1 = depth
+            a1 += 2
+            invoke expr
+            a0 = depth
+            invoke emit_slots.emit_reload_t1_e
+            addr.near @a0, _select_cmp
+            invoke hsys.out_cstr
+            a0 = depth
+            a0 += 1
+            invoke emit_slots.emit_reload_t1_e
+            addr.near @a0, _select_move
+            invoke hsys.out_cstr
         end
         ret
     end

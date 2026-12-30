@@ -2732,6 +2732,173 @@ _atomic:
 		ret
 	end
 
+_select_x86: byte "cmovne", 0
+_select_a64: byte "csel", 0
+
+contract _select
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_select:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, item @ abi.s1, dst @ abi.s2, spare @ abi.s3, base @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arg: u64, machine: u64, line: u64, insn: u64), align 16
+			f = a0
+			item = a1
+			dst = a2
+			spare = a3
+			base = mem64[f + Function.top]
+			tmp = base
+			tmp += 16
+			other = mem64[f + Function.limit]
+			if tmp >u other then
+				goto .bad
+			end
+			mem64[f + Function.top] = tmp
+			other = mem64[f + Function.machine]
+			mem64[stack + frame.machine] = other
+			other = mem32[item + defs.AstNode.line]
+			mem64[stack + frame.line] = other
+			other = mem32[item + defs.AstNode.b]
+			mem64[stack + frame.arg] = other
+			a0 = f
+			a1 = mem64[stack + frame.arg]
+			a2 = dst
+			a3 = spare
+			invoke value
+			if r0 == 0 then
+				goto .done
+			end
+			a0 = f
+			a1 = base
+			a1 += STACK_HOME
+			a2 = dst
+			a3 = 1
+			invoke transfer
+			a0 = f
+			a1 = mem64[stack + frame.arg]
+			invoke node
+			tmp = mem32[r0 + defs.AstNode.next]
+			mem64[stack + frame.arg] = tmp
+			a0 = f
+			a1 = tmp
+			a2 = dst
+			a3 = spare
+			invoke value
+			if r0 == 0 then
+				goto .done
+			end
+			a0 = f
+			a1 = base
+			a1 += STACK_HOME + 8
+			a2 = dst
+			a3 = 1
+			invoke transfer
+			a0 = f
+			a1 = mem64[stack + frame.arg]
+			invoke node
+			a1 = mem32[r0 + defs.AstNode.next]
+			a0 = f
+			a2 = dst
+			a3 = spare
+			invoke value
+			if r0 == 0 then
+				goto .done
+			end
+			a0 = f
+			a1 = base
+			a1 += STACK_HOME
+			a2 = spare
+			a3 = 0
+			invoke transfer
+			tmp = mem64[state + sapphire.ST_ARCH]
+			if tmp == sapphire.ARCH_AARCH64 then
+				a0 = mem64[stack + frame.machine]
+				addr.near @a1, ext.ext_mn_cmp
+				a2 = a64_enc.RCLS_X << 8
+				a2 |= spare
+				a3 = (a64_enc.RCLS_X << 8) | 31
+				a4 = mem64[stack + frame.line]
+				invoke ext_emit._emit_a64_2r
+			else
+				a0 = mem64[stack + frame.machine]
+				addr.near @a1, ext.ext_mn_cmp
+				a2 = x86_enc.XR_GP64 << 8
+				a2 |= spare
+				a3 = 0
+				a4 = mem64[stack + frame.line]
+				invoke ext_emit._emit_x86_r_imm
+			end
+			a0 = f
+			a1 = base
+			a1 += STACK_HOME + 8
+			a2 = spare
+			a3 = 0
+			invoke transfer
+			tmp = mem64[state + sapphire.ST_ARCH]
+			if tmp == sapphire.ARCH_AARCH64 then
+				a0 = mem64[stack + frame.machine]
+				addr.near @a1, _select_a64
+				a2 = 4
+				a3 = mem64[stack + frame.line]
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 := r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = dst
+				a3 = mem64[stack + frame.line]
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_X
+				a2 = spare
+				a3 = mem64[stack + frame.line]
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + (2 * a64_enc.AO_SIZE)
+				a1 = a64_enc.RCLS_X
+				a2 = dst
+				a3 = mem64[stack + frame.line]
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + (3 * a64_enc.AO_SIZE)
+				tmp = ext.EXT_A64_AOP_COND
+				mem16[a0 + a64_enc.AO_KIND] = tmp:32
+				tmp = 1
+				mem16[a0 + a64_enc.AO_A] = tmp:32
+				tmp = mem64[stack + frame.line]
+				mem64[a0 + a64_enc.AO_LINE] = tmp
+			else
+				a0 = mem64[stack + frame.machine]
+				addr.near @a1, _select_x86
+				a2 = x86_enc.XR_GP64 << 8
+				a2 |= dst
+				a3 = x86_enc.XR_GP64 << 8
+				a3 |= spare
+				a4 = mem64[stack + frame.line]
+				invoke ext_emit._emit_x86_2r
+				goto .ok
+			end
+			a0 = mem64[stack + frame.machine]
+			a1 = mem64[stack + frame.insn]
+			a2 = mem64[stack + frame.line]
+			invoke ext_emit.emit_stmt
+			.ok:
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+			mem64[f + Function.top] = base
+		end
+		ret
+	end
+
 contract _intrinsic
 	inputs abi.arg0, abi.arg1, abi.arg2, state
 	outputs abi.ret0
@@ -3188,6 +3355,20 @@ _call:
 			if tmp ~= 0 then
 				invoke _intrinsic
 				goto .done
+			end
+			if tmp == defs.INTR_NONE then
+				tmp = mem64[item + defs.AstNode.val]
+				if tmp == defs.INTR_SELECT then
+					a0 = f
+					a1 = item
+					a2 = dst
+					a3 = mem64[f + Function.first]
+					if a3 == dst then
+						a3 = mem64[f + Function.second]
+					end
+					invoke _select
+					goto .done
+				end
 			end
 			tmp = mem64[f + Function.calls]
 			if tmp == 0 then

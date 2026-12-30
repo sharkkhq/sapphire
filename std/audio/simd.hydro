@@ -1,16 +1,7 @@
 module_version 1, 0, 0
 import "types.asm" as at
 
-asm [=[
-if_arch aarch64
-	region text, requires=asimd
-	end
-elseif_arch x86_64
-	region text, requires=sse2
-	end
-end
-]=]
-region text
+region text, requires=simd128
 function _float(bits: u32): f32
 	return (&bits as *const f32)[0]
 end
