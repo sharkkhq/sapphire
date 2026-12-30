@@ -187,7 +187,6 @@ check_negative() {
 }
 
 check_negative unary_neg 'region text function f(a: u8x16): u8x16 return -a end end'
-check_negative unary_not 'region text function f(a: u8x16): u8x16 return ~a end end'
 check_negative binary_add 'region text function f(a: u8x16): u8x16 return a + a end end'
 check_negative vector_eq 'region text function f(a: u8x16): bool return a == a end end'
 check_negative compound 'region text function f(a: u8x16): u8x16 a += a; return a end end'

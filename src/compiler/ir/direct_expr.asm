@@ -3682,11 +3682,14 @@ _packed_access:
 			writing = a3
 			line = mem64[f + Function.line]
 			a2 = a1
-			a2 += STACK_HOME
 			a1 = mem64[f + Function.first]
 			mem64[stack + frame.access + ext.EMA_BASE] = a1
-			a3 = line
-			invoke stack_address
+			// A negative home uses the caller's unaligned address in first.
+			if a2 >=s 0 then
+				a2 += STACK_HOME
+				a3 = line
+				invoke stack_address
+			end
 			tmp = 0
 			mem64[stack + frame.access + ext.EMA_OFF_EXPR] = tmp
 			tmp = -1
@@ -3824,6 +3827,10 @@ _packed_op:
 							addr @a1, a64_simd.m_smax
 							addr @a2, x86_simd.s_pmaxsd
 						end
+					when defs.INTR_CMPEQ then
+						arrangement = a64_enc.ARR_16B
+						addr @a1, a64_simd.m_cmeq
+						addr @a2, x86_simd.s_pcmpeqb
 					when defs.OP_BITAND then
 						arrangement = a64_enc.ARR_16B
 						addr @a1, ext.ext_mn_and
@@ -4213,6 +4220,251 @@ _dot_sum:
 			a2 = dst
 			a3 = mem64[f + Function.line]
 			invoke normalize
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// Materialize a non-addressable vector for movemask or the two-word ABI.
+contract _byte_result
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_byte_result:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0
+		let f @ abi.s0, id @ abi.s1, size @ abi.s2, dst @ abi.s3, base @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			f = a0
+			id = a1
+			size = a2
+			dst = a3
+			base = mem64[f + Function.top]
+			tmp = base
+			tmp += size
+			a1 = mem64[f + Function.limit]
+			if tmp >u a1 then
+				r0 = 0
+				goto .done
+			end
+			mem64[f + Function.top] = tmp
+			a1 = mem64[f + Function.first]
+			a2 = base
+			a2 += STACK_HOME
+			a3 = mem64[f + Function.line]
+			invoke stack_address
+			a0 = f
+			a1 = id
+			invoke direct_stmt._object_store
+			mem64[f + Function.top] = base
+			if r0 ~= 0 then
+				if dst >=s 0 then
+					a0 = f
+					a1 = dst
+					a2 = base
+					a2 += STACK_HOME
+					a3 = mem64[f + Function.line]
+					invoke stack_address
+				end
+			end
+			.done:
+		end
+		ret
+	end
+
+// Transform xmm0/v0. Pack a word mask into bytes to remove cross-lane bits.
+contract _byte_unary
+	inputs abi.arg0, abi.arg1, state
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_byte_unary:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0
+		let machine @ abi.s0, op @ abi.s1, amount @ abi.s2, line @ abi.s3, insn @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			machine = mem64[a0 + Function.machine]
+			op = mem32[a1 + defs.AstNode.op]
+			amount = mem64[a1 + defs.AstNode.val]
+			line = mem32[a1 + defs.AstNode.line]
+			tmp = mem64[state + sapphire.ST_ARCH]
+			a0 = machine
+			if tmp == sapphire.ARCH_AARCH64 then
+				a2 = 3
+				if op == defs.OP_BITNOT then
+					addr @a1, a64_simd.m_not
+					a2 = 2
+				elseif op == defs.OP_SHL then
+					addr @a1, a64_simd.m_shl
+				else
+					addr @a1, a64_simd.m_ushr
+				end
+				a3 = line
+				invoke ext_emit.alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_V
+				a2 = 0
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_V
+				a2 = 0
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				if op ~= defs.OP_BITNOT then
+					a0 = amount
+					a1 = 0
+					a2 = line
+					a3 = mem64[machine + ext.EC_FILE]
+					invoke expr.make_int
+					a1 = r0
+					a0 = insn
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+					a2 = line
+					invoke ext_emit.aop_imm
+				end
+				a0 = machine
+				a1 = insn
+				a2 = line
+				invoke ext_emit.emit_stmt
+			else
+				addr @a1, x86_simd.s_pcmpeqd
+				a2 = (x86_enc.XR_XMM << 8) | 1
+				a3 = a2
+				a4 = line
+				invoke ext_emit._emit_x86_2r
+				if op == defs.OP_BITNOT then
+					addr.near @a1, _pxor
+				else
+					addr @insn, x86_simd.s_psrlw
+					if op == defs.OP_SHL then
+						addr @insn, x86_simd.s_psllw
+					end
+					a0 = machine
+					a1 = insn
+					a2 = x86_enc.XR_XMM << 8
+					a3 = amount
+					a4 = line
+					invoke ext_emit._emit_x86_r_imm
+					a0 = machine
+					a1 = insn
+					a2 = (x86_enc.XR_XMM << 8) | 1
+					a3 = amount
+					a3 += 8
+					a4 = line
+					invoke ext_emit._emit_x86_r_imm
+					if op == defs.OP_SHL then
+						a0 = machine
+						addr @a1, x86_simd.s_psrlw
+						a2 = (x86_enc.XR_XMM << 8) | 1
+						a3 = 8
+						a4 = line
+						invoke ext_emit._emit_x86_r_imm
+					end
+					a0 = machine
+					addr @a1, x86_simd.s_packuswb
+					a2 = (x86_enc.XR_XMM << 8) | 1
+					a3 = a2
+					a4 = line
+					invoke ext_emit._emit_x86_2r
+					addr.near @a1, _pand
+				end
+				a0 = machine
+				a2 = x86_enc.XR_XMM << 8
+				a3 = (x86_enc.XR_XMM << 8) | 1
+				a4 = line
+				invoke ext_emit._emit_x86_2r
+			end
+		end
+		ret
+	end
+
+// Both operands are staged before the first store, including for overlapping slices.
+contract byte_alu
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+byte_alu:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0
+		let f @ abi.s0, item @ abi.s1, base @ abi.s2, size @ abi.s3, offset @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			f = a0
+			item = a1
+			base = a2
+			size = a3
+			offset = 0
+			while offset <u size do
+				a0 = f
+				a1 = base
+				a1 += 16
+				a1 += offset
+				a2 = 0
+				a3 = 0
+				invoke _packed_access
+				tmp = mem32[item + defs.AstNode.op]
+				match tmp
+					when defs.OP_BITNOT, defs.OP_SHL, defs.OP_SHR then
+						a0 = f
+						a1 = item
+						invoke _byte_unary
+					else
+						a0 = f
+						a1 = base
+						a1 += 16
+						a1 += size
+						a1 += offset
+						a2 = 1
+						a3 = 0
+						invoke _packed_access
+						a0 = f
+						a1 = mem32[item + defs.AstNode.type_id]
+						invoke representation
+						a2 = r0
+						a0 = f
+						a1 = item
+						a3 = mem32[item + defs.AstNode.op]
+						invoke _packed_op
+						if r0 == 0 then
+							goto .done
+						end
+				end
+				a0 = f
+				a1 = base
+				a1 += STACK_HOME
+				a2 = mem64[f + Function.first]
+				a3 = 0
+				invoke transfer
+				if offset ~= 0 then
+					a0 = f
+					a1 = mem64[f + Function.first]
+					a2 = offset
+					a3 = mem64[f + Function.line]
+					invoke add_offset
+				end
+				a0 = f
+				a1 = -1
+				a2 = 0
+				a3 = 1
+				invoke _packed_access
+				offset += 16
+			end
 			r0 = 1
 			.done:
 		end
@@ -4771,7 +5023,7 @@ _movemask:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
 		let f @ abi.s0, item @ abi.s1, dst @ abi.s2, count @ abi.s3, line @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(access: u64[8], insn: u64, spare: u64, vec_idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(access: u64[8], insn: u64, spare: u64, vec_idx: u64, id: u64), align 16
 			f = a0
 			item = a1
 			dst = a2
@@ -4781,6 +5033,7 @@ _movemask:
 			if a1 == 0 then
 				goto .bad
 			end
+			mem64[stack + frame.id] = a1
 			invoke node
 			item = r0
 			a0 = f
@@ -4792,11 +5045,29 @@ _movemask:
 					goto .bad
 				end
 			end
+			tmp = mem32[item + defs.AstNode.kind]
+			if tmp == defs.NK_CALL then
+				goto .materialize
+			elseif tmp == defs.NK_BINARY then
+				goto .materialize
+			elseif tmp == defs.NK_UNARY then
+				tmp = mem32[item + defs.AstNode.op]
+				if tmp == defs.OP_BITNOT then
+					.materialize:
+					a0 = f
+					a1 = mem64[stack + frame.id]
+					a2 = count
+					a3 = dst
+					invoke _byte_result
+					goto .addressed
+				end
+			end
 			a0 = f
 			a1 = item
 			a2 = dst
 			a3 = mem64[stack + frame.spare]
 			invoke address
+			.addressed:
 			if r0 == 0 then
 				goto .bad
 			end
@@ -5205,6 +5476,32 @@ _vector:
 				goto .bad
 			end
 			tmp = mem32[item + defs.AstNode.kind]
+			other = mem32[r0 + defs.TypeDesc.elem]
+			if other == defs.TY_ID_U8 then
+				other = mem32[item + defs.AstNode.op]
+				if tmp == defs.NK_BINARY then
+					goto .byte_value
+				elseif tmp == defs.NK_UNARY then
+					if other == defs.OP_BITNOT then
+						goto .byte_value
+					end
+				elseif tmp == defs.NK_CALL then
+					if other >=u defs.INTR_SHUFFLE then
+						.byte_value:
+						a0 = f
+						a1 = mem64[stack + frame.id]
+						a2 = 16
+						a3 = -1
+						invoke _byte_result
+						if r0 == 0 then
+							goto .done
+						end
+						a1 = base
+						a1 += STACK_HOME
+						goto .read
+					end
+				end
+			end
 			if tmp == defs.NK_CALL then
 				other = mem32[item + defs.AstNode.op]
 				if other == defs.INTR_VEC_CTOR then

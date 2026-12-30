@@ -595,6 +595,11 @@ i_dot:                 byte "dot", 0
 i_min:                 byte "min", 0
 i_max:                 byte "max", 0
 i_clamp:               byte "clamp", 0
+i_cmpeq: byte "cmpeq", 0
+i_load16: byte "load_u8x16", 0
+i_load32: byte "load_u8x32", 0
+i_store16: byte "store_u8x16", 0
+i_store32: byte "store_u8x32", 0
 i_shuffle:             byte "shuffle", 0
 i_tbl:                 byte "tbl", 0
 i_movemask:            byte "movemask", 0
@@ -705,7 +710,8 @@ m_rec_missing:  byte "missing field in struct literal (use '..0' to zero-initial
 m_rec_redund:   byte "redundant '..0' when all struct fields are initialized", 0
 m_cfor_bound:   byte "const for iteration count exceeds maximum of 256", 0
 m_bad_swizzle:  byte "invalid vector swizzle", 0
-m_bad_byte_vec: byte "unsupported byte-vector operation (use only constructors, assignment, shuffle/tbl, and movemask)", 0
+m_bad_byte_vec: byte "unsupported byte-vector operation", 0
+m_byte_shift: byte "byte-vector shift requires a constant integer from 1 to 7", 0
 m_byte_vec_ret: byte "u8x32 cannot be returned by value (pass a *u8x32 result explicitly)", 0
 m_bad_vec_ctor: byte "invalid vector constructor arguments", 0
 m_vec_ret2:     byte "2-value return cannot contain 3-lane or 4-lane vector type", 0
@@ -6502,13 +6508,6 @@ check_expr:
                                     a0 := s_res
                                     invoke type_ptr
                                     t1:32 = mem32[r0 + defs.TypeDesc.elem]
-                                    if t1 == defs.TY_ID_U8 then
-                                        a0 = mem64[stack + frame.line]
-                                        addr.near @a1, m_bad_byte_vec
-                                        invoke hsys.diag_err
-                                        s_res = defs.TY_ID_ERROR
-                                        goto .store
-                                    end
                                     if t1 ~= defs.TY_ID_F32 then
                                         invoke mark_mod_uses_fp
                                         goto .store
@@ -6830,8 +6829,65 @@ check_expr:
                     invoke type_ptr
                     t0:32 = mem32[r0 + defs.TypeDesc.elem]
                     if t0 == defs.TY_ID_U8 then
+                        s_res = mem64[stack + frame.lt]
+                        a0 := s_res
+                        invoke is_vec_type
+                        if r0 == 0 then
+                            goto .bad_bytes
+                        end
+                        invoke mark_mod_uses_fp
+                        t0 = mem64[stack + frame.tmp1]
+                        match t0
+                            when defs.OP_SHL, defs.OP_SHR then
+                                a0 = mem64[stack + frame.rt]
+                                invoke is_int_type
+                                if r0 == 0 then
+                                    goto .bad_shift
+                                end
+                                a0 = mem32[s_np + defs.AstNode.b]
+                                invoke eval_const_expr
+                                if r1 == 0 then
+                                    goto .bad_shift
+                                elseif r0 == 0 then
+                                    goto .bad_shift
+                                elseif r0 >u 7 then
+                                    .bad_shift:
+                                    addr.near @a1, m_byte_shift
+                                    goto .byte_error
+                                end
+                                mem64[s_np + defs.AstNode.val] = r0
+                                goto .store
+                            when defs.OP_BITAND, defs.OP_BITOR, defs.OP_BITXOR then
+                                t1 = mem64[stack + frame.rt]
+                                if t1 == s_res then
+                                    goto .store
+                                elseif t1 == defs.TY_ID_U8 then
+                                    // Normalize the scalar RHS to the existing splat constructor.
+                                    a0 = defs.NK_CALL
+                                    a1 = mem64[stack + frame.line]
+                                    invoke parser.alloc_node
+                                    if r0 == 0 then
+                                        goto .bad_bytes
+                                    end
+                                    mem64[stack + frame.tmp2] = r0
+                                    a0 := r0
+                                    invoke parser.node_ptr
+                                    t0 = defs.INTR_VEC_CTOR
+                                    mem32[r0 + defs.AstNode.op] = t0:32
+                                    t0 = mem32[s_np + defs.AstNode.b]
+                                    mem32[r0 + defs.AstNode.b] = t0:32
+                                    t0 = 1
+                                    mem32[r0 + defs.AstNode.c] = t0:32
+                                    mem32[r0 + defs.AstNode.type_id] = s_res:32
+                                    t0 = mem64[stack + frame.tmp2]
+                                    mem32[s_np + defs.AstNode.b] = t0:32
+                                    goto .store
+                                end
+                        end
+                        .bad_bytes:
+                        addr.near @a1, m_bad_byte_vec
+                        .byte_error:
                         a0 = mem64[stack + frame.line]
-                        addr.near @a1, m_bad_binary
                         invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
@@ -11125,6 +11181,41 @@ check_stmt:
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 = 0
                 invoke check_expr
+                if r0 == defs.TY_ID_VOID then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke parser.node_ptr
+                    t0 = mem32[r0 + defs.AstNode.kind]
+                    if t0 == defs.NK_CALL then
+                        t0 = mem32[r0 + defs.AstNode.op]
+                        if t0 == defs.INTR_STORE_U8X16 then
+                            goto .byte_store
+                        elseif t0 == defs.INTR_STORE_U8X32 then
+                            .byte_store:
+                            // Reuse the call node as the typed assignment destination.
+                            t0 = mem64[r0 + defs.AstNode.val]
+                            mem32[r0 + defs.AstNode.type_id] = t0:32
+                            t0 = defs.NK_UNARY
+                            mem32[r0 + defs.AstNode.kind] = t0:32
+                            t0 = defs.OP_DEREF
+                            mem32[r0 + defs.AstNode.op] = t0:32
+                            t1 = mem32[r0 + defs.AstNode.b]
+                            mem32[r0 + defs.AstNode.a] = t1:32
+                            t0 = 0
+                            mem32[r0 + defs.AstNode.b] = t0:32
+                            mem32[r0 + defs.AstNode.c] = t0:32
+                            a0 := t1
+                            invoke parser.node_ptr
+                            t0 = mem32[r0 + defs.AstNode.next]
+                            mem32[s_np + defs.AstNode.b] = t0:32
+                            t0 = 0
+                            mem32[r0 + defs.AstNode.next] = t0:32
+                            t0 = defs.NK_ASSIGN
+                            mem32[s_np + defs.AstNode.kind] = t0:32
+                            t0 = defs.TK_EQ
+                            mem32[s_np + defs.AstNode.op] = t0:32
+                        end
+                    end
+                end
                 goto .ret
             end
 
@@ -13833,6 +13924,14 @@ lookup_intrinsic:
 			when 'c' then
 				a0 := s_ptr
 				a1 := s_len
+				addr.near @a2, i_cmpeq
+				invoke hsys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_CMPEQ
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
 				addr.near @a2, i_clear_lowest_bit32
 				invoke hsys.streq_cstr
 				if r0 ~= 0 then
@@ -14067,7 +14166,40 @@ lookup_intrinsic:
 					r0 = defs.INTR_POPCNT64
 					goto .ret
 				end
+			when 'l' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_load16
+				invoke hsys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_LOAD_U8X16
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_load32
+				invoke hsys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_LOAD_U8X32
+					goto .ret
+				end
 			when 's' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_store16
+				invoke hsys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_STORE_U8X16
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_store32
+				invoke hsys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_STORE_U8X32
+					goto .ret
+				end
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_shuffle
@@ -14142,9 +14274,82 @@ check_intrinsic_call:
             mem64[stack + frame.a2t] = t0
             s_ret = defs.TY_ID_VOID
 
-            // Byte-vector shuffles and mask extraction
-            if s_intr >=u defs.INTR_SHUFFLE then
+            if s_intr >=u defs.INTR_LOAD_U8X16 then
+                if s_intr <=u defs.INTR_STORE_U8X32 then
+                    invoke mark_mod_uses_fp
+                    s_ret = defs.TY_ID_U8X16
+                    if s_intr == defs.INTR_LOAD_U8X32 then
+                        s_ret = defs.TY_ID_U8X32
+                    elseif s_intr == defs.INTR_STORE_U8X32 then
+                        s_ret = defs.TY_ID_U8X32
+                    end
+                    t0 = 1
+                    if s_intr >=u defs.INTR_STORE_U8X16 then
+                        t0 = 2
+                    end
+                    t1 = mem32[s_np + defs.AstNode.c]
+                    if t1 ~= t0 then
+                        addr.near @a1, m_bad_argc
+                        goto .memory_error
+                    end
+                    s_arg = mem32[s_np + defs.AstNode.b]
+                    a0 := s_arg
+                    a1 = 0
+                    invoke check_expr
+                    if r0 == 0 then
+                        goto .bad_memory
+                    end
+                    a0 := r0
+                    invoke type_ptr
+                    t0 = mem32[r0 + defs.TypeDesc.elem]
+                    if t0 ~= defs.TY_ID_U8 then
+                        goto .bad_memory
+                    end
+                    t0 = mem32[r0 + defs.TypeDesc.kind]
+                    if t0 ~= defs.TY_PTR then
+                        if t0 ~= defs.TY_CONST_PTR then
+                            goto .bad_memory
+                        elseif s_intr >=u defs.INTR_STORE_U8X16 then
+                            goto .bad_memory
+                        end
+                    end
+                    if s_intr >=u defs.INTR_STORE_U8X16 then
+                        a0 := s_arg
+                        invoke parser.node_ptr
+                        a0 = mem32[r0 + defs.AstNode.next]
+                        a1 := s_ret
+                        invoke check_expr
+                        if r0 ~= s_ret then
+                            .bad_memory:
+                            addr.near @a1, m_ty_mismatch
+                            .memory_error:
+                            a0 := s_line
+                            invoke hsys.diag_err
+                            r0 = defs.TY_ID_ERROR
+                            goto .ret
+                        end
+                        mem64[s_np + defs.AstNode.val] = s_ret
+                        r0 = defs.TY_ID_VOID
+                        goto .ret
+                    end
+                    t0 = defs.NK_UNARY
+                    mem32[s_np + defs.AstNode.kind] = t0:32
+                    t0 = defs.OP_DEREF
+                    mem32[s_np + defs.AstNode.op] = t0:32
+                    mem32[s_np + defs.AstNode.a] = s_arg:32
+                    t0 = 0
+                    mem32[s_np + defs.AstNode.b] = t0:32
+                    mem32[s_np + defs.AstNode.c] = t0:32
+                    r0 := s_ret
+                    goto .ret
+                end
+            end
+            if s_intr == defs.INTR_CMPEQ then
+                goto .byte_call
+            elseif s_intr >=u defs.INTR_SHUFFLE then
                 if s_intr <=u defs.INTR_MOVEMASK then
+                    .byte_call:
+                    invoke mark_mod_uses_fp
                     invoke mark_mod_uses_fp
                     if s_intr == defs.INTR_MOVEMASK then
                         t1 = 1

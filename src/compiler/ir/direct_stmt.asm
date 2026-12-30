@@ -1349,6 +1349,10 @@ _need:
 				invoke direct_expr.representation
 				tmp = mem32[r0 + defs.TypeDesc.kind]
 				if tmp == defs.TY_VEC then
+					tmp = mem32[r0 + defs.TypeDesc.elem]
+					if tmp == defs.TY_ID_U8 then
+						goto .byte_need
+					end
 					extra = 32
 					goto .pair
 				end
@@ -1384,11 +1388,26 @@ _need:
 					if other == defs.INTR_VEC_CTOR then
 						extra = 16
 						goto .pair
-					elseif other == defs.INTR_SHUFFLE then
-						extra = 48
+					elseif other == defs.INTR_MOVEMASK then
+						a0 = f
+						a1 = mem32[item + defs.AstNode.b]
+						invoke _object_size
+						extra = r0
+						extra += 24
 						goto .pair
+					elseif other == defs.INTR_SHUFFLE then
+						goto .byte_need
+					elseif other == defs.INTR_CMPEQ then
+						goto .byte_need
 					elseif other == defs.INTR_TBL then
-						extra = 48
+						.byte_need:
+						a0 = f
+						a1 = mem32[item + defs.AstNode.type_id]
+						invoke direct_expr.representation
+						// Destination, two operands, aggregate copy, and register result.
+						extra = mem32[r0 + defs.TypeDesc.size]
+						extra <<= 1
+						extra += 16 + 24 + 16
 						goto .pair
 					elseif other ~= 0 then
 						if other >=u defs.INTR_VEC_DOT then
@@ -1602,7 +1621,15 @@ _need:
 					goto .first
 				when defs.NK_UNARY then
 					other = mem32[item + defs.AstNode.op]
-					if other == defs.OP_NEG then
+					if other == defs.OP_BITNOT then
+						tmp = mem32[item + defs.AstNode.type_id]
+						if tmp == defs.TY_ID_U8X16 then
+							goto .byte_need
+						elseif tmp == defs.TY_ID_U8X32 then
+							goto .byte_need
+						end
+						goto .first
+					elseif other == defs.OP_NEG then
 						a0 = f
 						a1 = mem32[item + defs.AstNode.type_id]
 						invoke direct_expr.representation
@@ -2502,6 +2529,20 @@ _object_store:
 				invoke _record
 				goto .done
 			end
+			if tmp == defs.NK_BINARY then
+				goto .byte_operator
+			elseif tmp == defs.NK_UNARY then
+				other = mem32[r0 + defs.AstNode.op]
+				if other == defs.OP_BITNOT then
+					.byte_operator:
+					other = mem32[r0 + defs.AstNode.type_id]
+					if other == defs.TY_ID_U8X16 then
+						goto .byte_operation
+					elseif other == defs.TY_ID_U8X32 then
+						goto .byte_operation
+					end
+				end
+			end
 			if tmp == defs.NK_CALL then
 				other = mem32[r0 + defs.AstNode.op]
 				if other == defs.INTR_VEC_CTOR then
@@ -2742,9 +2783,11 @@ _object_store:
 						end
 					end
 				elseif other == defs.INTR_SHUFFLE then
-					goto .byte_shuf
+					goto .byte_operation
+				elseif other == defs.INTR_CMPEQ then
+					goto .byte_operation
 				elseif other == defs.INTR_TBL then
-					.byte_shuf:
+					.byte_operation:
 					dest = r0
 					a0 = f
 					a1 = mem32[dest + defs.AstNode.type_id]
@@ -2752,7 +2795,9 @@ _object_store:
 					counter = mem32[r0 + defs.TypeDesc.size]
 					base = mem64[f + direct_expr.Function.top]
 					tmp = base
-					tmp += 48
+					tmp += 16
+					tmp += counter
+					tmp += counter
 					other = mem64[f + direct_expr.Function.limit]
 					if tmp >u other then
 						r0 = 0
@@ -2766,7 +2811,22 @@ _object_store:
 					a2 = mem64[f + direct_expr.Function.first]
 					a3 = 1
 					invoke direct_expr.transfer
-					// Materialize table arg into scratch [base + 16]
+					tmp = mem32[dest + defs.AstNode.kind]
+					if tmp == defs.NK_CALL then
+						cur = mem32[dest + defs.AstNode.b]
+						a0 = f
+						a1 = cur
+						invoke direct_expr.node
+						other = mem32[r0 + defs.AstNode.next]
+					else
+						cur = mem32[dest + defs.AstNode.a]
+						other = mem32[dest + defs.AstNode.b]
+						tmp = mem32[dest + defs.AstNode.op]
+						if tmp >=u defs.OP_SHL then
+							other = 0
+						end
+					end
+					mem64[stack + frame.width] = other
 					a0 = f
 					a1 = mem64[f + direct_expr.Function.first]
 					a2 = base
@@ -2774,27 +2834,46 @@ _object_store:
 					a3 = mem64[f + direct_expr.Function.line]
 					invoke direct_expr.stack_address
 					a0 = f
-					a1 = mem32[dest + defs.AstNode.b]
+					a1 = cur
 					invoke _object_store
 					if r0 == 0 then
 						goto .restore
 					end
-					// Address of index vector arg into first
-					a0 = f
-					a1 = mem32[dest + defs.AstNode.b]
-					invoke direct_expr.node
-					a1 = mem32[r0 + defs.AstNode.next]
-					a0 = f
-					invoke direct_expr.node
-					a1 = r0
-					a0 = f
-					a2 = mem64[f + direct_expr.Function.first]
-					a3 = mem64[f + direct_expr.Function.second]
-					invoke direct_expr.address
-					if r0 == 0 then
+					cur = mem64[stack + frame.width]
+					if cur ~= 0 then
+						a0 = f
+						a1 = mem64[f + direct_expr.Function.first]
+						a2 = base
+						a2 += direct_expr.STACK_HOME + 16
+						a2 += counter
+						a3 = mem64[f + direct_expr.Function.line]
+						invoke direct_expr.stack_address
+						a0 = f
+						a1 = cur
+						invoke _object_store
+						if r0 == 0 then
+							goto .restore
+						end
+					end
+					tmp = mem32[dest + defs.AstNode.op]
+					if tmp == defs.INTR_SHUFFLE then
+						goto .shuffle
+					elseif tmp ~= defs.INTR_TBL then
+						a0 = f
+						a1 = dest
+						a2 = base
+						a3 = counter
+						invoke direct_expr.byte_alu
 						goto .restore
 					end
-					// Emit shuffle(table=[base+16], idx=first) -> [saved dest at base]
+					.shuffle:
+					a0 = f
+					a1 = mem64[f + direct_expr.Function.first]
+					a2 = base
+					a2 += direct_expr.STACK_HOME + 16
+					a2 += counter
+					a3 = mem64[f + direct_expr.Function.line]
+					invoke direct_expr.stack_address
 					a0 = f
 					a1 = base
 					a1 += 16
@@ -2820,6 +2899,59 @@ _object_store:
 			a2 = mem64[f + direct_expr.Function.first]
 			a3 = 1
 			invoke direct_expr.transfer
+			// Read the entire unaligned value before writing any overlapping bytes.
+			a0 = f
+			a1 = cur
+			invoke direct_expr.node
+			tmp = mem32[r0 + defs.AstNode.type_id]
+			if tmp == defs.TY_ID_U8X16 then
+				goto .byte_source
+			elseif tmp == defs.TY_ID_U8X32 then
+				.byte_source:
+				other = mem32[r0 + defs.AstNode.kind]
+				if other ~= defs.NK_CALL then
+					dest = tmp
+					a1 = r0
+					a0 = f
+					a2 = mem64[f + direct_expr.Function.first]
+					a3 = mem64[f + direct_expr.Function.second]
+					invoke direct_expr.address
+					if r0 == 0 then
+						goto .restore
+					end
+					counter = 0
+					.byte_copy:
+					a0 = f
+					a1 = -1
+					a2 = 0
+					a3 = counter
+					invoke direct_expr._packed_access
+					if dest == defs.TY_ID_U8X32 then
+						a0 = f
+						a1 = mem64[f + direct_expr.Function.first]
+						a2 = 16
+						a3 = mem64[f + direct_expr.Function.line]
+						invoke direct_expr.add_offset
+						a0 = f
+						a1 = -1
+						a2 = 1
+						a3 = counter
+						invoke direct_expr._packed_access
+					end
+					if counter == 0 then
+						a0 = f
+						a1 = base
+						a1 += direct_expr.STACK_HOME
+						a2 = mem64[f + direct_expr.Function.first]
+						a3 = 0
+						invoke direct_expr.transfer
+						counter = 1
+						goto .byte_copy
+					end
+					r0 = 1
+					goto .restore
+				end
+			end
 			a0 = f
 			a1 = cur
 			invoke direct_expr.vector_words

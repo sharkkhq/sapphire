@@ -728,6 +728,11 @@ INTR_TBL                 = 44
 INTR_MOVEMASK            = 45
 INTR_CLEAR_LOWEST_BIT32  = 46
 INTR_CLEAR_LOWEST_BIT64  = 47
+INTR_CMPEQ               = 48
+INTR_LOAD_U8X16          = 49
+INTR_LOAD_U8X32          = 50
+INTR_STORE_U8X16         = 51
+INTR_STORE_U8X32         = 52
 
 // ---- asm portable register roles (stored in NK_ASM_BIND.val) ----
 ASM_ROLE_ARG0            = 0

@@ -819,6 +819,77 @@ emit_simple_vec_rhs_v1:
         ret
     end
 
+// SSE word shifts cross byte boundaries. Clear the incoming bits in every lane.
+contract _byte_shift
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_byte_shift:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, tmp @ abi.t0
+		let op @ abi.s0, amount @ abi.s1, lanes @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			op = a0
+			amount = a1
+			lanes = a2
+			if op == defs.OP_SHL then
+				addr.near @a0, codegen.s_byte_left
+			else
+				addr.near @a0, codegen.s_byte_right
+			end
+			invoke hsys.out_cstr
+			a0 = amount
+			invoke hsys.out_u64
+			if lanes == 32 then
+				if op == defs.OP_SHL then
+					addr.near @a0, codegen.s_byte_left_hi
+				else
+					addr.near @a0, codegen.s_byte_right_hi
+				end
+				invoke hsys.out_cstr
+				a0 = amount
+				invoke hsys.out_u64
+				if op == defs.OP_SHL then
+					addr.near @a0, codegen.s_byte_left32
+				else
+					addr.near @a0, codegen.s_byte_right32
+				end
+			elseif op == defs.OP_SHL then
+				addr.near @a0, codegen.s_byte_left16
+			else
+				addr.near @a0, codegen.s_byte_right16
+			end
+			invoke hsys.out_cstr
+			a0 = amount
+			invoke hsys.out_u64
+			invoke hsys.out_nl
+			addr.near @a0, codegen.s_byte_mask_imm
+			invoke hsys.out_cstr
+			a0 = 255
+			if op == defs.OP_SHL then
+				a0 <<= amount
+				a0 &= 255
+			else
+				a0 >>= amount
+			end
+			if lanes == 16 then
+				movi @tmp, 0x01010101
+				a0 *= tmp
+			end
+			invoke hsys.out_u64
+			if lanes == 32 then
+				addr.near @a0, codegen.s_byte_mask32
+			else
+				addr.near @a0, codegen.s_byte_mask16
+			end
+			invoke hsys.out_cstr
+		end
+		ret
+	end
+
 // vec_expr(node_id: arg0, depth: arg1, vdepth: arg2) — evaluates any TY_VEC expression into v0/xmm0
 contract vec_expr
     inputs    abi.arg0, abi.arg1, abi.arg2, state
@@ -895,7 +966,12 @@ vec_expr:
                     end
                     invoke hsys.out_cstr
                 else
-                    addr.near @a0, codegen.s_vec_not
+                    kind = mem64[stack + frame.lanes]
+                    if kind == 32 then
+                        addr.near @a0, codegen.s_byte_not32
+                    else
+                        addr.near @a0, codegen.s_vec_not
+                    end
                     invoke hsys.out_cstr
                 end
                 goto .done
@@ -963,6 +1039,25 @@ vec_expr:
 
             // 5. Elementwise binary ops: +, -, *, / on (V, V), (V, scalar), (scalar, V)
             if kind == defs.NK_BINARY then
+                kind = mem64[stack + frame.el]
+                if kind == defs.TY_ID_U8 then
+                    s_aux = mem32[s_np + defs.AstNode.a]
+                    op = mem32[s_np + defs.AstNode.op]
+                    if op <u defs.OP_SHL then
+                        kind = mem32[s_np + defs.AstNode.b]
+                        mem64[stack + frame.arg_n] = kind
+                        goto .byte_pair
+                    end
+                    a0 := s_aux
+                    a1 := s_depth
+                    a2 := s_vd
+                    invoke vec_expr
+                    a0 = mem32[s_np + defs.AstNode.op]
+                    a1 = mem64[s_np + defs.AstNode.val]
+                    a2 = mem64[stack + frame.lanes]
+                    invoke _byte_shift
+                    goto .done
+                end
                 // Fast path: simple RHS loads directly into v1/xmm1 with zero vector stack spills!
                 a0 = mem32[s_np + defs.AstNode.b]
                 invoke is_simple_vec_rhs
@@ -1070,11 +1165,18 @@ vec_expr:
             // 6. Call: constructor, byte shuffle, min, max, clamp, or normal function returning TY_VEC
             if kind == defs.NK_CALL then
                 op = mem32[s_np + defs.AstNode.op]
-                if op == defs.INTR_SHUFFLE then
+                if op == defs.INTR_CMPEQ then
+                    goto .vec_shuffle
+                elseif op == defs.INTR_SHUFFLE then
                     goto .vec_shuffle
                 elseif op == defs.INTR_TBL then
                 .vec_shuffle:
                     s_aux = mem32[s_np + defs.AstNode.b]
+                    a0 := s_aux
+                    invoke parser.node_ptr
+                    kind = mem32[r0 + defs.AstNode.next]
+                    mem64[stack + frame.arg_n] = kind
+                .byte_pair:
                     a0 := s_aux
                     a1 := s_depth
                     a2 := s_vd
@@ -1088,19 +1190,26 @@ vec_expr:
                     a1 = 1
                     a2 = mem64[stack + frame.lanes]
                     invoke emit_vec_store_ptr
-                    a0 := s_aux
-                    invoke parser.node_ptr
-                    s_aux = mem32[r0 + defs.AstNode.next]
-                    a0 := s_aux
+                    a0 = mem64[stack + frame.arg_n]
                     a1 := s_depth
                     a2 := s_vd
                     a2 += 1
                     invoke vec_expr
                     kind = mem64[stack + frame.lanes]
-                    if kind == 32 then
-                        addr.near @a0, codegen.s_vec_shuffle_move32
+                    op = mem32[s_np + defs.AstNode.op]
+                    if op == defs.INTR_SHUFFLE then
+                        goto .shuffle_move
+                    elseif op == defs.INTR_TBL then
+                        .shuffle_move:
+                        if kind == 32 then
+                            addr.near @a0, codegen.s_vec_shuffle_move32
+                        else
+                            addr.near @a0, codegen.s_vec_shuffle_move16
+                        end
+                    elseif kind == 32 then
+                        addr.near @a0, codegen.s_byte_move32
                     else
-                        addr.near @a0, codegen.s_vec_shuffle_move16
+                        addr.near @a0, codegen.s_vec_mov_10
                     end
                     invoke hsys.out_cstr
                     addr.near @a0, codegen.s_addr_t0_v
@@ -1113,10 +1222,33 @@ vec_expr:
                     a2 = mem64[stack + frame.lanes]
                     invoke emit_vec_load_ptr
                     kind = mem64[stack + frame.lanes]
+                    op = mem32[s_np + defs.AstNode.op]
                     if kind == 16 then
-                        addr.near @a0, codegen.s_vec_shuffle16
+                        match op
+                            when defs.OP_BITAND then
+                                addr.near @a0, codegen.s_byte_and16
+                            when defs.OP_BITOR then
+                                addr.near @a0, codegen.s_byte_or16
+                            when defs.OP_BITXOR then
+                                addr.near @a0, codegen.s_byte_xor16
+                            when defs.INTR_CMPEQ then
+                                addr.near @a0, codegen.s_byte_eq16
+                            else
+                                addr.near @a0, codegen.s_vec_shuffle16
+                        end
                     else
-                        addr.near @a0, codegen.s_vec_shuffle32
+                        match op
+                            when defs.OP_BITAND then
+                                addr.near @a0, codegen.s_byte_and32
+                            when defs.OP_BITOR then
+                                addr.near @a0, codegen.s_byte_or32
+                            when defs.OP_BITXOR then
+                                addr.near @a0, codegen.s_byte_xor32
+                            when defs.INTR_CMPEQ then
+                                addr.near @a0, codegen.s_byte_eq32
+                            else
+                                addr.near @a0, codegen.s_vec_shuffle32
+                        end
                     end
                     invoke hsys.out_cstr
                     goto .done
@@ -1575,6 +1707,12 @@ calc_vspill_expr:
                     s_hv |= 1
                     a0 = mem32[s_np + defs.AstNode.b]
                     invoke is_simple_vec_rhs
+                    kind = mem32[s_np + defs.AstNode.type_id]
+                    if kind == defs.TY_ID_U8X16 then
+                        r0 = 0
+                    elseif kind == defs.TY_ID_U8X32 then
+                        r0 = 0
+                    end
                     if r0 ~= 0 then
                         op = mem32[s_np + defs.AstNode.op]
                         if op == defs.OP_DIV then
@@ -1643,6 +1781,8 @@ calc_vspill_expr:
                         s_cur = mem32[r0 + defs.AstNode.next]
                     end
                     goto .cv_call_done
+                elseif op == defs.INTR_CMPEQ then
+                    goto .cv_shuffle
                 elseif op == defs.INTR_SHUFFLE then
                     goto .cv_shuffle
                 elseif op == defs.INTR_TBL then
