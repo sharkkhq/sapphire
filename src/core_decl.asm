@@ -261,6 +261,12 @@ contract parse_bitfield_decl
 	stack_net 0
 end
 
+contract _validate_assert_array
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract validate_asserts
 	inputs    state
 	clobbers  abi.volatile_gp, flags
@@ -3626,8 +3632,8 @@ record_assert:
 	end
 
 align 4
-// validate_asserts()
-validate_asserts:
+// _validate_assert_array(arg0=arr, arg1=alen)
+_validate_assert_array:
 	do
 		let a0 @ abi.arg0
 		let a1 @ abi.arg1
@@ -3646,11 +3652,11 @@ validate_asserts:
 		assert_distinct r0, a3
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lhs_hi: u64, op: u64), align 16
-			alen = mem64[state + sapphire.ST_ASSERT_LEN]
+			arr = a0
+			alen = a1
 			if alen == 0 then
 				goto .va_ret
 			end
-			arr = mem64[state + sapphire.ST_ASSERTS]
 			idx = 0
 			while idx <s alen do
 				cur = idx
@@ -3743,6 +3749,73 @@ validate_asserts:
 		ret
 	end
 .m_asrt_fail: byte "assertion failed", 0
+
+align 4
+// validate_asserts() — validates top-level assertions and (in FMT_OBJECT) all emitted region assertions
+validate_asserts:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ridx @ abi.s0, rlen @ abi.s1, reg @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sv_stmts: u64, sv_slen: u64, sv_org: u64, sv_olen: u64, sv_ereg: u64), align 16
+			a0 = mem64[state + sapphire.ST_ASSERTS]
+			a1 = mem64[state + sapphire.ST_ASSERT_LEN]
+			invoke _validate_assert_array
+
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 == sapphire.FMT_OBJECT then
+				t0 = mem64[state + sapphire.ST_STMTS]
+				mem64[stack + frame.sv_stmts] = t0
+				t0 = mem64[state + sapphire.ST_STMT_LEN]
+				mem64[stack + frame.sv_slen] = t0
+				t0 = mem64[state + sapphire.ST_ORG]
+				mem64[stack + frame.sv_org] = t0
+				t0 = mem64[state + sapphire.ST_OUT_LEN]
+				mem64[stack + frame.sv_olen] = t0
+				t0 = mem64[state + sapphire.ST_EMIT_REG]
+				mem64[stack + frame.sv_ereg] = t0
+
+				ridx = 0
+				rlen = mem64[state + sapphire.ST_REG_LEN]
+				while ridx <s rlen do
+					a0 = ridx
+					invoke core.reg_ptr
+					reg = r0
+					t0 = mem64[reg + sapphire.RG_EMITTED]
+					if t0 ~= 0 then
+						t1 = mem64[reg + sapphire.RG_ASRT_LEN]
+						if t1 >s 0 then
+							t0 = mem64[reg + sapphire.RG_STMTS]
+							mem64[state + sapphire.ST_STMTS] = t0
+							t0 = mem64[reg + sapphire.RG_STMT_LEN]
+							mem64[state + sapphire.ST_STMT_LEN] = t0
+							t0 = 0
+							mem64[state + sapphire.ST_ORG] = t0
+							t0 = mem64[reg + sapphire.RG_DATA_LEN]
+							mem64[state + sapphire.ST_OUT_LEN] = t0
+							mem64[state + sapphire.ST_EMIT_REG] = ridx
+
+							a0 = mem64[reg + sapphire.RG_ASSERTS]
+							a1 = t1
+							invoke _validate_assert_array
+						end
+					end
+					ridx += 1
+				end
+
+				t0 = mem64[stack + frame.sv_stmts]
+				mem64[state + sapphire.ST_STMTS] = t0
+				t0 = mem64[stack + frame.sv_slen]
+				mem64[state + sapphire.ST_STMT_LEN] = t0
+				t0 = mem64[stack + frame.sv_org]
+				mem64[state + sapphire.ST_ORG] = t0
+				t0 = mem64[stack + frame.sv_olen]
+				mem64[state + sapphire.ST_OUT_LEN] = t0
+				t0 = mem64[stack + frame.sv_ereg]
+				mem64[state + sapphire.ST_EMIT_REG] = t0
+			end
+		end
+		ret
+	end
 
 align 4
 // ---- Region Lookup & Emission Helpers ----

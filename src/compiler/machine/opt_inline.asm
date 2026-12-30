@@ -45,6 +45,13 @@ contract _tiny_callee_body
 	stack_net 0
 end
 
+contract _inline_remap_asserts
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _inline_remap_marms
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -805,6 +812,36 @@ _tiny_callee_body:
 	end
 
 align 4
+// _inline_remap_asserts(arg0=arr, arg1=len, arg2=old_to_new, arg3=old_len) -> ret0=len
+// Remaps assertion statement boundaries across 1-to-N statement expansion (old_to_new[0..old_len]).
+_inline_remap_asserts:
+	do
+		let arr @ abi.arg0, len @ abi.arg1, o2n @ abi.arg2, old_len @ abi.arg3
+		let src_p @ abi.t0, val @ abi.t1, res @ abi.ret0
+		let idx @ abi.s0
+		assert_distinct res, len
+		frame save abi.s0
+			idx = 0
+			while idx <s len do
+				src_p = idx
+				src_p <<= 6             // AS_SIZE == 64
+				src_p += arr
+				val = mem64[src_p + sapphire.AS_STMT]
+				if val >=s 0 then
+					if val >s old_len then
+						val = old_len
+					end
+					val = mem64[o2n + val * 8]
+					mem64[src_p + sapphire.AS_STMT] = val
+				end
+				idx += 1
+			end
+			res = len
+		end
+		ret
+	end
+
+align 4
 // _inline_remap_marms(arg0=arr, arg1=len, arg2=old_to_new, arg3=old_len) -> ret0=new_len
 // Remaps match-arm statement ranges across statement expansion (old_to_new[0..old_len]).
 _inline_remap_marms:
@@ -1311,10 +1348,8 @@ inline_tiny_callees:
 				a0 = mem64[state + sapphire.ST_ASSERTS]
 				a1 = mem64[state + sapphire.ST_ASSERT_LEN]
 				a2 = mem64[stack + frame.o2n]
-				a3 = a2
-				a4 = old_stmts
-				a5 = old_len
-				invoke core_gc.remap_asserts
+				a3 = old_len
+				invoke _inline_remap_asserts
 				mem64[state + sapphire.ST_ASSERT_LEN] = r0
 
 				a0 = mem64[state + sapphire.ST_MCASES]
@@ -1342,10 +1377,8 @@ inline_tiny_callees:
 				a0 = mem64[t0 + sapphire.RG_ASSERTS]
 				a1 = mem64[t0 + sapphire.RG_ASRT_LEN]
 				a2 = mem64[stack + frame.o2n]
-				a3 = a2
-				a4 = old_stmts
-				a5 = old_len
-				invoke core_gc.remap_asserts
+				a3 = old_len
+				invoke _inline_remap_asserts
 				t0 = mem64[stack + frame.reg_ptr]
 				mem64[t0 + sapphire.RG_ASRT_LEN] = r0
 
