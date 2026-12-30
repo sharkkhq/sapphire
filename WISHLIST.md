@@ -45,10 +45,10 @@ Bifrost already has a full CPU driver (`std/bifrost/drivers/cpu.asm`). Use one d
 
 | Queue | Next deliverable | Acceptance evidence |
 |---|---|---|
-| Storage and decoding | Positional I/O (#335), checked byte cursor (#338), open/create, identity and directory sync (#339), Hydro directory and descriptor access (#359) | Short transfers, partial progress, truncation and exclusive creation tested on supported hosts. |
-| Hydro system APIs | Polling (#358), local IPC (#336), sockets (#360), threads and waits (#361), terminal lifecycle (#362), subprocesses (#363) | A caller-owned event loop handles timeout, cancellation, errors and cleanup without parsing native records. |
-| Resource reporting | Memory headroom (#337) and Windows allocation attribution (#326) | Compare constrained and unconstrained hosts; verify caller attribution and stable report order. |
-| Graphs | Weighted search (#340), grid distances (#341), then optional SIMD evaluation (#342) | Compare paths and costs with a scalar oracle. Adopt acceleration only after representative benchmarks. |
+| Storage and decoding | Done: positional I/O (#335), checked byte cursor (#338), open/create, identity and directory sync (#339), Hydro directory and descriptor access (#359) | Short transfers, partial progress, truncation, overflow, shared-fd concurrency and exclusive creation verified across supported hosts. |
+| Hydro system APIs | Done: polling (#358), local IPC (#336), sockets (#360), threads and waits (#361), terminal lifecycle (#362), subprocesses (#363) | Caller-owned event loops, local IPC with OS peer credentials, timeouts, errors and cleanup verified without parsing native records. |
+| Resource reporting | Done: memory headroom (#337) and Windows allocation attribution (#326) | Constrained/unconstrained hosts, nested cgroup ancestor ceilings, Windows system-frame skipping, descending byte sort, coverage note and CLI help verified. |
+| Graphs | Done: weighted search (#340), grid distances (#341) and optional SIMD evaluation (#342) | Paths and costs matched against scalar Python oracle across x64/AArch64/i386; SIMD kept strictly opt-in after contiguous and full-search benchmarks. |
 | Platform qualification | i386 C interoperability (#286) and Snapdragon X Elite readback (#285) | Separate ABI inspection from execution; keep hardware-only results pending until measured on the named device. |
 | Architecture proposals | Mainframe (#178), CISC (#179), micro (#180), RISC (#181), embedded (#182), VLIW (#183), DSP (#184), modern open (#185), bytecode (#186) and GPU (#187) | Scope each independently. Require a real consumer, reference fixtures and a testable first target before scheduling implementation. |
 | Upstream kernel reports | Track #1, #2, #3 and #4 separately from Sapphire fixes | Record upstream status, affected versions and safe operating guidance. Do not run system-destabilizing reproducers in routine qualification. |
