@@ -589,10 +589,10 @@ end
 
 asm [=[
 if_arch aarch64
-	region text_simd, exec, requires=asimd, align=16
+	region text_simd, exec, requires=asimd, allow_simd, align=16
 	end
 elseif_arch x86_64
-	region text_simd, exec, requires=sse2, align=16
+	region text_simd, exec, requires=sse2, allow_simd, align=16
 	end
 end
 ]=]
@@ -671,7 +671,7 @@ end
 asm [=[
 if_arch x86_64
 ]=]
-region text_avx2, exec, requires=avx2, align=16
+region text_avx2, exec, requires=avx2, allow_simd, align=16
 
 export function validate_utf8_avx2(ptr: *const u8, len: usize): bool
 	defer do

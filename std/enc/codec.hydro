@@ -2,6 +2,8 @@
 // Zero OS dependencies or mutable globals; import emits 0 bytes.
 module_version 1, 0, 0
 
+import "std/unicode/utf.hydro" as utf
+
 region rodata, align=16
 	asm [=[
 hex_digits:
@@ -38,6 +40,7 @@ b64_dec_tbl:
 end
 
 region text, align=16
+	asm [=[ emit_once utf.text ]=]
 
 // Lowercase hex; failure does not write output.
 export function hex_encode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
@@ -173,56 +176,12 @@ end
 
 // Strict RFC 3629: (codepoint, bytes consumed), or (0xFFFD, 0).
 export function utf8_decode_next(src: *const u8, len: usize): (u32, usize)
-	if len == 0 then return 0xFFFD, 0 end
-	local lead: u32 = src[0] as u32
-	if lead < 0x80 then return lead, 1 end
-	if lead >= 0xC2 and lead <= 0xDF then
-		if len < 2 then return 0xFFFD, 0 end
-		local b: u32 = src[1] as u32
-		if b < 0x80 or b > 0xBF then return 0xFFFD, 0 end
-		return ((lead & 0x1F) << 6) | (b & 0x3F), 2
-	end
-	if lead >= 0xE0 and lead <= 0xEF then
-		if len < 3 then return 0xFFFD, 0 end
-		local b: u32 = src[1] as u32
-		if lead == 0xE0 then
-			if b < 0xA0 or b > 0xBF then return 0xFFFD, 0 end
-		elseif lead == 0xED then
-			if b < 0x80 or b > 0x9F then return 0xFFFD, 0 end
-		else
-			if b < 0x80 or b > 0xBF then return 0xFFFD, 0 end
-		end
-		local c: u32 = src[2] as u32
-		if c < 0x80 or c > 0xBF then return 0xFFFD, 0 end
-		return ((lead & 0x0F) << 12) | ((b & 0x3F) << 6) | (c & 0x3F), 3
-	end
-	if lead >= 0xF0 and lead <= 0xF4 then
-		if len < 4 then return 0xFFFD, 0 end
-		local b: u32 = src[1] as u32
-		if lead == 0xF0 then
-			if b < 0x90 or b > 0xBF then return 0xFFFD, 0 end
-		elseif lead == 0xF4 then
-			if b < 0x80 or b > 0x8F then return 0xFFFD, 0 end
-		else
-			if b < 0x80 or b > 0xBF then return 0xFFFD, 0 end
-		end
-		local c: u32 = src[2] as u32
-		if c < 0x80 or c > 0xBF then return 0xFFFD, 0 end
-		local d: u32 = src[3] as u32
-		if d < 0x80 or d > 0xBF then return 0xFFFD, 0 end
-		return ((lead & 7) << 18) | ((b & 0x3F) << 12) | ((c & 0x3F) << 6) | (d & 0x3F), 4
-	end
-	return 0xFFFD, 0
+	local cp, consumed = utf.utf8_decode(src, len)
+	return cp, consumed
 end
 
 export function utf8_validate(src: *const u8, len: usize): bool
-	local i: usize = 0
-	while i < len do
-		local _, consumed = utf8_decode_next(&src[i], len - i)
-		if consumed == 0 then return false end
-		i += consumed
-	end
-	return true
+	return utf.validate_utf8(src, len)
 end
 
 end

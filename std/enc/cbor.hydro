@@ -5,6 +5,8 @@
 
 module_version 1, 0, 0
 
+import "std/unicode/utf.hydro" as utf
+
 export const OK: i64 = 0
 export const ERR_ARG: i64 = -1
 export const ERR_TRUNCATED: i64 = -2
@@ -82,6 +84,7 @@ const assert(offsetof(ScanFrame, remaining) == 0)
 const assert(offsetof(ScanFrame, flags) == 8)
 
 region text
+	asm [=[ emit_once utf.text ]=]
 
 function _read_be(src: *const u8, off: usize, width: u32): u64
 	local value: u64 = 0
@@ -100,54 +103,6 @@ function _write_be(dst: *u8, off: usize, value: u64, width: u32)
 		dst[off + (i as usize)] = ((value >> (shift as u64)) & 0xFF) as u8
 		i += 1
 	end
-end
-
-function _utf8_cont(c: u32): bool
-	return c >= 0x80 and c <= 0xBF
-end
-
-function _utf8_valid(src: *const u8, len: usize): bool
-	local i: usize = 0
-	while i < len do
-		local c: u32 = src[i] as u32
-		if c < 0x80 then
-			i += 1
-		elseif c >= 0xC2 and c <= 0xDF then
-			if (len - i) < 2 then return false end
-			if not _utf8_cont(src[i + 1] as u32) then return false end
-			i += 2
-		elseif c >= 0xE0 and c <= 0xEF then
-			if (len - i) < 3 then return false end
-			local c1: u32 = src[i + 1] as u32
-			local c2: u32 = src[i + 2] as u32
-			if not _utf8_cont(c2) then return false end
-			if c == 0xE0 then
-				if c1 < 0xA0 or c1 > 0xBF then return false end
-			elseif c == 0xED then
-				if c1 < 0x80 or c1 > 0x9F then return false end
-			else
-				if not _utf8_cont(c1) then return false end
-			end
-			i += 3
-		elseif c >= 0xF0 and c <= 0xF4 then
-			if (len - i) < 4 then return false end
-			local c1b: u32 = src[i + 1] as u32
-			local c2b: u32 = src[i + 2] as u32
-			local c3b: u32 = src[i + 3] as u32
-			if not _utf8_cont(c2b) or not _utf8_cont(c3b) then return false end
-			if c == 0xF0 then
-				if c1b < 0x90 or c1b > 0xBF then return false end
-			elseif c == 0xF4 then
-				if c1b < 0x80 or c1b > 0x8F then return false end
-			else
-				if not _utf8_cont(c1b) then return false end
-			end
-			i += 4
-		else
-			return false
-		end
-	end
-	return true
 end
 
 function _bits_to_f32(bits: u32): f32
@@ -435,7 +390,7 @@ export function read_text(r: *Reader, out: *Slice): i64
 	end
 	local n: usize = head.arg as usize
 	local payload: *const u8 = &r.src[r.pos]
-	if not _utf8_valid(payload, n) then
+	if not utf.validate_utf8(payload, n) then
 		r.pos = saved
 		return ERR_UTF8
 	end
@@ -472,7 +427,7 @@ function _read_string_copy(
 		end
 		local n: usize = head.arg as usize
 		local payload: *const u8 = &r.src[r.pos]
-		if is_text and not _utf8_valid(payload, n) then
+		if is_text and not utf.validate_utf8(payload, n) then
 			r.pos = saved
 			return ERR_UTF8
 		end
@@ -518,7 +473,7 @@ function _read_string_copy(
 		end
 		local n2: usize = part.arg as usize
 		local payload2: *const u8 = &r.src[r.pos]
-		if is_text and not _utf8_valid(payload2, n2) then
+		if is_text and not utf.validate_utf8(payload2, n2) then
 			r.pos = saved
 			return ERR_UTF8
 		end
@@ -678,7 +633,7 @@ function _skip_core(r: *Reader, frames: *ScanFrame, frame_cap: u32): i64
 				local avail: u64 = (r.len - r.pos) as u64
 				if head.arg > avail then return ERR_TRUNCATED end
 				local n: usize = head.arg as usize
-				if head.major == (Major.Text as u8) and not _utf8_valid(&r.src[r.pos], n) then
+				if head.major == (Major.Text as u8) and not utf.validate_utf8(&r.src[r.pos], n) then
 					return ERR_UTF8
 				end
 				r.pos += n
@@ -698,7 +653,7 @@ function _skip_core(r: *Reader, frames: *ScanFrame, frame_cap: u32): i64
 					local avail2: u64 = (r.len - r.pos) as u64
 					if part.arg > avail2 then return ERR_TRUNCATED end
 					local n2: usize = part.arg as usize
-					if head.major == (Major.Text as u8) and not _utf8_valid(&r.src[r.pos], n2) then
+					if head.major == (Major.Text as u8) and not utf.validate_utf8(&r.src[r.pos], n2) then
 						return ERR_UTF8
 					end
 					r.pos += n2
@@ -838,7 +793,7 @@ end
 export function encode_text(dst: *u8, cap: usize, src: *const u8, len: usize): i64
 	if dst == nil then return ERR_ARG end
 	if len > 0 and src == nil then return ERR_ARG end
-	if not _utf8_valid(src, len) then return ERR_UTF8 end
+	if not utf.validate_utf8(src, len) then return ERR_UTF8 end
 	local head_len: u32 = _arg_head_len(len as u64)
 	local max_len: usize = ~(0 as usize)
 	if len > max_len - (head_len as usize) then return ERR_OVERFLOW end

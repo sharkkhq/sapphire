@@ -30,8 +30,8 @@ if grep -vE '^[[:space:]]*//' std/enc/cbor.hydro | grep -q 'abi\.s5'; then
 	echo "FAIL: std/enc/cbor.hydro touches abi.s5 (violates pin-safety)"
 	exit 1
 fi
-if grep -E '^[[:space:]]*import[[:space:]]' std/enc/cbor.hydro >/dev/null; then
-	echo "FAIL: std/enc/cbor.hydro has unexpected imports (must be freestanding)"
+if grep -E '^[[:space:]]*import[[:space:]]' std/enc/cbor.hydro | grep -Fvx 'import "std/unicode/utf.hydro" as utf'; then
+	echo "FAIL: std/enc/cbor.hydro may only import std/unicode/utf.hydro"
 	exit 1
 fi
 echo "PASS: Hydro source matches generated asm and module is Layer 1 freestanding."

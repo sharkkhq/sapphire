@@ -54,8 +54,8 @@ EOF
 
 check_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_all.asm")
 echo "$check_out"
-proven_x64=$(printf '%s\n' "$check_out" | awk '/^# target: sysv_x64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
-proven_a64=$(printf '%s\n' "$check_out" | awk '/^# target: aapcs64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
+proven_x64=$(printf '%s\n' "$check_out" | awk '/^# target: sysv_x64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/ && $3 ~ /^(url|http|chunked|ws|codec)\./' | wc -l)
+proven_a64=$(printf '%s\n' "$check_out" | awk '/^# target: aapcs64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/ && $3 ~ /^(url|http|chunked|ws|codec)\./' | wc -l)
 if [ "$proven_x64" -ne 36 ] || [ "$proven_a64" -ne 36 ]; then
     echo "FAIL: expected 36 PROVEN contracts on both targets (got sysv_x64=$proven_x64, aapcs64=$proven_a64)"
     exit 1
