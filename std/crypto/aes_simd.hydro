@@ -33,7 +33,7 @@ if_arch x86_64
 		contract _aes_ctr_loop_avx2
 			inputs abi.arg0
 			outputs none
-			clobbers rax, rcx, rdx, r8, r9, r10, r11, ymm0..ymm5, flags
+			clobbers rax, rcx, rdx, r8, r9, r10, r11, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 1040
 			stack_net 0
 		end

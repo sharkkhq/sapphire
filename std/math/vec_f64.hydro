@@ -131,58 +131,58 @@ elseif_arch x86_64
 		end
 		contract _add_avx2_sysv
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _sub_avx2_sysv
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _mul_avx2_sysv
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _scale_avx2_sysv
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm2, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm2, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _axpy_avx2_sysv
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _dot_avx2_sysv
 			inputs    rdi, rsi, rdx
 			outputs   xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _sum_avx2_sysv
 			inputs    rdi, rsi
 			outputs   xmm0
-			clobbers  rdi, rsi, ymm0..ymm4, flags
+			clobbers  rdi, rsi, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _axpy_fma_sysv
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _dot_fma_sysv
 			inputs    rdi, rsi, rdx
 			outputs   xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
@@ -239,58 +239,58 @@ elseif_arch x86_64
 		end
 		contract add_avx2
 			inputs    rcx, rdx, r8, r9
-			clobbers  rcx, rdx, ymm0..ymm1, flags
+			clobbers  rcx, rdx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract sub_avx2
 			inputs    rcx, rdx, r8, r9
-			clobbers  rcx, rdx, ymm0..ymm1, flags
+			clobbers  rcx, rdx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract mul_avx2
 			inputs    rcx, rdx, r8, r9
-			clobbers  rcx, rdx, ymm0..ymm1, flags
+			clobbers  rcx, rdx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract scale_avx2
 			inputs    rcx, rdx, r8, xmm3
-			clobbers  rcx, rdx, ymm0..ymm2, flags
+			clobbers  rcx, rdx, ymm0..ymm2, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract axpy_avx2
 			inputs    rcx, rdx, r8, xmm3
-			clobbers  rcx, rdx, ymm0..ymm4, flags
+			clobbers  rcx, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract dot_avx2
 			inputs    rcx, rdx, r8
 			outputs   xmm0
-			clobbers  rcx, rdx, ymm0..ymm5, flags
+			clobbers  rcx, rdx, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 64
 			stack_net 0
 		end
 		contract sum_avx2
 			inputs    rcx, rdx
 			outputs   xmm0
-			clobbers  rcx, rdx, ymm0..ymm4, flags
+			clobbers  rcx, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract axpy_fma
 			inputs    rcx, rdx, r8, xmm3
-			clobbers  rcx, rdx, ymm0..ymm4, flags
+			clobbers  rcx, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract dot_fma
 			inputs    rcx, rdx, r8
 			outputs   xmm0
-			clobbers  rcx, rdx, ymm0..ymm5, flags
+			clobbers  rcx, rdx, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 64
 			stack_net 0
 		end
@@ -348,58 +348,58 @@ elseif_arch x86_64
 		end
 		contract add_avx2
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract sub_avx2
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract mul_avx2
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract scale_avx2
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm2, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm2, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract axpy_avx2
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract dot_avx2
 			inputs    rdi, rsi, rdx
 			outputs   xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract sum_avx2
 			inputs    rdi, rsi
 			outputs   xmm0
-			clobbers  rdi, rsi, ymm0..ymm4, flags
+			clobbers  rdi, rsi, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract axpy_fma
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract dot_fma
 			inputs    rdi, rsi, rdx
 			outputs   xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
@@ -2009,58 +2009,58 @@ elseif_arch x86_64
 		end
 		contract _add_avx2_sysv
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _sub_avx2_sysv
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _mul_avx2_sysv
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _scale_avx2_sysv
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm2, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm2, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _axpy_avx2_sysv
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _dot_avx2_sysv
 			inputs    rdi, rsi, rdx
 			outputs   xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _sum_avx2_sysv
 			inputs    rdi, rsi
 			outputs   xmm0
-			clobbers  rdi, rsi, ymm0..ymm4, flags
+			clobbers  rdi, rsi, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _axpy_fma_sysv
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract _dot_fma_sysv
 			inputs    rdi, rsi, rdx
 			outputs   xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
@@ -2099,58 +2099,58 @@ elseif_arch x86_64
 		end
 		contract add_avx2
 			inputs    rcx, rdx, r8, r9
-			clobbers  rcx, rdx, ymm0..ymm1, flags
+			clobbers  rcx, rdx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract sub_avx2
 			inputs    rcx, rdx, r8, r9
-			clobbers  rcx, rdx, ymm0..ymm1, flags
+			clobbers  rcx, rdx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract mul_avx2
 			inputs    rcx, rdx, r8, r9
-			clobbers  rcx, rdx, ymm0..ymm1, flags
+			clobbers  rcx, rdx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract scale_avx2
 			inputs    rcx, rdx, r8, xmm3
-			clobbers  rcx, rdx, ymm0..ymm2, flags
+			clobbers  rcx, rdx, ymm0..ymm2, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract axpy_avx2
 			inputs    rcx, rdx, r8, xmm3
-			clobbers  rcx, rdx, ymm0..ymm4, flags
+			clobbers  rcx, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract dot_avx2
 			inputs    rcx, rdx, r8
 			outputs   xmm0
-			clobbers  rcx, rdx, ymm0..ymm5, flags
+			clobbers  rcx, rdx, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 64
 			stack_net 0
 		end
 		contract sum_avx2
 			inputs    rcx, rdx
 			outputs   xmm0
-			clobbers  rcx, rdx, ymm0..ymm4, flags
+			clobbers  rcx, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract axpy_fma
 			inputs    rcx, rdx, r8, xmm3
-			clobbers  rcx, rdx, ymm0..ymm4, flags
+			clobbers  rcx, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 24
 			stack_net 0
 		end
 		contract dot_fma
 			inputs    rcx, rdx, r8
 			outputs   xmm0
-			clobbers  rcx, rdx, ymm0..ymm5, flags
+			clobbers  rcx, rdx, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 64
 			stack_net 0
 		end
@@ -2190,58 +2190,58 @@ elseif_arch x86_64
 		end
 		contract add_avx2
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract sub_avx2
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract mul_avx2
 			inputs    rdi, rsi, rdx, rcx
-			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, flags
+			clobbers  rdi, rsi, rdx, rcx, ymm0..ymm1, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract scale_avx2
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm2, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm2, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract axpy_avx2
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract dot_avx2
 			inputs    rdi, rsi, rdx
 			outputs   xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract sum_avx2
 			inputs    rdi, rsi
 			outputs   xmm0
-			clobbers  rdi, rsi, ymm0..ymm4, flags
+			clobbers  rdi, rsi, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract axpy_fma
 			inputs    rdi, rsi, rdx, xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm4, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm4, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract dot_fma
 			inputs    rdi, rsi, rdx
 			outputs   xmm0
-			clobbers  rdi, rsi, rdx, ymm0..ymm7, flags
+			clobbers  rdi, rsi, rdx, ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end

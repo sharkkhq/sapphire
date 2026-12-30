@@ -241,7 +241,7 @@ if_arch x86_64
 	contract compress_avx2
 		inputs    rdi, rsi, rdx
 		outputs   none
-		clobbers  rax, rcx, r8..r11, ymm0..ymm14, flags
+		clobbers  rax, rcx, r8..r11, ymm0..ymm14, abi.upper_vec, flags
 		stack_max 0
 		stack_net 0
 	end

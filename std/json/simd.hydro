@@ -829,17 +829,24 @@ end
 // Fast String Writer & RFC 8259 Validator
 // ============================================================================
 
-asm [=[if_arch x86_64]=]
+extern "asm" function _clear_upper()
+
+asm [=[
+if_arch x86_64
+	contract _clear_upper
+		inputs none
+		outputs none
+		clobbers abi.upper_vec
+		stack_net 0
+	end
+]=]
 region text_avx2, requires=avx2, align=16
 
-function _clear_upper()
-	asm portable (clobber()) [=[
-		if_arch x86
-			vzeroupper
-		elseif_arch aarch64
-		end
-	]=]
-end
+asm [=[
+_clear_upper:
+	vzeroupper
+	ret
+]=]
 
 // AVX2 64-byte Stage-1 structural indexer (2x32B) with vzeroupper on every exit.
 export function json_index_structural_avx2(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64

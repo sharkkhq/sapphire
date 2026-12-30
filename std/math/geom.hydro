@@ -279,14 +279,14 @@ if_arch x86_64
 		contract _ray_aabb8_f32_avx2_sysv
 			inputs    rdi, rsi, rdx
 			outputs   rax
-			clobbers  ymm0..ymm7, flags
+			clobbers  ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end
 		contract ray_aabb8_f32_avx2
 			inputs    rcx, rdx, r8
 			outputs   rax
-			clobbers  rcx, rdx, r8, ymm0..ymm5, flags
+			clobbers  rcx, rdx, r8, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 64
 			stack_net 0
 		end
@@ -294,7 +294,7 @@ if_arch x86_64
 		contract ray_aabb8_f32_avx2
 			inputs    rdi, rsi, rdx
 			outputs   rax
-			clobbers  ymm0..ymm7, flags
+			clobbers  ymm0..ymm7, abi.upper_vec, flags
 			stack_max 0
 			stack_net 0
 		end

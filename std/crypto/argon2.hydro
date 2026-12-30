@@ -279,7 +279,7 @@ if_arch x86_64
 	contract __argon2_compress_avx2
 		inputs    rdi, rsi, rdx, rcx
 		outputs   none
-		clobbers  rax, rcx, r8..r10, ymm0..ymm5, ymm12..ymm14, flags
+		clobbers  rax, rcx, r8..r10, ymm0..ymm5, ymm12..ymm14, abi.upper_vec, flags
 		stack_max 2144
 		stack_net 0
 	end

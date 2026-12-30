@@ -627,7 +627,7 @@ else
 		contract validate_utf8_avx2
 			inputs abi.arg0, abi.arg1
 			outputs abi.ret0
-			clobbers abi.volatile_gp, ymm0, flags
+			clobbers abi.volatile_gp, ymm0, abi.upper_vec, flags
 			stack_net 0
 		end
 	end

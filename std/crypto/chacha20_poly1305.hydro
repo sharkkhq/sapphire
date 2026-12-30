@@ -445,7 +445,7 @@ if_arch x86_64
 		contract stream_xor_avx2
 			inputs    abi.arg0
 			outputs   none
-			clobbers  abi.volatile_gp, ymm0..ymm5, flags
+			clobbers  abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 768
 			stack_net 0
 		end
@@ -1397,7 +1397,7 @@ if_abi win64_x64
 		callback
 			inputs    abi.arg0
 			outputs   none
-			clobbers  abi.volatile_gp, ymm0..ymm5, flags
+			clobbers  abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 768
 			stack_net 0
 		end
@@ -1406,7 +1406,7 @@ if_abi win64_x64
 		contract stream_xor_auto
 			inputs    abi.arg0
 			outputs   none
-			clobbers  abi.volatile_gp, ymm0..ymm5, flags
+			clobbers  abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 832
 			stack_net 0
 		end

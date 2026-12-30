@@ -145,7 +145,7 @@ asm [=[
 	// hydro: function mix_add_f32_avx2(dst: *f32, src: *const f32, samples: usize, gain_bits: u32)
 	contract mix_add_f32_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		clobbers  abi.arg0, abi.arg1, abi.arg2, ymm0..ymm4, flags
+		clobbers  abi.arg0, abi.arg1, abi.arg2, ymm0..ymm4, abi.upper_vec, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -154,7 +154,7 @@ asm [=[
 	// hydro: function mix_stereo_pan_f32_avx2(dst: *f32, src_mono: *const f32, frames: usize, gains_lr: u64)
 	contract mix_stereo_pan_f32_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		clobbers  abi.arg0, abi.arg1, abi.arg2, ymm0..ymm5, flags
+		clobbers  abi.arg0, abi.arg1, abi.arg2, ymm0..ymm5, abi.upper_vec, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -163,7 +163,7 @@ asm [=[
 	// hydro: function mix_ramp_f32_avx2(dst: *f32, src: *const f32, samples: usize, start_step_packed: u64)
 	contract mix_ramp_f32_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, r10, ymm0..ymm5, flags
+		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, r10, ymm0..ymm5, abi.upper_vec, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -172,7 +172,7 @@ asm [=[
 	// hydro: function i16_to_f32_avx2(dst: *f32, src: *const i16, samples: usize)
 	contract i16_to_f32_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2
-		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, ymm0..ymm1, flags
+		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, ymm0..ymm1, abi.upper_vec, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -181,7 +181,7 @@ asm [=[
 	// hydro: function f32_to_i16_avx2(dst: *i16, src: *const f32, samples: usize)
 	contract f32_to_i16_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2
-		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, ymm0..ymm4, flags
+		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, ymm0..ymm4, abi.upper_vec, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -191,7 +191,7 @@ asm [=[
 	contract fir_dot_f32_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, ymm0..ymm4, flags
+		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, ymm0..ymm4, abi.upper_vec, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -200,7 +200,7 @@ asm [=[
 	// hydro: function peak_sumsq_f32_avx2(src: *const f32, samples: usize, out_peak_bits: *u32, out_sumsq_f64_bits: *u64)
 	contract peak_sumsq_f32_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		clobbers  abi.arg0, abi.arg1, ymm0..ymm5, flags
+		clobbers  abi.arg0, abi.arg1, ymm0..ymm5, abi.upper_vec, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -209,7 +209,7 @@ asm [=[
 	// hydro: function mix_chan_gains_f32_avx2(dst: *f32, src_mono: *const f32, gains: *const f32, frames_and_ch: u64)
 	contract mix_chan_gains_f32_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		clobbers  abi.arg0, abi.arg1, abi.arg3, rax, r10, r11, ymm0..ymm4, flags
+		clobbers  abi.arg0, abi.arg1, abi.arg3, rax, r10, r11, ymm0..ymm4, abi.upper_vec, flags
 		stack_max 0
 		stack_net 0
 	end

@@ -64,7 +64,7 @@ elseif_arch x86_64
 		contract parse_doc_simd
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
-			clobbers  rcx, rdx, r8..r11, xmm0..xmm5, flags
+			clobbers  rcx, rdx, r8..r11, xmm0..xmm5, abi.upper_vec, flags
 			stack_max 512
 			stack_net 0
 		end
@@ -72,14 +72,14 @@ elseif_arch x86_64
 		contract validate_simd
 			inputs    rcx, rdx
 			outputs   rax
-			clobbers  rcx, rdx, r8..r11, xmm0..xmm5, flags
+			clobbers  rcx, rdx, r8..r11, xmm0..xmm5, abi.upper_vec, flags
 			stack_max 640
 			stack_net 0
 		end
 		contract _sysv_index_structural_avx2
 			inputs    rdi, rsi, rdx, rcx
 			outputs   rax
-			clobbers  rdi, rsi, rdx, rcx, r8..r11, ymm0..ymm5, flags
+			clobbers  rdi, rsi, rdx, rcx, r8..r11, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 224
 			stack_net 0
 		end
@@ -87,7 +87,7 @@ elseif_arch x86_64
 		contract index_structural_avx2
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
-			clobbers  rcx, rdx, r8..r11, ymm0..ymm5, flags
+			clobbers  rcx, rdx, r8..r11, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 288
 			stack_net 0
 		end
@@ -95,7 +95,7 @@ elseif_arch x86_64
 		contract parse_doc_avx2
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
-			clobbers  rcx, rdx, r8..r11, ymm0..ymm5, flags
+			clobbers  rcx, rdx, r8..r11, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 512
 			stack_net 0
 		end
@@ -103,7 +103,7 @@ elseif_arch x86_64
 		contract validate_avx2
 			inputs    rcx, rdx
 			outputs   rax
-			clobbers  rcx, rdx, r8..r11, ymm0..ymm5, flags
+			clobbers  rcx, rdx, r8..r11, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 640
 			stack_net 0
 		end
@@ -120,7 +120,7 @@ elseif_arch x86_64
 		contract parse_doc_simd
 			inputs    rdi, rsi, rdx, rcx, r8
 			outputs   rax
-			clobbers  rdi, rsi, rdx, rcx, r8..r11, xmm0..xmm15, flags
+			clobbers  rdi, rsi, rdx, rcx, r8..r11, xmm0..xmm15, abi.upper_vec, flags
 			stack_max 512
 			stack_net 0
 		end
@@ -128,7 +128,7 @@ elseif_arch x86_64
 		contract validate_simd
 			inputs    rdi, rsi
 			outputs   rax
-			clobbers  rdi, rsi, rdx, rcx, r8..r11, xmm0..xmm15, flags
+			clobbers  rdi, rsi, rdx, rcx, r8..r11, xmm0..xmm15, abi.upper_vec, flags
 			stack_max 608
 			stack_net 0
 		end
@@ -136,7 +136,7 @@ elseif_arch x86_64
 		contract index_structural_avx2
 			inputs    rdi, rsi, rdx, rcx
 			outputs   rax
-			clobbers  rdi, rsi, rdx, rcx, r8..r11, ymm0..ymm5, flags
+			clobbers  rdi, rsi, rdx, rcx, r8..r11, ymm0..ymm5, abi.upper_vec, flags
 			stack_max 224
 			stack_net 0
 		end

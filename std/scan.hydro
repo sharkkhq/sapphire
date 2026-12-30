@@ -730,40 +730,46 @@ else
 		clobbers abi.volatile_gp, xmm0..xmm5, flags
 		stack_net 0
 	end
+	contract _clear_upper
+		inputs none
+		outputs none
+		clobbers abi.upper_vec
+		stack_net 0
+	end
 	contract find_byte_avx2
 		inputs abi.arg0, abi.arg1, abi.arg2
 		outputs abi.ret0, abi.ret1
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract find_byte2_avx2
 		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs abi.ret0, abi.ret1
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract find_byte3_avx2
 		inputs abi.arg0, abi.arg1, abi.arg2
 		outputs abi.ret0, abi.ret1
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract find_mem_avx2
 		inputs abi.arg0, abi.arg1, abi.arg2
 		outputs abi.ret0, abi.ret1
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract find_mem_raw_avx2
 		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs abi.ret0, abi.ret1
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract is_ascii_avx2
 		inputs abi.arg0, abi.arg1
 		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract _scan_json_str_mask32
@@ -775,13 +781,13 @@ else
 	contract scan_json_str_avx2
 		inputs abi.arg0, abi.arg1
 		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract scan_json_escape_avx2
 		inputs abi.arg0, abi.arg1
 		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract _skip_json_ws_mask32
@@ -793,7 +799,7 @@ else
 	contract skip_json_ws_avx2
 		inputs abi.arg0, abi.arg1
 		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract _scan_json_str_u16_mask32
@@ -805,7 +811,7 @@ else
 	contract scan_json_str_u16_avx2
 		inputs abi.arg0, abi.arg1
 		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract _scan_bare_key_mask32
@@ -817,7 +823,7 @@ else
 	contract scan_bare_key_avx2
 		inputs abi.arg0, abi.arg1
 		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract _scan_toml_str_mask32
@@ -829,7 +835,7 @@ else
 	contract scan_toml_str_avx2
 		inputs abi.arg0, abi.arg1
 		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract _scan_lit_str_mask32
@@ -841,13 +847,13 @@ else
 	contract scan_lit_str_avx2
 		inputs abi.arg0, abi.arg1
 		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract copy_escape_quoted_avx2
 		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs abi.ret0, abi.ret1
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract _buckets32
@@ -859,13 +865,13 @@ else
 	contract teddy_1mask_avx2
 		inputs abi.arg0, abi.arg1, abi.arg2
 		outputs abi.ret0, abi.ret1
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract teddy_2mask_avx2
 		inputs abi.arg0, abi.arg1, abi.arg2
 		outputs abi.ret0, abi.ret1
-		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		clobbers abi.volatile_gp, ymm0..ymm5, abi.upper_vec, flags
 		stack_net 0
 	end
 	contract _buckets16
@@ -1502,19 +1508,18 @@ export function copy_escape_quoted_simd(dst: *u8, dst_cap: usize, src: *const u8
 end
 end
 
+extern "asm" function _clear_upper()
+
 // Portable blocks require both native arms even inside this x86-only region.
 asm [=[if_arch x86]=]
 region text_avx2, exec, requires=avx2, align=16
 asm [=[emit_once _escape]=]
 
-function _clear_upper()
-	asm portable (clobber()) [=[
-		if_arch x86
-			vzeroupper
-		elseif_arch aarch64
-		end
-	]=]
-end
+asm [=[
+_clear_upper:
+	vzeroupper
+	ret
+]=]
 
 export function find_byte_avx2(ptr: *const u8, len: usize, b0: u8): (usize, bool)
 	defer _clear_upper()

@@ -95,7 +95,7 @@ else
 	contract mat4_mul
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   none
-		clobbers  rax, rcx, rdx, rdi, rsi, xmm0..xmm15, flags
+		clobbers  rax, rcx, rdx, rdi, rsi, ymm0..ymm15, flags
 		stack_net 0
 	end
 end
@@ -118,7 +118,7 @@ else
 	contract mat4_from_trs
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   none
-		clobbers  rax, rcx, rdx, rdi, rsi, xmm0..xmm15, flags
+		clobbers  rax, rcx, rdx, rdi, rsi, ymm0..ymm15, flags
 		stack_net 0
 	end
 end
