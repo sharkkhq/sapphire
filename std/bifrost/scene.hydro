@@ -11,7 +11,7 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
-import "std/image/tex.hydro" as tex
+import "std/image/texture.hydro" as tex
 import "std/bifrost/sampler.hydro" as sampler
 import "std/gpu/shader_ir.hydro" as shir
 import "std/bifrost/drivers/textures.asm" as tex_driver
@@ -4416,7 +4416,7 @@ export function texture2d_init(tex: *const bt.Texture, out: *Texture2D)
 end
 
 // TEX1 default sampler; callers may replace wrap afterwards, including with a legacy single mode.
-export function texture2d_from_header(tex: *const bt.Texture, hdr: *const tex.TexHeader, out: *Texture2D): i32
+export function texture2d_from_header(tex: *const bt.Texture, hdr: *const tex.Header, out: *Texture2D): i32
 	if out == nil then return bt.ERR_INVALID end
 	local rc, wrap = sampler.tex_wrap(hdr)
 	if rc ~= bt.OK then return rc end

@@ -555,6 +555,8 @@ import "std/compress/corphish.hydro" as crph
 import "std/scene/model.hydro" as model
 import "std/scene/texture.hydro" as texture
 import "std/scene/shot.hydro" as shot
+import "std/scene/mex.hydro" as mex
+import "std/image/tex.hydro" as tex
 import "$TMP/parity.hydro" as parity
 
 org 0x400000
@@ -584,6 +586,8 @@ emit_once crph.text
 emit_once model.text
 emit_once texture.text
 emit_once shot.text
+emit_once mex.text
+emit_once tex.text
 emit_once parity.text
 emit_once parity.rodata
 

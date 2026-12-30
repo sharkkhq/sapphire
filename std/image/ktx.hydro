@@ -5,8 +5,8 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/image/tex.hydro" as tex
-import "std/image/tex_codec.hydro" as tex_codec
+import "std/image/texture.hydro" as tex
+import "std/image/texture_codec.hydro" as tex_codec
 import "std/compress/zstd.hydro" as zstd
 import "std/compress/deflate.hydro" as deflate
 
@@ -1128,17 +1128,17 @@ region text
 
 	function _to_tex_fmt(pixel_fmt: u32): u16
 		if pixel_fmt == it.FMT_BC1 then
-			return tex.TEX_FMT_BC1 as u16
+			return tex.FMT_BC1 as u16
 		elseif pixel_fmt == it.FMT_BC3 then
-			return tex.TEX_FMT_BC3 as u16
+			return tex.FMT_BC3 as u16
 		elseif pixel_fmt == it.FMT_BC4 then
-			return tex.TEX_FMT_BC4 as u16
+			return tex.FMT_BC4 as u16
 		elseif pixel_fmt == it.FMT_BC5 then
-			return tex.TEX_FMT_BC5 as u16
+			return tex.FMT_BC5 as u16
 		elseif pixel_fmt == it.FMT_BC7 then
-			return tex.TEX_FMT_BC7 as u16
+			return tex.FMT_BC7 as u16
 		elseif pixel_fmt == it.FMT_ASTC_4X4 then
-			return tex.TEX_FMT_ASTC_4X4 as u16
+			return tex.FMT_ASTC_4X4 as u16
 		end
 		return 0
 	end
@@ -1629,7 +1629,7 @@ region text
 			if dst_cap < px_cnt * 4 then
 				return it.ERR_BUFFER
 			end
-			local req: tex_codec.TexBlockDecodeReq
+			local req: tex_codec.BlockDecodeReq
 			req.blocks = slice_ptr
 			req.blocks_len = slice_bytes as usize
 			req.dst_rgba = desc.dst

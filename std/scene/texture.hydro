@@ -4,148 +4,127 @@
 // Import emits 0 bytes. Emit decode, encode, or text.
 module_version 1, 0, 0
 
-import "std/image/tex.hydro" as tex
+import "std/image/texture.hydro" as texture
 
-export const MAGIC: u32 = tex.TEX1_MAGIC
-export const VERSION: u16 = tex.TEX1_VERSION
+export const MAGIC: u32 = texture.MAGIC
+export const VERSION: u16 = texture.VERSION
 
-export const OK: i64 = tex.OK
-export const ERR_INVAL: i64 = tex.ERR_INVAL
-export const ERR_CORRUPT: i64 = tex.ERR_CORRUPT
-export const ERR_NOSPC: i64 = tex.ERR_NOSPC
-export const ERR_NOENT: i64 = tex.ERR_NOENT
+export const OK: i64 = texture.OK
+export const ERR_INVAL: i64 = texture.ERR_INVAL
+export const ERR_CORRUPT: i64 = texture.ERR_CORRUPT
+export const ERR_NOSPC: i64 = texture.ERR_NOSPC
+export const ERR_NOENT: i64 = texture.ERR_NOENT
 
-export const FMT_BC1: u16 = tex.TEX_FMT_BC1
-export const FMT_BC2: u16 = tex.TEX_FMT_BC2
-export const FMT_BC3: u16 = tex.TEX_FMT_BC3
-export const FMT_BC4: u16 = tex.TEX_FMT_BC4
-export const FMT_BC5: u16 = tex.TEX_FMT_BC5
-export const FMT_BC6H_UF16: u16 = tex.TEX_FMT_BC6H_UF16
-export const FMT_BC7: u16 = tex.TEX_FMT_BC7
-export const FMT_ASTC_4X4: u16 = tex.TEX_FMT_ASTC_4X4
-export const FMT_RGBA8: u16 = tex.TEX_FMT_RGBA8
-export const FMT_RGBA16F: u16 = tex.TEX_FMT_RGBA16F
-export const FMT_RGBA8_SNORM: u16 = tex.TEX_FMT_RGBA8_SNORM
+export const FMT_BC1: u16 = texture.FMT_BC1
+export const FMT_BC2: u16 = texture.FMT_BC2
+export const FMT_BC3: u16 = texture.FMT_BC3
+export const FMT_BC4: u16 = texture.FMT_BC4
+export const FMT_BC5: u16 = texture.FMT_BC5
+export const FMT_BC6H_UF16: u16 = texture.FMT_BC6H_UF16
+export const FMT_BC7: u16 = texture.FMT_BC7
+export const FMT_ASTC_4X4: u16 = texture.FMT_ASTC_4X4
+export const FMT_RGBA8: u16 = texture.FMT_RGBA8
+export const FMT_RGBA16F: u16 = texture.FMT_RGBA16F
+export const FMT_RGBA8_SNORM: u16 = texture.FMT_RGBA8_SNORM
 
-export const DIM_2D: u8 = tex.TEX_DIM_2D
-export const DIM_2D_ARRAY: u8 = tex.TEX_DIM_2D_ARRAY
-export const DIM_CUBEMAP: u8 = tex.TEX_DIM_CUBEMAP
-export const DIM_3D: u8 = tex.TEX_DIM_3D
+export const DIM_2D: u8 = texture.DIM_2D
+export const DIM_2D_ARRAY: u8 = texture.DIM_2D_ARRAY
+export const DIM_CUBEMAP: u8 = texture.DIM_CUBEMAP
+export const DIM_3D: u8 = texture.DIM_3D
 
-export const CS_LINEAR: u8 = tex.TEX_CS_LINEAR
-export const CS_SRGB: u8 = tex.TEX_CS_SRGB
+export const CS_LINEAR: u8 = texture.CS_LINEAR
+export const CS_SRGB: u8 = texture.CS_SRGB
 
-export const WRAP_REPEAT: u8 = tex.TEX_WRAP_REPEAT
-export const WRAP_MIRROR: u8 = tex.TEX_WRAP_MIRROR
-export const WRAP_CLAMP_EDGE: u8 = tex.TEX_WRAP_CLAMP_EDGE
-export const WRAP_CLAMP_BORDER: u8 = tex.TEX_WRAP_CLAMP_BORDER
+export const WRAP_REPEAT: u8 = texture.WRAP_REPEAT
+export const WRAP_MIRROR: u8 = texture.WRAP_MIRROR
+export const WRAP_CLAMP_EDGE: u8 = texture.WRAP_CLAMP_EDGE
+export const WRAP_CLAMP_BORDER: u8 = texture.WRAP_CLAMP_BORDER
 
-export const COMP_NONE: u8 = tex.TEX_COMP_NONE
-export const COMP_LZ4: u8 = tex.TEX_COMP_LZ4
-export const COMP_ZSTD: u8 = tex.TEX_COMP_ZSTD
-export const COMP_CORPHISH: u8 = tex.TEX_COMP_CORPHISH
+export const COMP_NONE: u8 = texture.COMP_NONE
+export const COMP_LZ4: u8 = texture.COMP_LZ4
+export const COMP_ZSTD: u8 = texture.COMP_ZSTD
+export const COMP_CORPHISH: u8 = texture.COMP_CORPHISH
 
-export const F_PREMULTIPLIED_ALPHA: u32 = tex.TEX_F_PREMULTIPLIED_ALPHA
-export const F_NORMAL_DERIVE_Z: u32 = tex.TEX_F_NORMAL_DERIVE_Z
-export const F_ANIMATED_LOOP: u32 = tex.TEX_F_ANIMATED_LOOP
-export const F_LUT_1D_ROW: u32 = tex.TEX_F_LUT_1D_ROW
-export const F_TAIL_STREAMABLE: u32 = tex.TEX_F_TAIL_STREAMABLE
-export const F_KNOWN_MASK: u32 = tex.TEX_F_KNOWN_MASK
+export const F_PREMULTIPLIED_ALPHA: u32 = texture.F_PREMULTIPLIED_ALPHA
+export const F_NORMAL_DERIVE_Z: u32 = texture.F_NORMAL_DERIVE_Z
+export const F_ANIMATED_LOOP: u32 = texture.F_ANIMATED_LOOP
+export const F_LUT_1D_ROW: u32 = texture.F_LUT_1D_ROW
+export const F_TAIL_STREAMABLE: u32 = texture.F_TAIL_STREAMABLE
+export const F_KNOWN_MASK: u32 = texture.F_KNOWN_MASK
 
-export const PAGE_SHIFT_MIN: u8 = tex.TEX_PAGE_SHIFT_MIN
-export const PAGE_SHIFT_DEFAULT: u8 = tex.TEX_PAGE_SHIFT_DEFAULT
-export const PAGE_SHIFT_MAX: u8 = tex.TEX_PAGE_SHIFT_MAX
-export const MAX_MIPS: u8 = tex.TEX_MAX_MIPS
-export const MAX_ANISO: u8 = tex.TEX_MAX_ANISO
-export const PAYLOAD_ALIGN: u64 = tex.TEX_PAYLOAD_ALIGN
+export const PAGE_SHIFT_MIN: u8 = texture.PAGE_SHIFT_MIN
+export const PAGE_SHIFT_DEFAULT: u8 = texture.PAGE_SHIFT_DEFAULT
+export const PAGE_SHIFT_MAX: u8 = texture.PAGE_SHIFT_MAX
+export const MAX_MIPS: u8 = texture.MAX_MIPS
+export const MAX_ANISO: u8 = texture.MAX_ANISO
+export const PAYLOAD_ALIGN: u64 = texture.PAYLOAD_ALIGN
 
-export const BLAKE3_SCRATCH_BYTES: usize = tex.TEX_BLAKE3_SCRATCH_BYTES
-export const LZ4_SCRATCH_BYTES: usize = tex.TEX_LZ4_SCRATCH_BYTES
-export const ZSTD_DEC_SCRATCH_BYTES: usize = tex.TEX_ZSTD_DEC_SCRATCH_BYTES
-export const ZSTD_ENC_SCRATCH_BYTES: usize = tex.TEX_ZSTD_ENC_SCRATCH_BYTES
-export const CORPHISH_DEC_SCRATCH_BYTES: usize = tex.TEX_CORPHISH_DEC_SCRATCH_BYTES
+export const BLAKE3_SCRATCH_BYTES: usize = texture.BLAKE3_SCRATCH_BYTES
+export const LZ4_SCRATCH_BYTES: usize = texture.LZ4_SCRATCH_BYTES
+export const ZSTD_DEC_SCRATCH_BYTES: usize = texture.ZSTD_DEC_SCRATCH_BYTES
+export const ZSTD_ENC_SCRATCH_BYTES: usize = texture.ZSTD_ENC_SCRATCH_BYTES
+export const CORPHISH_DEC_SCRATCH_BYTES: usize = texture.CORPHISH_DEC_SCRATCH_BYTES
 
-export type Header = tex.TexHeader
-export type MipDesc = tex.TexMipDesc
-export type MipQuery = tex.TexMipQuery
-export type MipLayout = tex.TexMipLayout
-export type MipInput = tex.TexMipInput
-export type EncodeOpts = tex.TexEncodeOpts
-export type EncodeReq = tex.TexEncodeReq
-export type DecodeMipReq = tex.TexDecodeMipReq
+export type Header = texture.Header
+export type MipDesc = texture.MipDesc
+export type MipQuery = texture.MipQuery
+export type MipLayout = texture.MipLayout
+export type MipInput = texture.MipInput
+export type EncodeOpts = texture.EncodeOpts
+export type EncodeReq = texture.EncodeReq
+export type DecodeMipReq = texture.DecodeMipReq
 
 region decode, exec
-	asm [=[	emit_once tex.decode]=]
-
-	function _lower(b: u8): u8
-		if b >= 65 and b <= 90 then return b + 32 end
-		return b
-	end
-
-	function _has_basename(path: *const u8, len: usize, ext_len: usize): bool
-		if path == nil or len <= ext_len then return false end
-		local prev: u8 = path[len - ext_len - 1]
-		return prev ~= 47 and prev ~= 92
-	end
+	asm [=[	emit_once texture.decode]=]
 
 	// Accepts preferred .texture and legacy .tex extensions (ASCII case-insensitive).
 	export function has_extension(path: *const u8, len: usize): bool
-		if _has_basename(path, len, 8) then
-			if path[len - 8] == 46 and _lower(path[len - 7]) == 116 and _lower(path[len - 6]) == 101 and _lower(path[len - 5]) == 120 and _lower(path[len - 4]) == 116 and _lower(path[len - 3]) == 117 and _lower(path[len - 2]) == 114 and _lower(path[len - 1]) == 101 then
-				return true
-			end
-		end
-		if _has_basename(path, len, 4) then
-			if path[len - 4] == 46 and _lower(path[len - 3]) == 116 and _lower(path[len - 2]) == 101 and _lower(path[len - 1]) == 120 then
-				return true
-			end
-		end
-		return false
+		return texture.has_extension(path, len)
 	end
 
 	export function mip_layout(q: *const MipQuery, out: *MipLayout): i64
-		return tex.mip_layout(q, out)
+		return texture.mip_layout(q, out)
 	end
 
 	export function mip_layout_hdr(hdr: *const Header, mip_level: u8, out: *MipLayout): i64
-		return tex.mip_layout_hdr(hdr, mip_level, out)
+		return texture.mip_layout_hdr(hdr, mip_level, out)
 	end
 
 	export function open_header(buf: *const u8, len: usize, out_hdr: *Header): i64
-		return tex.open_header(buf, len, out_hdr)
+		return texture.open_header(buf, len, out_hdr)
 	end
 
 	export function get_mip_desc(buf: *const u8, len: usize, hdr: *const Header, mip_level: u8, out_desc: *MipDesc): i64
-		return tex.get_mip_desc(buf, len, hdr, mip_level, out_desc)
+		return texture.get_mip_desc(buf, len, hdr, mip_level, out_desc)
 	end
 
 	export function validate(buf: *const u8, len: usize, scratch_b3: *u8): i64
-		return tex.validate(buf, len, scratch_b3)
+		return texture.validate(buf, len, scratch_b3)
 	end
 
 	export function corphish_dec_scratch(buf: *const u8, len: usize, desc: *const MipDesc): usize
-		return tex.tex_corphish_dec_scratch(buf, len, desc)
+		return texture.corphish_dec_scratch(buf, len, desc)
 	end
 
 	export function decode_mip_ex(req: *const DecodeMipReq): i64
-		return tex.decode_mip_ex(req)
+		return texture.decode_mip_ex(req)
 	end
 
 	export function decode_mip(buf: *const u8, len: usize, desc: *const MipDesc, dst: *u8, dst_cap: usize, zstd_scratch: *u8): i64
-		return tex.decode_mip(buf, len, desc, dst, dst_cap, zstd_scratch)
+		return texture.decode_mip(buf, len, desc, dst, dst_cap, zstd_scratch)
 	end
 end
 
 region encode, exec
 	asm [=[	emit_once decode
-	emit_once tex.encode]=]
+	emit_once texture.encode]=]
 
 	export function corphish_enc_scratch(tier: u32, mip_bytes: u64): usize
-		return tex.tex_corphish_enc_scratch(tier, mip_bytes)
+		return texture.corphish_enc_scratch(tier, mip_bytes)
 	end
 
 	export function encode(req: *const EncodeReq): i64
-		return tex.encode(req)
+		return texture.encode(req)
 	end
 end
 

@@ -8,7 +8,7 @@ module_version 1, 0, 0
 
 import "std/math/f64_bits.hydro" as fb
 import "std/mem.hydro" as smem
-import "std/image/tex_codec.hydro" as tcodec
+import "std/image/texture_codec.hydro" as tcodec
 
 // ---- CPU Wave ISA Constants ----
 export const CPU_ISA_NONE: u32 = 0
@@ -233,7 +233,7 @@ function _element_bytes(format: u32): u32
 end
 
 function _decode_block(tex: *const CpuTexDesc, x: u32, y: u32, pixels: *u8): bool
-	local request: tcodec.TexBlockDecodeReq
+	local request: tcodec.BlockDecodeReq
 	match tex.fmt
 		when CPU_TEX_FMT_BC1, CPU_TEX_FMT_BC1_SRGB then request.fmt = 1
 		when CPU_TEX_FMT_BC3, CPU_TEX_FMT_BC3_SRGB then request.fmt = 3

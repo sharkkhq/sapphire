@@ -1,0 +1,1193 @@
+// std/image/texture.hydro — TEX1 Tail-First Streamable GPU Texture Container
+// Preferred file extension: .texture (legacy .tex accepted identically).
+// Freestanding dual-arch (x86-64 + AArch64), zero heap, zero OS dependencies.
+
+module_version 1, 0, 0
+
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/corphish.hydro" as crph
+
+// ---- Magic, Version & Universal Error Codes ----
+
+export const MAGIC:   u32 = 0x31584554 // "TEX1" little-endian
+export const VERSION: u16 = 1
+
+export const OK:          i64 = 0
+export const ERR_INVAL:   i64 = -1
+export const ERR_CORRUPT: i64 = -2
+export const ERR_NOSPC:   i64 = -3
+export const ERR_NOENT:   i64 = -4
+
+// ---- Pixel Formats (1..11) ----
+
+export const FMT_BC1:         u16 = 1   // 8 B / 4x4 block  — sRGB or Linear
+export const FMT_BC2:         u16 = 2   // 16 B / 4x4 block — sRGB or Linear
+export const FMT_BC3:         u16 = 3   // 16 B / 4x4 block — sRGB or Linear
+export const FMT_BC4:         u16 = 4   // 8 B / 4x4 block  — LINEAR ONLY
+export const FMT_BC5:         u16 = 5   // 16 B / 4x4 block — LINEAR ONLY
+export const FMT_BC6H_UF16:   u16 = 6   // 16 B / 4x4 block — LINEAR ONLY
+export const FMT_BC7:         u16 = 7   // 16 B / 4x4 block — sRGB or Linear
+export const FMT_ASTC_4X4:    u16 = 8   // 16 B / 4x4 block — sRGB or Linear
+export const FMT_RGBA8:       u16 = 9   // 4 B / texel      — sRGB or Linear
+export const FMT_RGBA16F:     u16 = 10  // 8 B / texel      — LINEAR ONLY
+export const FMT_RGBA8_SNORM: u16 = 11  // 4 B / texel      — LINEAR ONLY
+
+// ---- Dimensions (1..4) ----
+
+export const DIM_2D:       u8 = 1
+export const DIM_2D_ARRAY: u8 = 2
+export const DIM_CUBEMAP:  u8 = 3
+export const DIM_3D:       u8 = 4
+
+// ---- Color Spaces (0..1) ----
+
+export const CS_LINEAR: u8 = 0
+export const CS_SRGB:   u8 = 1
+
+// ---- Wrap Modes (0..3) ----
+
+export const WRAP_REPEAT:       u8 = 0
+export const WRAP_MIRROR:       u8 = 1
+export const WRAP_CLAMP_EDGE:   u8 = 2
+export const WRAP_CLAMP_BORDER: u8 = 3
+
+// ---- Compression Modes (0..3) ----
+
+export const COMP_NONE:     u8 = 0
+export const COMP_LZ4:      u8 = 1
+export const COMP_ZSTD:     u8 = 2
+export const COMP_CORPHISH: u8 = 3
+
+// ---- Corphish Tier/Facade Numeric Mirrors (std/compress/corphish/format.asm) ----
+
+const _CRPH_TIER_VICE_GRIP:     u32 = 4
+const _CRPH_TIER_ENDEAVOR:      u32 = 6
+const _CRPH_FACADE_BCN_8B:      u32 = 9
+const _CRPH_FACADE_BCN_16B:     u32 = 10
+const _CRPH_FACADE_SHUFFLE4:    u32 = 5
+const _CRPH_FACADE_SHUFFLE8:    u32 = 6
+
+// ---- Header Flags (unknown bits > 0x001F -> ERR_INVAL) ----
+
+export const F_PREMULTIPLIED_ALPHA: u32 = 1
+export const F_NORMAL_DERIVE_Z:     u32 = 2
+export const F_ANIMATED_LOOP:       u32 = 4
+export const F_LUT_1D_ROW:          u32 = 8
+export const F_TAIL_STREAMABLE:     u32 = 16
+export const F_KNOWN_MASK:          u32 = 0x0000001F
+
+// ---- Container Geometry & Scratch Sizes ----
+
+export const PAGE_SHIFT_MIN:     u8 = 12
+export const PAGE_SHIFT_DEFAULT: u8 = 14
+export const PAGE_SHIFT_MAX:     u8 = 16
+export const MAX_MIPS:           u8 = 16
+export const MAX_ANISO:          u8 = 16
+export const PAYLOAD_ALIGN:      u64 = 64
+
+export const BLAKE3_SCRATCH_BYTES:          usize = 1872
+export const LZ4_SCRATCH_BYTES:             usize = 4096
+export const ZSTD_DEC_SCRATCH_BYTES:        usize = 147456
+export const ZSTD_ENC_SCRATCH_BYTES:        usize = 163840
+export const CORPHISH_DEC_SCRATCH_BYTES:    usize = 294912 // crph.decompress_scratch_size(17)
+
+// ---- Binary Format Structs ----
+
+export struct Header
+    magic:            u32       // +0x00: MAGIC (0x31584554 = "TEX1")
+    format_version:   u16       // +0x04: VERSION (1)
+    pixel_format:     u16       // +0x06: FMT_* (1..11)
+    flags:            u32       // +0x08: F_* (unknown bits -> ERR_INVAL)
+    width:            u32       // +0x0C: Mip 0 width (> 0)
+    height:           u32       // +0x10: Mip 0 height (> 0)
+    depth_or_layers:  u32       // +0x14: 1 (2D), 6*N (Cube), N (2D_ARRAY / 3D)
+    dimension:        u8        // +0x18: DIM_* (1..4)
+    color_space:      u8        // +0x19: CS_LINEAR (0) | CS_SRGB (1)
+    mip_count:        u8        // +0x1A: 1..16
+    tail_mip_count:   u8        // +0x1B: 1..mip_count
+    wrap_u:           u8        // +0x1C: WRAP_* (0..3)
+    wrap_v:           u8        // +0x1D: WRAP_* (0..3)
+    wrap_w:           u8        // +0x1E: WRAP_* (0..3)
+    max_aniso:        u8        // +0x1F: 1..16
+    mip_table_off:    u64       // +0x20: >= (1 << page_shift), 8-byte aligned
+    payload_off:      u64       // +0x28: >= mip_table_off + mip_count*32, 64-byte aligned
+    payload_bytes:    u64       // +0x30: Exact total byte length of all mip payloads
+    file_bytes:       u64       // +0x38: Exact total .tex file size (payload_off + payload_bytes)
+    avg_color_linear: [4]u32    // +0x40: IEEE-754 f32 bits, linear RGBA average (finite)
+    frame_rate_hz:    u32       // +0x50: IEEE-754 f32 bits (>= 0.0, finite)
+    source_kind:      u32       // +0x54: Provenance tag (0 = native)
+    payload_blake3:   [32]u8    // +0x58: BLAKE3-256 over [mip_table_off .. file_bytes)
+    header_crc32c:    u32       // +0x78: Castagnoli CRC32C over [0x00..0x78) || [0x7C..0x80)
+    page_shift:       u8        // +0x7C: Default 14 (16384 B); min 12, max 16
+    reserved0:        [3]u8     // +0x7D: Must be [0, 0, 0]
+end
+const assert(sizeof(Header) == 128)
+const assert(offsetof(Header, width) == 0x0C)
+const assert(offsetof(Header, dimension) == 0x18)
+const assert(offsetof(Header, mip_table_off) == 0x20)
+const assert(offsetof(Header, avg_color_linear) == 0x40)
+const assert(offsetof(Header, payload_blake3) == 0x58)
+const assert(offsetof(Header, header_crc32c) == 0x78)
+const assert(offsetof(Header, page_shift) == 0x7C)
+
+export struct MipDesc
+    data_off:           u64     // +0x00: >= payload_off, 64-byte aligned
+    stored_bytes:       u32     // +0x08: On-disk byte length (== uncompressed_bytes if NONE)
+    uncompressed_bytes: u32     // +0x0C: Exact GPU upload byte length
+    mip_level:          u8      // +0x10: Logical mip level (mip_count - 1 down to 0)
+    compression:        u8      // +0x11: 0=NONE, 1=LZ4, 2=ZSTD, 3=CORPHISH
+    flags:              u16     // +0x12: Must be 0
+    row_pitch_bytes:    u32     // +0x14: Tightly packed row (or block-row) stride in bytes
+    slice_pitch_bytes:  u32     // +0x18: Byte stride per 2D array layer, cube face, or 3D slice
+    mip_crc32c:         u32     // +0x1C: Castagnoli CRC32C over [data_off .. data_off + stored_bytes)
+end
+const assert(sizeof(MipDesc) == 32)
+const assert(offsetof(MipDesc, stored_bytes) == 0x08)
+const assert(offsetof(MipDesc, mip_level) == 0x10)
+const assert(offsetof(MipDesc, row_pitch_bytes) == 0x14)
+const assert(offsetof(MipDesc, mip_crc32c) == 0x1C)
+
+// ---- API Helper Structs ----
+
+export struct MipQuery
+    pixel_format:    u16
+    dimension:       u8
+    mip_level:       u8
+    width:           u32
+    height:          u32
+    depth_or_layers: u32
+end
+const assert(sizeof(MipQuery) == 16)
+
+export struct MipLayout
+    width:             u32
+    height:            u32
+    depth_or_layers:   u32
+    row_pitch_bytes:   u32
+    slice_pitch_bytes: u32
+    total_bytes:       u32
+end
+const assert(sizeof(MipLayout) == 24)
+
+export struct MipInput
+    data:            *const u8
+    len:             u64
+    compression:     u8
+    corphish_tier:   u8
+    corphish_facade: u8
+    _pad:            [5]u8
+end
+const assert(sizeof(MipInput) == 24)
+
+export struct EncodeOpts
+    pixel_format:     u16
+    dimension:        u8
+    color_space:      u8
+    mip_count:        u8
+    tail_mip_count:   u8
+    wrap_u:           u8
+    wrap_v:           u8
+    wrap_w:           u8
+    max_aniso:        u8
+    page_shift:       u8
+    _pad0:            u8
+    flags:            u32
+    width:            u32
+    height:           u32
+    depth_or_layers:  u32
+    avg_color_linear: [4]u32
+    frame_rate_hz:    u32
+    source_kind:      u32
+end
+const assert(sizeof(EncodeOpts) == 52)
+
+export struct EncodeReq
+    opts:         *const EncodeOpts
+    mips:         *const MipInput
+    dst:          *u8
+    dst_cap:      usize
+    b3_scratch:   *u8
+    comp_scratch: *u8
+    comp_cap:     usize
+    out_bytes:    *usize
+end
+const assert(sizeof(EncodeReq) == 64)
+
+export struct DecodeMipReq
+    buf:         *const u8
+    len:         usize
+    desc:        *const MipDesc
+    dst:         *u8
+    dst_cap:     usize
+    scratch:     *u8
+    scratch_cap: usize
+end
+const assert(sizeof(DecodeMipReq) == 56)
+
+
+// =========================================================================
+// region decode — validation, layout, header parsing & mip decoding
+// =========================================================================
+
+region decode, exec
+
+    function _ptr_const_add(p: *const u8, off: u64): *const u8
+        return ((p as u64) + off) as *const u8
+    end
+
+    function _ptr_mut_add(p: *u8, off: u64): *u8
+        return ((p as u64) + off) as *u8
+    end
+
+    function _lower(b: u8): u8
+        if b >= 65 and b <= 90 then return b + 32 end
+        return b
+    end
+
+    function _has_basename(path: *const u8, len: usize, ext_len: usize): bool
+        if path == nil or len <= ext_len then return false end
+        local prev: u8 = path[len - ext_len - 1]
+        return prev ~= 47 and prev ~= 92
+    end
+
+    // Accepts preferred .texture and legacy .tex extensions (ASCII case-insensitive).
+    export function has_extension(path: *const u8, len: usize): bool
+        if _has_basename(path, len, 8) then
+            if path[len - 8] == 46 and _lower(path[len - 7]) == 116 and _lower(path[len - 6]) == 101 and _lower(path[len - 5]) == 120 and _lower(path[len - 4]) == 116 and _lower(path[len - 3]) == 117 and _lower(path[len - 2]) == 114 and _lower(path[len - 1]) == 101 then
+                return true
+            end
+        end
+        if _has_basename(path, len, 4) then
+            if path[len - 4] == 46 and _lower(path[len - 3]) == 116 and _lower(path[len - 2]) == 101 and _lower(path[len - 1]) == 120 then
+                return true
+            end
+        end
+        return false
+    end
+
+    function _f32_is_finite(bits: u32): bool
+        return (bits & 0x7F800000) ~= 0x7F800000
+    end
+
+    function _f32_is_finite_nonneg(bits: u32): bool
+        if (bits & 0x7F800000) == 0x7F800000 then
+            return false
+        end
+        if (bits & 0x80000000) ~= 0 and (bits & 0x7FFFFFFF) ~= 0 then
+            return false
+        end
+        return true
+    end
+
+    function _is_srgb_legal(fmt: u16, cs: u8): bool
+        if cs > CS_SRGB then
+            return false
+        end
+        if cs == CS_LINEAR then
+            return true
+        end
+        if fmt == FMT_BC4 or fmt == FMT_BC5 or fmt == FMT_BC6H_UF16 or fmt == FMT_RGBA16F or fmt == FMT_RGBA8_SNORM then
+            return false
+        end
+        return true
+    end
+
+    function _is_block_compressed(fmt: u16): bool
+        return fmt >= FMT_BC1 and fmt <= FMT_ASTC_4X4
+    end
+
+    function _align_up_64(v: u64): (u64, bool)
+        if v > 0xFFFFFFFFFFFFFFC0 then
+            return 0, false
+        end
+        return (v + 63) & 0xFFFFFFFFFFFFFFC0, true
+    end
+
+    function _compute_header_crc(hdr: *const Header): u32
+        local p: *const u8 = hdr as *const u8
+        local c: u32 = crc32c.update(0, p, 0x78)
+        return crc32c.update(c, _ptr_const_add(p, 0x7C), 4)
+    end
+
+    // Validate semantic header fields (format, dim, color space, dims).
+    function _check_format_and_dims(
+        fmt: u16,
+        dim: u8,
+        cs: u8,
+        w: u32,
+        h: u32,
+        depth_or_layers: u32
+    ): i64
+        if fmt < FMT_BC1 or fmt > FMT_RGBA8_SNORM then
+            return ERR_INVAL
+        end
+        if dim < DIM_2D or dim > DIM_3D then
+            return ERR_INVAL
+        end
+        if not _is_srgb_legal(fmt, cs) then
+            return ERR_INVAL
+        end
+        if w == 0 or h == 0 or depth_or_layers == 0 then
+            return ERR_INVAL
+        end
+        if dim == DIM_2D and depth_or_layers ~= 1 then
+            return ERR_INVAL
+        end
+        if dim == DIM_CUBEMAP and (depth_or_layers % 6) ~= 0 then
+            return ERR_INVAL
+        end
+        return OK
+    end
+
+    // Overflow-safe exact per-mip dimension and byte layout calculation.
+    export function mip_layout(q: *const MipQuery, out: *MipLayout): i64
+        if q == nil or out == nil then
+            return ERR_INVAL
+        end
+
+        local lq: MipQuery
+        local tmp: *u8 = smem.copy(&lq as *u8, q as *const u8, sizeof(MipQuery))
+
+        local rc: i64 = _check_format_and_dims(
+            lq.pixel_format,
+            lq.dimension,
+            CS_LINEAR,
+            lq.width,
+            lq.height,
+            lq.depth_or_layers
+        )
+        if rc ~= OK then
+            return rc
+        end
+        if lq.mip_level >= MAX_MIPS then
+            return ERR_INVAL
+        end
+
+        local shift: u32 = lq.mip_level as u32
+        local mw: u32 = lq.width >> shift
+        if mw == 0 then
+            mw = 1
+        end
+        local mh: u32 = lq.height >> shift
+        if mh == 0 then
+            mh = 1
+        end
+        local md: u32 = lq.depth_or_layers
+        if lq.dimension == DIM_3D then
+            md = lq.depth_or_layers >> shift
+            if md == 0 then
+                md = 1
+            end
+        end
+
+        local row_pitch: u64 = 0
+        local slice_pitch: u64 = 0
+
+        if _is_block_compressed(lq.pixel_format) then
+            local bpb: u64 = 16
+            if lq.pixel_format == FMT_BC1 or lq.pixel_format == FMT_BC4 then
+                bpb = 8
+            end
+            local bx: u64 = ((mw as u64) + 3) >> 2
+            local by: u64 = ((mh as u64) + 3) >> 2
+            row_pitch = bx * bpb
+            if row_pitch > 0xFFFFFFFF then
+                return ERR_INVAL
+            end
+            slice_pitch = row_pitch * by
+            if slice_pitch > 0xFFFFFFFF then
+                return ERR_INVAL
+            end
+        else
+            local bpp: u64 = 4
+            if lq.pixel_format == FMT_RGBA16F then
+                bpp = 8
+            end
+            row_pitch = (mw as u64) * bpp
+            if row_pitch > 0xFFFFFFFF then
+                return ERR_INVAL
+            end
+            slice_pitch = row_pitch * (mh as u64)
+            if slice_pitch > 0xFFFFFFFF then
+                return ERR_INVAL
+            end
+        end
+
+        local total: u64 = slice_pitch * (md as u64)
+        if total == 0 or total > 0xFFFFFFFF then
+            return ERR_INVAL
+        end
+
+        local res: MipLayout
+        res.width = mw
+        res.height = mh
+        res.depth_or_layers = md
+        res.row_pitch_bytes = row_pitch as u32
+        res.slice_pitch_bytes = slice_pitch as u32
+        res.total_bytes = total as u32
+        tmp = smem.copy(out as *u8, &res as *const u8, sizeof(MipLayout))
+        return OK
+    end
+
+    // Convenience helper computing mip_layout from a validated Header.
+    export function mip_layout_hdr(hdr: *const Header, mip_level: u8, out: *MipLayout): i64
+        if hdr == nil or out == nil then
+            return ERR_INVAL
+        end
+        local q: MipQuery
+        q.pixel_format = hdr.pixel_format
+        q.dimension = hdr.dimension
+        q.mip_level = mip_level
+        q.width = hdr.width
+        q.height = hdr.height
+        q.depth_or_layers = hdr.depth_or_layers
+        return mip_layout(&q, out)
+    end
+
+    // Snapshot-before-validate Page-0 header open (streaming/tail-read friendly).
+    export function open_header(buf: *const u8, len: usize, out_hdr: *Header): i64
+        if buf == nil or out_hdr == nil then
+            return ERR_INVAL
+        end
+        if len < sizeof(Header) then
+            return ERR_CORRUPT
+        end
+
+        local h: Header
+        local tmp: *u8 = smem.copy(&h as *u8, buf, sizeof(Header))
+
+        if h.magic ~= MAGIC then
+            return ERR_INVAL
+        end
+        if h.format_version ~= VERSION then
+            return ERR_INVAL
+        end
+        if (h.flags & (~F_KNOWN_MASK)) ~= 0 then
+            return ERR_INVAL
+        end
+        if h.page_shift < PAGE_SHIFT_MIN or h.page_shift > PAGE_SHIFT_MAX then
+            return ERR_INVAL
+        end
+        if h.reserved0[0] ~= 0 or h.reserved0[1] ~= 0 or h.reserved0[2] ~= 0 then
+            return ERR_INVAL
+        end
+
+        local calc_crc: u32 = _compute_header_crc(&h)
+        if calc_crc ~= h.header_crc32c then
+            return ERR_CORRUPT
+        end
+
+        local rc: i64 = _check_format_and_dims(
+            h.pixel_format,
+            h.dimension,
+            h.color_space,
+            h.width,
+            h.height,
+            h.depth_or_layers
+        )
+        if rc ~= OK then
+            return rc
+        end
+
+        if h.mip_count < 1 or h.mip_count > MAX_MIPS then
+            return ERR_INVAL
+        end
+        if h.tail_mip_count < 1 or h.tail_mip_count > h.mip_count then
+            return ERR_INVAL
+        end
+        if h.wrap_u > WRAP_CLAMP_BORDER or h.wrap_v > WRAP_CLAMP_BORDER or h.wrap_w > WRAP_CLAMP_BORDER then
+            return ERR_INVAL
+        end
+        if h.max_aniso < 1 or h.max_aniso > MAX_ANISO then
+            return ERR_INVAL
+        end
+
+        if not _f32_is_finite(h.avg_color_linear[0]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(h.avg_color_linear[1]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(h.avg_color_linear[2]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(h.avg_color_linear[3]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite_nonneg(h.frame_rate_hz) then
+            return ERR_INVAL
+        end
+
+        local page_bytes: u64 = (1 as u64) << (h.page_shift as u64)
+        if h.mip_table_off < page_bytes or (h.mip_table_off & 7) ~= 0 then
+            return ERR_INVAL
+        end
+
+        local table_bytes: u64 = (h.mip_count as u64) * (sizeof(MipDesc) as u64)
+        if h.mip_table_off > 0xFFFFFFFFFFFFFFFF - table_bytes then
+            return ERR_INVAL
+        end
+        local table_end: u64 = h.mip_table_off + table_bytes
+
+        if h.payload_off < table_end or (h.payload_off & 63) ~= 0 then
+            return ERR_INVAL
+        end
+        if h.file_bytes < h.payload_off then
+            return ERR_INVAL
+        end
+        if (h.file_bytes - h.payload_off) ~= h.payload_bytes then
+            return ERR_INVAL
+        end
+
+        tmp = smem.copy(out_hdr as *u8, &h as *const u8, sizeof(Header))
+        return OK
+    end
+
+    // Validate a single snapshotted MipDesc against header and expected logical mip_level.
+    function _validate_mip_desc(
+        h: *const Header,
+        d: *const MipDesc,
+        expected_mip: u8,
+        min_off: u64
+    ): i64
+        if d.mip_level ~= expected_mip then
+            return ERR_INVAL
+        end
+        if d.flags ~= 0 then
+            return ERR_INVAL
+        end
+        if d.compression > COMP_CORPHISH then
+            return ERR_INVAL
+        end
+        if (d.data_off & 63) ~= 0 then
+            return ERR_INVAL
+        end
+        if d.data_off < min_off then
+            return ERR_INVAL
+        end
+        if d.stored_bytes == 0 then
+            return ERR_INVAL
+        end
+        if d.data_off > h.file_bytes or (d.stored_bytes as u64) > (h.file_bytes - d.data_off) then
+            return ERR_CORRUPT
+        end
+
+        local lay: MipLayout
+        local rc: i64 = mip_layout_hdr(h, expected_mip, &lay)
+        if rc ~= OK then
+            return rc
+        end
+        if d.row_pitch_bytes ~= lay.row_pitch_bytes then
+            return ERR_INVAL
+        end
+        if d.slice_pitch_bytes ~= lay.slice_pitch_bytes then
+            return ERR_INVAL
+        end
+        if d.uncompressed_bytes ~= lay.total_bytes then
+            return ERR_INVAL
+        end
+        if d.compression == COMP_NONE and d.stored_bytes ~= d.uncompressed_bytes then
+            return ERR_INVAL
+        end
+        return OK
+    end
+
+    // Look up and validate descriptor for logical mip_level (0 = finest, mip_count-1 = coarsest).
+    export function get_mip_desc(
+        buf: *const u8,
+        len: usize,
+        hdr: *const Header,
+        mip_level: u8,
+        out_desc: *MipDesc
+    ): i64
+        if buf == nil or hdr == nil or out_desc == nil then
+            return ERR_INVAL
+        end
+        local h: Header
+        local tmp: *u8 = smem.copy(&h as *u8, hdr as *const u8, sizeof(Header))
+        if h.mip_count < 1 or h.mip_count > MAX_MIPS then
+            return ERR_INVAL
+        end
+        if mip_level >= h.mip_count then
+            return ERR_NOENT
+        end
+
+        local idx: u64 = ((h.mip_count - 1) - mip_level) as u64
+        local rel_off: u64 = idx * (sizeof(MipDesc) as u64)
+        if h.mip_table_off > 0xFFFFFFFFFFFFFFFF - rel_off then
+            return ERR_INVAL
+        end
+        local desc_off: u64 = h.mip_table_off + rel_off
+        local len64: u64 = len as u64
+        if desc_off > len64 or (sizeof(MipDesc) as u64) > (len64 - desc_off) then
+            return ERR_CORRUPT
+        end
+
+        local d: MipDesc
+        tmp = smem.copy(&d as *u8, _ptr_const_add(buf, desc_off), sizeof(MipDesc))
+
+        local rc: i64 = _validate_mip_desc(&h, &d, mip_level, h.payload_off)
+        if rc ~= OK then
+            return rc
+        end
+
+        tmp = smem.copy(out_desc as *u8, &d as *const u8, sizeof(MipDesc))
+        return OK
+    end
+
+    // Full container validation: header CRC32C, payload BLAKE3-256, strict tail-first mip table,
+    // non-overlapping 64B-aligned spans, exact mip_layout, and per-mip CRC32C.
+    export function validate(buf: *const u8, len: usize, scratch_b3: *u8): i64
+        if buf == nil or scratch_b3 == nil then
+            return ERR_INVAL
+        end
+
+        local h: Header
+        local rc: i64 = open_header(buf, len, &h)
+        if rc ~= OK then
+            return rc
+        end
+
+        local len64: u64 = len as u64
+        if len64 < h.file_bytes then
+            return ERR_CORRUPT
+        end
+
+        // Verify BLAKE3-256 over [mip_table_off .. file_bytes)
+        local b3_ctx: *blake3.Blake3Ctx = scratch_b3 as *blake3.Blake3Ctx
+        local digest: [32]u8
+        blake3.init(b3_ctx)
+        blake3.update(b3_ctx, _ptr_const_add(buf, h.mip_table_off), (h.file_bytes - h.mip_table_off) as usize)
+        blake3.finish(b3_ctx, &digest[0], 32)
+        if not smem.ct_eq(&digest[0], &h.payload_blake3[0], 32) then
+            return ERR_CORRUPT
+        end
+
+        // Validate every mip descriptor in strict tail-first order
+        local prev_end: u64 = h.payload_off
+        local i: u64 = 0
+        local count: u64 = h.mip_count as u64
+        local tmp: *u8 = nil
+        while i < count do
+            local desc_off: u64 = h.mip_table_off + i * (sizeof(MipDesc) as u64)
+            local d: MipDesc
+            tmp = smem.copy(&d as *u8, _ptr_const_add(buf, desc_off), sizeof(MipDesc))
+
+            local expected_mip: u8 = ((count - 1) - i) as u8
+            rc = _validate_mip_desc(&h, &d, expected_mip, prev_end)
+            if rc ~= OK then
+                return rc
+            end
+
+            local mip_crc: u32 = crc32c.hash(_ptr_const_add(buf, d.data_off), d.stored_bytes as usize)
+            if mip_crc ~= d.mip_crc32c then
+                return ERR_CORRUPT
+            end
+
+            prev_end = d.data_off + (d.stored_bytes as u64)
+            i = i + 1
+        end
+
+        return OK
+    end
+
+    // Required Corphish decode scratch size for a mip descriptor (0 on error or non-Corphish).
+    export function corphish_dec_scratch(buf: *const u8, len: usize, desc: *const MipDesc): usize
+        if buf == nil or desc == nil then
+            return 0
+        end
+        local d: MipDesc
+        local tmp: *u8 = smem.copy(&d as *u8, desc as *const u8, sizeof(MipDesc))
+        if d.compression ~= COMP_CORPHISH then
+            return 0
+        end
+        local len64: u64 = len as u64
+        if d.data_off > len64 or (d.stored_bytes as u64) > (len64 - d.data_off) then
+            return 0
+        end
+        local src: *const u8 = _ptr_const_add(buf, d.data_off)
+        local fh: crph.FrameHeader
+        if not crph.frame_info(src, d.stored_bytes as usize, &fh) then
+            return 0
+        end
+        return crph.decompress_scratch_size(fh.quantum_log as u32)
+    end
+
+    // Verify mip_crc32c and decode/decompress a single mip using an explicit descriptor.
+    export function decode_mip_ex(req: *const DecodeMipReq): i64
+        if req == nil then
+            return ERR_INVAL
+        end
+
+        local r: DecodeMipReq
+        local tmp: *u8 = smem.copy(&r as *u8, req as *const u8, sizeof(DecodeMipReq))
+        if r.buf == nil or r.desc == nil or r.dst == nil then
+            return ERR_INVAL
+        end
+
+        local d: MipDesc
+        tmp = smem.copy(&d as *u8, r.desc as *const u8, sizeof(MipDesc))
+
+        if d.flags ~= 0 or d.compression > COMP_CORPHISH then
+            return ERR_INVAL
+        end
+        if d.stored_bytes == 0 or d.uncompressed_bytes == 0 then
+            return ERR_INVAL
+        end
+        if r.dst_cap < (d.uncompressed_bytes as usize) then
+            return ERR_NOSPC
+        end
+
+        local len64: u64 = r.len as u64
+        if d.data_off > len64 or (d.stored_bytes as u64) > (len64 - d.data_off) then
+            return ERR_CORRUPT
+        end
+
+        local src: *const u8 = _ptr_const_add(r.buf, d.data_off)
+        local calc_crc: u32 = crc32c.hash(src, d.stored_bytes as usize)
+        if calc_crc ~= d.mip_crc32c then
+            return ERR_CORRUPT
+        end
+
+        if d.compression == COMP_NONE then
+            if d.stored_bytes ~= d.uncompressed_bytes then
+                return ERR_CORRUPT
+            end
+            tmp = smem.copy(r.dst, src, d.uncompressed_bytes as usize)
+            return OK
+        end
+
+        if d.compression == COMP_LZ4 then
+            local out_len, ok = lz4.decompress(src, d.stored_bytes as usize, r.dst, d.uncompressed_bytes as usize)
+            if not ok or out_len ~= (d.uncompressed_bytes as usize) then
+                return ERR_CORRUPT
+            end
+            return OK
+        end
+
+        if d.compression == COMP_ZSTD then
+            if r.scratch == nil then
+                return ERR_INVAL
+            end
+            if r.scratch_cap < ZSTD_DEC_SCRATCH_BYTES then
+                return ERR_NOSPC
+            end
+            local z_len, z_err = zstd.decompress(src, d.stored_bytes as usize, r.dst, d.uncompressed_bytes as usize, r.scratch)
+            if z_err ~= 0 or z_len ~= (d.uncompressed_bytes as usize) then
+                return ERR_CORRUPT
+            end
+            return OK
+        end
+
+        // COMP_CORPHISH
+        local fh: crph.FrameHeader
+        if not crph.frame_info(src, d.stored_bytes as usize, &fh) then
+            return ERR_CORRUPT
+        end
+        if fh.uncompressed_size ~= (d.uncompressed_bytes as u64) then
+            return ERR_CORRUPT
+        end
+        local need: usize = crph.decompress_scratch_size(fh.quantum_log as u32)
+        if need == 0 then
+            return ERR_CORRUPT
+        end
+        if r.scratch == nil or r.scratch_cap < need then
+            return ERR_NOSPC
+        end
+
+        local dp: crph.CorphishDecParams
+        tmp = smem.zero(&dp as *u8, sizeof(crph.CorphishDecParams))
+        dp.src = src as u64
+        dp.src_len = d.stored_bytes as usize
+        dp.dst = r.dst as u64
+        dp.dst_cap = d.uncompressed_bytes as usize
+        dp.scratch = r.scratch as u64
+        dp.scratch_len = r.scratch_cap
+        local out_len, ok = crph.decompress(&dp)
+        if not ok or out_len ~= (d.uncompressed_bytes as usize) then
+            return ERR_CORRUPT
+        end
+        return OK
+    end
+
+    // Verify mip_crc32c and decode/decompress a single mip into caller-owned dst.
+    // Legacy 6-arg wrapper: uses fixed CORPHISH_DEC_SCRATCH_BYTES (qlog <= 17) for
+    // Corphish and ZSTD_DEC_SCRATCH_BYTES for ZSTD; nil scratch still returns ERR_INVAL.
+    export function decode_mip(
+        buf: *const u8,
+        len: usize,
+        desc: *const MipDesc,
+        dst: *u8,
+        dst_cap: usize,
+        zstd_scratch: *u8
+    ): i64
+        if buf == nil or desc == nil or dst == nil then
+            return ERR_INVAL
+        end
+
+        local d: MipDesc
+        local tmp: *u8 = smem.copy(&d as *u8, desc as *const u8, sizeof(MipDesc))
+
+        if d.flags ~= 0 or d.compression > COMP_CORPHISH then
+            return ERR_INVAL
+        end
+        if (d.compression == COMP_ZSTD or d.compression == COMP_CORPHISH) and zstd_scratch == nil then
+            return ERR_INVAL
+        end
+
+        local cap: usize = 0
+        if d.compression == COMP_ZSTD then
+            cap = ZSTD_DEC_SCRATCH_BYTES
+        elseif d.compression == COMP_CORPHISH then
+            cap = CORPHISH_DEC_SCRATCH_BYTES
+        end
+
+        local req: DecodeMipReq
+        req.buf = buf
+        req.len = len
+        req.desc = &d
+        req.dst = dst
+        req.dst_cap = dst_cap
+        req.scratch = zstd_scratch
+        req.scratch_cap = cap
+        return decode_mip_ex(&req)
+    end
+
+end
+
+// =========================================================================
+// region encode — TEX1 container encoder (pulls shared decode helpers on demand)
+// =========================================================================
+
+region encode, exec
+
+	asm [=[	emit_once decode]=]
+
+    // Choose Corphish quantum_log for a mip payload: 15 (<=32 KiB), 16 (<=64 KiB), else 17.
+    // 17 keeps decode scratch within CORPHISH_DEC_SCRATCH_BYTES (294912) for legacy decode_mip.
+    function _corphish_qlog_for_mip(mip_bytes: u64): u32
+        if mip_bytes <= 32768 then
+            return 15
+        end
+        if mip_bytes <= 65536 then
+            return 16
+        end
+        return 17
+    end
+
+    // Auto-hint Corphish facade from pixel format; RLE uses FACADE_NONE, ENDEAVOR uses FACADE_AUTO.
+    function _corphish_auto_facade(pixel_format: u16, tier: u32): u32
+        if tier <= 1 then
+            return 0
+        end
+        if tier == _CRPH_TIER_ENDEAVOR then
+            return crph.FACADE_AUTO as u32
+        end
+        if pixel_format == FMT_BC1 or pixel_format == FMT_BC4 then
+            return _CRPH_FACADE_BCN_8B
+        end
+        if pixel_format == FMT_BC2 or pixel_format == FMT_BC3 or pixel_format == FMT_BC5 or
+           pixel_format == FMT_BC6H_UF16 or pixel_format == FMT_BC7 or pixel_format == FMT_ASTC_4X4 then
+            return _CRPH_FACADE_BCN_16B
+        end
+        if pixel_format == FMT_RGBA8 or pixel_format == FMT_RGBA8_SNORM then
+            return _CRPH_FACADE_SHUFFLE4
+        end
+        if pixel_format == FMT_RGBA16F then
+            return _CRPH_FACADE_SHUFFLE8
+        end
+        return 0
+    end
+
+    // Required Corphish encode scratch size for (tier, mip_bytes); tier 0 defaults to Vice Grip (4).
+    export function corphish_enc_scratch(tier: u32, mip_bytes: u64): usize
+        local t: u32 = tier
+        if t == 0 then
+            t = _CRPH_TIER_VICE_GRIP
+        end
+        return crph.enc_scratch_size(t, _corphish_qlog_for_mip(mip_bytes))
+    end
+
+    // Deterministic TEX1 encoder: packs logical mips[0..mip_count-1] in strict tail-first order
+    // with Page-0 header isolation, 64-byte payload alignment, optional LZ4/ZSTD, CRC32C, and BLAKE3-256.
+    export function encode(req: *const EncodeReq): i64
+        if req == nil then
+            return ERR_INVAL
+        end
+
+        local r: EncodeReq
+        local tmp: *u8 = smem.copy(&r as *u8, req as *const u8, sizeof(EncodeReq))
+        if r.opts == nil or r.mips == nil or r.dst == nil or r.b3_scratch == nil or r.out_bytes == nil then
+            return ERR_INVAL
+        end
+
+        local o: EncodeOpts
+        tmp = smem.copy(&o as *u8, r.opts as *const u8, sizeof(EncodeOpts))
+
+        local page_shift: u8 = o.page_shift
+        if page_shift == 0 then
+            page_shift = PAGE_SHIFT_DEFAULT
+        end
+        if page_shift < PAGE_SHIFT_MIN or page_shift > PAGE_SHIFT_MAX then
+            return ERR_INVAL
+        end
+        if (o.flags & (~F_KNOWN_MASK)) ~= 0 then
+            return ERR_INVAL
+        end
+
+        local rc: i64 = _check_format_and_dims(
+            o.pixel_format,
+            o.dimension,
+            o.color_space,
+            o.width,
+            o.height,
+            o.depth_or_layers
+        )
+        if rc ~= OK then
+            return rc
+        end
+
+        if o.mip_count < 1 or o.mip_count > MAX_MIPS then
+            return ERR_INVAL
+        end
+        local tail_mips: u8 = o.tail_mip_count
+        if tail_mips == 0 then
+            tail_mips = 1
+        end
+        if tail_mips > o.mip_count then
+            return ERR_INVAL
+        end
+        if o.wrap_u > WRAP_CLAMP_BORDER or o.wrap_v > WRAP_CLAMP_BORDER or o.wrap_w > WRAP_CLAMP_BORDER then
+            return ERR_INVAL
+        end
+        local aniso: u8 = o.max_aniso
+        if aniso == 0 then
+            aniso = 8
+        end
+        if aniso > MAX_ANISO then
+            return ERR_INVAL
+        end
+
+        if not _f32_is_finite(o.avg_color_linear[0]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(o.avg_color_linear[1]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(o.avg_color_linear[2]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite(o.avg_color_linear[3]) then
+            return ERR_INVAL
+        end
+        if not _f32_is_finite_nonneg(o.frame_rate_hz) then
+            return ERR_INVAL
+        end
+
+        local mip_table_off: u64 = (1 as u64) << (page_shift as u64)
+        local table_bytes: u64 = (o.mip_count as u64) * (sizeof(MipDesc) as u64)
+        local payload_off, align_ok = _align_up_64(mip_table_off + table_bytes)
+        if not align_ok then
+            return ERR_INVAL
+        end
+
+        local cap64: u64 = r.dst_cap as u64
+        if cap64 < payload_off then
+            return ERR_NOSPC
+        end
+
+        // Zero Page 0 + mip table + pre-payload padding for deterministic output
+        tmp = smem.zero(r.dst, payload_off as usize)
+
+        // Prepare header skeleton (used for mip_layout_hdr as well)
+        local h: Header
+        tmp = smem.zero(&h as *u8, sizeof(Header))
+        h.magic = MAGIC
+        h.format_version = VERSION
+        h.pixel_format = o.pixel_format
+        h.flags = o.flags
+        h.width = o.width
+        h.height = o.height
+        h.depth_or_layers = o.depth_or_layers
+        h.dimension = o.dimension
+        h.color_space = o.color_space
+        h.mip_count = o.mip_count
+        h.tail_mip_count = tail_mips
+        h.wrap_u = o.wrap_u
+        h.wrap_v = o.wrap_v
+        h.wrap_w = o.wrap_w
+        h.max_aniso = aniso
+        h.mip_table_off = mip_table_off
+        h.payload_off = payload_off
+        h.avg_color_linear[0] = o.avg_color_linear[0]
+        h.avg_color_linear[1] = o.avg_color_linear[1]
+        h.avg_color_linear[2] = o.avg_color_linear[2]
+        h.avg_color_linear[3] = o.avg_color_linear[3]
+        h.frame_rate_hz = o.frame_rate_hz
+        h.source_kind = o.source_kind
+        h.page_shift = page_shift
+
+        // Pack mips strictly tail-first: table[0] = coarsest (mip_count - 1) .. table[n-1] = finest (0)
+        local cur: u64 = payload_off
+        local i: u64 = 0
+        local count: u64 = o.mip_count as u64
+        while i < count do
+            local mip_lvl: u8 = ((count - 1) - i) as u8
+
+            local mi: MipInput
+            local mi_off: u64 = (mip_lvl as u64) * (sizeof(MipInput) as u64)
+            tmp = smem.copy(&mi as *u8, _ptr_const_add(r.mips as *const u8, mi_off), sizeof(MipInput))
+
+            if mi.data == nil or mi.compression > COMP_CORPHISH then
+                return ERR_INVAL
+            end
+
+            local lay: MipLayout
+            rc = mip_layout_hdr(&h, mip_lvl, &lay)
+            if rc ~= OK then
+                return rc
+            end
+            if mi.len ~= (lay.total_bytes as u64) then
+                return ERR_INVAL
+            end
+
+            // Align payload cursor to 64 bytes and zero any inter-mip padding
+            local next_off, ok_al = _align_up_64(cur)
+            if not ok_al then
+                return ERR_INVAL
+            end
+            if next_off > cap64 then
+                return ERR_NOSPC
+            end
+            if next_off > cur then
+                tmp = smem.zero(_ptr_mut_add(r.dst, cur), (next_off - cur) as usize)
+            end
+            cur = next_off
+
+            local avail: usize = (cap64 - cur) as usize
+            local stored: usize = 0
+            local dst_mip: *u8 = _ptr_mut_add(r.dst, cur)
+
+            if mi.compression == COMP_NONE then
+                if avail < (lay.total_bytes as usize) then
+                    return ERR_NOSPC
+                end
+                tmp = smem.copy(dst_mip, mi.data, lay.total_bytes as usize)
+                stored = lay.total_bytes as usize
+            elseif mi.compression == COMP_LZ4 then
+                if r.comp_scratch == nil or ((r.comp_scratch as u64) & 3) ~= 0 or r.comp_cap < LZ4_SCRATCH_BYTES then
+                    return ERR_INVAL
+                end
+                local c_len, c_ok = lz4.compress(mi.data, lay.total_bytes as usize, dst_mip, avail, r.comp_scratch as *u32)
+                if not c_ok or c_len == 0 or c_len > 0xFFFFFFFF then
+                    return ERR_NOSPC
+                end
+                stored = c_len
+            elseif mi.compression == COMP_ZSTD then
+                if r.comp_scratch == nil or r.comp_cap < ZSTD_ENC_SCRATCH_BYTES then
+                    return ERR_INVAL
+                end
+                local z_len, z_err = zstd.compress(mi.data, lay.total_bytes as usize, dst_mip, avail, r.comp_scratch)
+                if z_err == -3 then
+                    return ERR_NOSPC
+                end
+                if z_err ~= 0 or z_len == 0 or z_len > 0xFFFFFFFF then
+                    return ERR_INVAL
+                end
+                stored = z_len
+            else
+                // COMP_CORPHISH (3)
+                local tier: u32 = mi.corphish_tier as u32
+                if tier == 0 then
+                    tier = _CRPH_TIER_VICE_GRIP
+                end
+                if tier > _CRPH_TIER_ENDEAVOR then
+                    return ERR_INVAL
+                end
+                local facade: u32 = mi.corphish_facade as u32
+                if facade == 0 then
+                    facade = _corphish_auto_facade(o.pixel_format, tier)
+                else
+                    if tier <= 1 then
+                        return ERR_INVAL
+                    end
+                    if facade == (crph.FACADE_AUTO as u32) then
+                        if tier ~= _CRPH_TIER_ENDEAVOR then
+                            return ERR_INVAL
+                        end
+                    elseif facade > 10 then
+                        return ERR_INVAL
+                    end
+                end
+                local qlog: u32 = _corphish_qlog_for_mip(lay.total_bytes as u64)
+                local need: usize = crph.enc_scratch_size(tier, qlog)
+                if r.comp_scratch == nil or r.comp_cap < need then
+                    return ERR_INVAL
+                end
+                local ep: crph.CorphishEncParams
+                tmp = smem.zero(&ep as *u8, sizeof(crph.CorphishEncParams))
+                ep.src = mi.data as u64
+                ep.src_len = lay.total_bytes as usize
+                ep.dst = dst_mip as u64
+                ep.dst_cap = avail
+                ep.scratch = r.comp_scratch as u64
+                ep.scratch_len = r.comp_cap
+                ep.tier = tier
+                ep.effort = 0
+                ep.flags = crph.FLAG_FRAME_CHECKSUM as u32
+                ep.quantum_log = qlog
+                ep.facade_mode = facade
+                ep.lambda = 0
+                local c_len, c_ok = crph.compress(&ep)
+                if not c_ok or c_len == 0 or c_len > 0xFFFFFFFF then
+                    return ERR_NOSPC
+                end
+                stored = c_len
+            end
+
+            local d: MipDesc
+            d.data_off = cur
+            d.stored_bytes = stored as u32
+            d.uncompressed_bytes = lay.total_bytes
+            d.mip_level = mip_lvl
+            d.compression = mi.compression
+            d.flags = 0
+            d.row_pitch_bytes = lay.row_pitch_bytes
+            d.slice_pitch_bytes = lay.slice_pitch_bytes
+            d.mip_crc32c = crc32c.hash(dst_mip as *const u8, stored)
+
+            local desc_off: u64 = mip_table_off + i * (sizeof(MipDesc) as u64)
+            tmp = smem.copy(_ptr_mut_add(r.dst, desc_off), &d as *const u8, sizeof(MipDesc))
+
+            cur = cur + (stored as u64)
+            i = i + 1
+        end
+
+        h.file_bytes = cur
+        h.payload_bytes = cur - payload_off
+
+        // Compute BLAKE3-256 over [mip_table_off .. file_bytes)
+        local b3_ctx: *blake3.Blake3Ctx = r.b3_scratch as *blake3.Blake3Ctx
+        blake3.init(b3_ctx)
+        blake3.update(b3_ctx, _ptr_const_add(r.dst as *const u8, mip_table_off), (cur - mip_table_off) as usize)
+        blake3.finish(b3_ctx, &h.payload_blake3[0], 32)
+
+        // Compute header CRC32C over [0x00..0x78) || [0x7C..0x80)
+        h.header_crc32c = _compute_header_crc(&h)
+
+        tmp = smem.copy(r.dst, &h as *const u8, sizeof(Header))
+        r.out_bytes.* = cur as usize
+        return OK
+    end
+
+end
+
+// Backward-compatible umbrella region: emits decode + encode.
+region text
+	asm [=[	emit_once decode
+	emit_once encode]=]
+end

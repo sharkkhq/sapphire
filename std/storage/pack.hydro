@@ -1,0 +1,2065 @@
+// std/storage/pack.hydro — SPK1 Seekable Content-Addressed Archive (Validator, Lookup, Streaming Reader & Builder)
+// Pure freestanding (ptr, len) implementation: zero OS syscalls, zero heap allocations.
+
+module_version 1, 0, 0
+
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/corphish.hydro" as crph
+
+// ---- Error Codes ----
+export const OK:              i32 = 0
+export const ERR_INVAL:       i32 = -1
+export const ERR_CORRUPT:     i32 = -2
+export const ERR_NOT_FOUND:   i32 = -3
+export const ERR_NO_SPACE:    i32 = -4
+export const ERR_UNSUPPORTED: i32 = -5
+export const ERR_EXTERNAL:    i32 = -6
+
+// ---- Wire Constants ----
+export const MAGIC:               u32 = 0x314B5053 // "SPK1" LE
+export const VERSION:             u16 = 1
+
+export const PAGE_SHIFT_MIN:       u8 = 12          // 4 KiB
+export const PAGE_SHIFT_DEFAULT:   u8 = 14          // 16 KiB
+export const PAGE_SHIFT_MAX:       u8 = 16          // 64 KiB
+
+export const CHUNK_BYTES_MIN:      u32 = 4096
+export const CHUNK_BYTES_DEFAULT:  u32 = 65536
+export const CHUNK_BYTES_MAX:      u32 = 1048576
+
+// Codec identifiers
+export const COMP_NONE:            u8 = 0
+export const COMP_LZ4:             u8 = 1
+export const COMP_ZSTD:            u8 = 2
+export const COMP_CORPHISH:        u8 = 3
+
+// Header.flags
+export const F_CONTENT_DEDUP:      u32 = 1
+export const F_MMAP_ALIGNED:       u32 = 2
+export const F_HAS_TAIL_DIGEST:    u32 = 4
+export const F_HAS_EXTERNAL_REFS:  u32 = 8
+export const F_KNOWN_MASK:         u32 = 15
+
+// Entry.flags
+export const DIR_F_TOMBSTONE:      u32 = 1
+export const DIR_F_KNOWN_MASK:     u32 = 1
+export const TOMBSTONE_BLOB_INDEX: u32 = 0xFFFFFFFF
+
+// BlobEntry.flags
+export const BLOB_F_PAGE_ALIGNED:   u8 = 1
+export const BLOB_F_SEEKABLE_FRAME: u8 = 2
+export const BLOB_F_EXTERNAL:       u8 = 4
+export const BLOB_F_KNOWN_MASK:     u8 = 7
+
+// Scratch size constants (bytes, caller-owned)
+export const BLAKE3_CTX_BYTES:           usize = 1872
+export const LZ4_SCRATCH_BYTES:          usize = 4096
+export const ZSTD_DEC_SCRATCH_BYTES:     usize = 147456
+export const ZSTD_ENC_SCRATCH_BYTES:     usize = 163840
+export const CORPHISH_DEC_SCRATCH_64K:   usize = 163840
+export const CORPHISH_DEC_SCRATCH_BYTES: usize = 294912
+export const MAX_PATH_LEN:               usize = 65535
+
+const CRPH_TIER_VICE_GRIP: u8 = 4
+const CRPH_TIER_ENDEAVOR:  u8 = 6
+
+// ---- On-Disk Binary Structures (little-endian, layout=c) ----
+
+export struct Header
+    magic:          u32  // +0x00: MAGIC ("SPK1")
+    format_version: u16  // +0x04: 1
+    page_shift:     u8   // +0x06: [12..16] (default 14 = 16 KiB)
+    default_codec:  u8   // +0x07: COMP_*
+    flags:          u32  // +0x08: F_*
+    chunk_bytes:    u32  // +0x0C: power of 2 in [4096..1048576] (default 65536)
+    meta_off:       u64  // +0x10: page-aligned file offset to MetaHeader
+    meta_bytes:     u64  // +0x18: byte span of metadata section
+    payload_off:    u64  // +0x20: page-aligned file offset to payload arena
+    payload_bytes:  u64  // +0x28: byte span of payload arena
+    file_bytes:     u64  // +0x30: exact total .pack file size in bytes
+    dir_count:      u32  // +0x38: number of Entry records
+    header_crc32c:  u32  // +0x3C: Castagnoli CRC32C over [0x00..0x3C)
+end
+const assert(sizeof(Header) == 64)
+const assert(offsetof(Header, format_version) == 4)
+const assert(offsetof(Header, flags) == 8)
+const assert(offsetof(Header, meta_off) == 16)
+const assert(offsetof(Header, payload_off) == 32)
+const assert(offsetof(Header, file_bytes) == 48)
+const assert(offsetof(Header, dir_count) == 56)
+const assert(offsetof(Header, header_crc32c) == 60)
+
+export struct MetaHeader
+    dir_off:       u64  // +0x00: file offset to Entry[dir_count] (8-byte aligned)
+    blobs_off:     u64  // +0x08: file offset to BlobEntry[blob_count] (8-byte aligned)
+    chunks_off:    u64  // +0x10: file offset to ChunkDesc[chunk_count] (8-byte aligned)
+    strings_off:   u64  // +0x18: file offset to UTF-8 path string pool (8-byte aligned)
+    strings_bytes: u64  // +0x20: exact byte length of string pool
+    blob_count:    u32  // +0x28: deduplicated blob count
+    chunk_count:   u32  // +0x2C: total ChunkDesc count across all compressed blobs
+    pack_tier:     u16  // +0x30: caller-defined opaque priority tier
+    reserved0:     u16  // +0x32: must be 0
+    reserved1:     u32  // +0x34: must be 0
+    meta_crc32c:   u32  // +0x38: CRC32C over [meta_off..meta_off+meta_bytes) with [0x38..0x3C)=0
+    reserved2:     u32  // +0x3C: must be 0
+end
+const assert(sizeof(MetaHeader) == 64)
+const assert(offsetof(MetaHeader, blobs_off) == 8)
+const assert(offsetof(MetaHeader, chunks_off) == 16)
+const assert(offsetof(MetaHeader, strings_off) == 24)
+const assert(offsetof(MetaHeader, strings_bytes) == 32)
+const assert(offsetof(MetaHeader, blob_count) == 40)
+const assert(offsetof(MetaHeader, pack_tier) == 48)
+const assert(offsetof(MetaHeader, meta_crc32c) == 56)
+
+export struct Entry
+    path_hash64:      u64  // +0x00: LE first 8 B of BLAKE3-256(normalized path)
+    path_str_off:     u32  // +0x08: byte offset within strings pool
+    path_str_len:     u16  // +0x0C: exact UTF-8 path byte length (>= 1)
+    asset_magic_kind: u16  // +0x0E: caller-defined opaque asset kind tag
+    blob_index:       u32  // +0x10: index into BlobEntry[] (0xFFFFFFFF if tombstone)
+    flags:            u32  // +0x14: DIR_F_*
+end
+const assert(sizeof(Entry) == 24)
+const assert(offsetof(Entry, path_str_off) == 8)
+const assert(offsetof(Entry, path_str_len) == 12)
+const assert(offsetof(Entry, asset_magic_kind) == 14)
+const assert(offsetof(Entry, blob_index) == 16)
+const assert(offsetof(Entry, flags) == 20)
+
+export struct BlobEntry
+    blake3_256:    [32]u8 // +0x00: BLAKE3-256 of uncompressed payload bytes
+    logical_bytes: u64    // +0x20: exact uncompressed byte size
+    payload_off:   u64    // +0x28: file offset from byte 0 of .pack
+    stored_bytes:  u64    // +0x30: stored byte span on disk
+    first_chunk:   u32    // +0x38: start index in ChunkDesc[] (0 if chunk_count == 0)
+    chunk_count:   u32    // +0x3C: 0 for COMP_NONE; else ceil(logical_bytes / chunk_bytes)
+    codec:         u8     // +0x40: COMP_*
+    flags:         u8     // +0x41: BLOB_F_*
+    reserved0:     u16    // +0x42: must be 0
+    reserved1:     u32    // +0x44: must be 0
+end
+const assert(sizeof(BlobEntry) == 72)
+const assert(offsetof(BlobEntry, logical_bytes) == 32)
+const assert(offsetof(BlobEntry, payload_off) == 40)
+const assert(offsetof(BlobEntry, stored_bytes) == 48)
+const assert(offsetof(BlobEntry, first_chunk) == 56)
+const assert(offsetof(BlobEntry, chunk_count) == 60)
+const assert(offsetof(BlobEntry, codec) == 64)
+const assert(offsetof(BlobEntry, flags) == 65)
+
+export struct ChunkDesc
+    rel_off:      u64  // +0x00: byte offset relative to BlobEntry.payload_off
+    stored_bytes: u32  // +0x08: stored length on disk (== logical len means stored raw)
+    chunk_crc32c: u32  // +0x0C: CRC32C of stored chunk bytes
+end
+const assert(sizeof(ChunkDesc) == 16)
+const assert(offsetof(ChunkDesc, stored_bytes) == 8)
+const assert(offsetof(ChunkDesc, chunk_crc32c) == 12)
+
+// ---- Runtime Views & Request Structs ----
+
+export struct Reader
+    hdr:  Header     // +0x00 (64 B)
+    meta: MetaHeader // +0x40 (64 B)
+    data: *const u8     // +0x80 (8 B)
+    len:  usize         // +0x88 (8 B)
+end
+const assert(sizeof(Reader) == 144)
+
+export struct ReadRange
+    dir_idx:     u32
+    _pad0:       u32
+    off:         u64
+    dst:         *u8
+    len:         usize
+    scratch:     *u8
+    scratch_cap: usize
+end
+const assert(sizeof(ReadRange) == 48)
+
+export struct BuildConfig
+    out_buf:         *u8
+    out_cap:         usize
+    work_buf:        *u8
+    work_cap:        usize
+    max_entries:     u32
+    max_blobs:       u32
+    max_chunks:      u32
+    strings_cap:     u32
+    flags:           u32
+    chunk_bytes:     u32
+    pack_tier:       u16
+    page_shift:      u8
+    default_codec:   u8
+    corphish_tier:   u8
+    corphish_facade: u8
+    _pad0:           u16
+end
+const assert(sizeof(BuildConfig) == 64)
+
+export struct BuildAddReq
+    path:             *const u8
+    path_len:         usize
+    payload:          *const u8
+    payload_len:      usize
+    asset_magic_kind: u16
+    codec:            u8
+    align_page:       u8
+    corphish_tier:    u8
+    corphish_facade:  u8
+    blob_flags:       u8
+    _pad0:            u8
+end
+const assert(sizeof(BuildAddReq) == 40)
+
+export struct BuildExtReq
+    path:             *const u8
+    path_len:         usize
+    blake3_256:       *const u8 // 32-byte immutable BLAKE3-256 content hash
+    logical_bytes:    u64       // exact uncompressed asset length
+    asset_magic_kind: u16
+    _pad0:            [6]u8
+end
+const assert(sizeof(BuildExtReq) == 40)
+
+export struct Builder
+    out_buf:         *u8
+    out_cap:         usize
+    payload_off:     u64
+    payload_cur:     u64
+    dirs:            *Entry
+    blobs:           *BlobEntry
+    chunks:          *ChunkDesc
+    strings:         *u8
+    enc_scratch:     *u8
+    enc_cap:         usize
+    b3_ctx:          *u8
+    dir_count:       u32
+    dir_cap:         u32
+    blob_count:      u32
+    blob_cap:        u32
+    chunk_count:     u32
+    chunk_cap:       u32
+    strings_len:     u32
+    strings_cap:     u32
+    flags:           u32
+    chunk_bytes:     u32
+    pack_tier:       u16
+    page_shift:      u8
+    default_codec:   u8
+    corphish_tier:   u8
+    corphish_facade: u8
+    _pad0:           u16
+end
+const assert(sizeof(Builder) == 136)
+
+// ---- Internal Helpers ----
+
+region decode, exec
+
+	function _lower(b: u8): u8
+		if b >= 65 and b <= 90 then return b + 32 end
+		return b
+	end
+
+	function _has_basename(path: *const u8, len: usize, ext_len: usize): bool
+		if path == nil or len <= ext_len then return false end
+		local prev: u8 = path[len - ext_len - 1]
+		return prev ~= 47 and prev ~= 92
+	end
+
+	// Accepts preferred .pack and legacy .spk extensions (ASCII case-insensitive).
+	export function has_extension(path: *const u8, len: usize): bool
+		if _has_basename(path, len, 5) then
+			if path[len - 5] == 46 and _lower(path[len - 4]) == 112 and _lower(path[len - 3]) == 97 and _lower(path[len - 2]) == 99 and _lower(path[len - 1]) == 107 then
+				return true
+			end
+		end
+		if _has_basename(path, len, 4) then
+			if path[len - 4] == 46 and _lower(path[len - 3]) == 115 and _lower(path[len - 2]) == 112 and _lower(path[len - 1]) == 107 then
+				return true
+			end
+		end
+		return false
+	end
+
+export function corphish_qlog_for_chunk(chunk_bytes: u32): u32
+    if chunk_bytes <= 32768 then
+        return 15
+    elseif chunk_bytes <= 65536 then
+        return 16
+    elseif chunk_bytes <= 131072 then
+        return 17
+    elseif chunk_bytes <= 262144 then
+        return 18
+    elseif chunk_bytes <= 524288 then
+        return 19
+    end
+    return 20
+end
+
+export function corphish_dec_scratch(chunk_bytes: u32): usize
+    return crph.decompress_scratch_size(corphish_qlog_for_chunk(chunk_bytes))
+end
+
+function align_up(v: u64, align: u64): u64
+    local mask: u64 = align - 1
+    return (v + mask) & (~mask)
+end
+
+function range_ok(off: u64, len: u64, limit: u64): bool
+    if off > limit then
+        return false
+    end
+    if len > (limit - off) then
+        return false
+    end
+    return true
+end
+
+function ranges_disjoint(a_off: u64, a_len: u64, b_off: u64, b_len: u64): bool
+    local a_end: u64 = a_off + a_len
+    local b_end: u64 = b_off + b_len
+    if a_end <= b_off then
+        return true
+    end
+    if b_end <= a_off then
+        return true
+    end
+    return false
+end
+
+function read_u64_le(p: *const u8): u64
+    local v: u64 = 0
+    local _ = smem.copy((&v) as *u8, p, 8)
+    return v
+end
+
+function cmp_path_bytes(a: *const u8, a_len: usize, b: *const u8, b_len: usize): i64
+    local min_len: usize = a_len
+    if b_len < min_len then
+        min_len = b_len
+    end
+    if min_len > 0 then
+        local c: i64 = smem.cmp(a, b, min_len)
+        if c ~= 0 then
+            return c
+        end
+    end
+    if a_len < b_len then
+        return -1
+    end
+    if a_len > b_len then
+        return 1
+    end
+    return 0
+end
+
+// ---- Path Normalization & Hashing ----
+
+export function normalize_path(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, i32)
+    if src == nil or src_len == 0 or src_len > 65535 then
+        return 0, ERR_INVAL
+    end
+    if dst == nil or src_len > dst_cap then
+        return 0, ERR_NO_SPACE
+    end
+
+    local seg_start: usize = 0
+    local i: usize = 0
+    while i < src_len do
+        local ch: u8 = src[i]
+        if ch == 0 then
+            return 0, ERR_INVAL
+        end
+        if ch == 92 then // '\\' -> '/'
+            ch = 47
+        elseif ch >= 65 and ch <= 90 then // 'A'..'Z' -> 'a'..'z'
+            ch = ch + 32
+        end
+
+        if ch == 47 then // '/'
+            // Reject leading '/', empty segment '//'
+            local seg_len: usize = i - seg_start
+            if seg_len == 0 then
+                return 0, ERR_INVAL
+            end
+            // Reject "." and ".."
+            if seg_len == 1 and dst[seg_start] == 46 then
+                return 0, ERR_INVAL
+            end
+            if seg_len == 2 and dst[seg_start] == 46 and dst[seg_start + 1] == 46 then
+                return 0, ERR_INVAL
+            end
+            dst[i] = 47
+            seg_start = i + 1
+        else
+            dst[i] = ch
+        end
+        i = i + 1
+    end
+
+    // Reject trailing '/' and final "." or ".."
+    local tail_len: usize = src_len - seg_start
+    if tail_len == 0 then
+        return 0, ERR_INVAL
+    end
+    if tail_len == 1 and dst[seg_start] == 46 then
+        return 0, ERR_INVAL
+    end
+    if tail_len == 2 and dst[seg_start] == 46 and dst[seg_start + 1] == 46 then
+        return 0, ERR_INVAL
+    end
+
+    return src_len, OK
+end
+
+export function path_is_normalized(src: *const u8, src_len: usize): bool
+    if src == nil or src_len == 0 or src_len > MAX_PATH_LEN then
+        return false
+    end
+    local seg_len: usize = 0
+    local seg_dots: usize = 0
+    local i: usize = 0
+    while i < src_len do
+        local ch: u8 = src[i]
+        if ch == 0 or ch == 92 then
+            return false
+        end
+        if ch >= 65 and ch <= 90 then
+            return false
+        end
+        if ch == 47 then
+            if seg_len == 0 then
+                return false
+            end
+            if seg_len == 1 and seg_dots == 1 then
+                return false
+            end
+            if seg_len == 2 and seg_dots == 2 then
+                return false
+            end
+            seg_len = 0
+            seg_dots = 0
+        else
+            if ch == 46 and seg_dots == seg_len then
+                seg_dots = seg_dots + 1
+            end
+            seg_len = seg_len + 1
+        end
+        i = i + 1
+    end
+    if seg_len == 0 then
+        return false
+    end
+    if seg_len == 1 and seg_dots == 1 then
+        return false
+    end
+    if seg_len == 2 and seg_dots == 2 then
+        return false
+    end
+    return true
+end
+
+export function norm_hash64(src: *const u8, src_len: usize): (u64, i32)
+    if src == nil or src_len == 0 or src_len > MAX_PATH_LEN then
+        return 0, ERR_INVAL
+    end
+    local ctx: blake3.Blake3Ctx
+    blake3.init(&ctx)
+    local chunk: [128]u8
+    local clen: usize = 0
+    local seg_len: usize = 0
+    local seg_dots: usize = 0
+    local i: usize = 0
+    while i < src_len do
+        local ch: u8 = src[i]
+        if ch == 0 then
+            return 0, ERR_INVAL
+        end
+        if ch == 92 then
+            ch = 47
+        elseif ch >= 65 and ch <= 90 then
+            ch = ch + 32
+        end
+        if ch == 47 then
+            if seg_len == 0 then
+                return 0, ERR_INVAL
+            end
+            if seg_len == 1 and seg_dots == 1 then
+                return 0, ERR_INVAL
+            end
+            if seg_len == 2 and seg_dots == 2 then
+                return 0, ERR_INVAL
+            end
+            seg_len = 0
+            seg_dots = 0
+        else
+            if ch == 46 and seg_dots == seg_len then
+                seg_dots = seg_dots + 1
+            end
+            seg_len = seg_len + 1
+        end
+        chunk[clen] = ch
+        clen = clen + 1
+        if clen == 128 then
+            blake3.update(&ctx, (&chunk[0]) as *const u8, 128)
+            clen = 0
+        end
+        i = i + 1
+    end
+    if seg_len == 0 then
+        return 0, ERR_INVAL
+    end
+    if seg_len == 1 and seg_dots == 1 then
+        return 0, ERR_INVAL
+    end
+    if seg_len == 2 and seg_dots == 2 then
+        return 0, ERR_INVAL
+    end
+    if clen > 0 then
+        blake3.update(&ctx, (&chunk[0]) as *const u8, clen)
+    end
+    local digest: [32]u8
+    blake3.finish(&ctx, (&digest[0]) as *u8, 32)
+    return read_u64_le((&digest[0]) as *const u8), OK
+end
+
+export function path_eq_norm(raw: *const u8, norm: *const u8, len: usize): bool
+    local i: usize = 0
+    while i < len do
+        local ch: u8 = raw[i]
+        if ch == 92 then
+            ch = 47
+        elseif ch >= 65 and ch <= 90 then
+            ch = ch + 32
+        end
+        if ch ~= norm[i] then
+            return false
+        end
+        i = i + 1
+    end
+    return true
+end
+
+export function path_hash64_ctx(norm_path: *const u8, norm_len: usize, b3_scratch: *u8): u64
+    local digest: [32]u8
+    local ctx: *blake3.Blake3Ctx = b3_scratch as *blake3.Blake3Ctx
+    blake3.init(ctx)
+    blake3.update(ctx, norm_path, norm_len)
+    blake3.finish(ctx, (&digest[0]) as *u8, 32)
+    return read_u64_le((&digest[0]) as *const u8)
+end
+
+export function path_hash64(norm_path: *const u8, norm_len: usize): u64
+    local digest: [32]u8
+    blake3.hash(norm_path, norm_len, (&digest[0]) as *u8, 32)
+    return read_u64_le((&digest[0]) as *const u8)
+end
+
+// ---- Snapshot-Before-Validate ----
+
+function compute_meta_crc32c(data: *const u8, meta: *const MetaHeader, meta_off: u64, meta_bytes: u64): u32
+    local mptr: *const u8 = meta as *const u8
+    local z4: u32 = 0
+    local c: u32 = crc32c.update(0, mptr, 56)
+    c = crc32c.update(c, (&z4) as *const u8, 4)
+    c = crc32c.update(c, ((mptr as usize) + 60) as *const u8, 4)
+    if meta_bytes > 64 then
+        local tail_ptr: *const u8 = ((data as usize) + ((meta_off + 64) as usize)) as *const u8
+        c = crc32c.update(c, tail_ptr, (meta_bytes - 64) as usize)
+    end
+    return c
+end
+
+function validate_dir_and_blobs(data: *const u8, hdr: *const Header, meta: *const MetaHeader, payload_end: u64, b3_scratch: *u8): i32
+    local page_size: u64 = (1 as u64) << (hdr.page_shift as u64)
+    local strings_base: usize = (data as usize) + (meta.strings_off as usize)
+    local dir_base: usize = (data as usize) + (meta.dir_off as usize)
+    local prev_hash: u64 = 0
+    local prev_off: u32 = 0
+    local prev_len: u16 = 0
+    local i: u32 = 0
+    while i < hdr.dir_count do
+        local e: Entry
+        local ep: *const u8 = (dir_base + ((i as usize) * sizeof(Entry))) as *const u8
+        local _ = smem.copy((&e) as *u8, ep, sizeof(Entry))
+
+        if (e.flags & (~DIR_F_KNOWN_MASK)) ~= 0 then
+            return ERR_INVAL
+        end
+        if e.path_str_len == 0 then
+            return ERR_INVAL
+        end
+        if not range_ok(e.path_str_off as u64, e.path_str_len as u64, meta.strings_bytes) then
+            return ERR_INVAL
+        end
+        local p_cur: *const u8 = (strings_base + (e.path_str_off as usize)) as *const u8
+        if not path_is_normalized(p_cur, e.path_str_len as usize) then
+            return ERR_INVAL
+        end
+        if path_hash64_ctx(p_cur, e.path_str_len as usize, b3_scratch) ~= e.path_hash64 then
+            return ERR_INVAL
+        end
+        if i > 0 then
+            if e.path_hash64 < prev_hash then
+                return ERR_INVAL
+            end
+            if e.path_hash64 == prev_hash then
+                local p_prev: *const u8 = (strings_base + (prev_off as usize)) as *const u8
+                if cmp_path_bytes(p_prev, prev_len as usize, p_cur, e.path_str_len as usize) >= 0 then
+                    return ERR_INVAL
+                end
+            end
+        end
+        prev_hash = e.path_hash64
+        prev_off = e.path_str_off
+        prev_len = e.path_str_len
+
+        if (e.flags & DIR_F_TOMBSTONE) ~= 0 then
+            if e.blob_index ~= TOMBSTONE_BLOB_INDEX then
+                return ERR_INVAL
+            end
+        else
+            if e.blob_index >= meta.blob_count then
+                return ERR_INVAL
+            end
+        end
+        i = i + 1
+    end
+
+    local blobs_base: usize = (data as usize) + (meta.blobs_off as usize)
+    local chunks_base: usize = (data as usize) + (meta.chunks_off as usize)
+    local chunk_sz: u64 = hdr.chunk_bytes as u64
+    local bi: u32 = 0
+    while bi < meta.blob_count do
+        local b: BlobEntry
+        local bp: *const u8 = (blobs_base + ((bi as usize) * sizeof(BlobEntry))) as *const u8
+        local _ = smem.copy((&b) as *u8, bp, sizeof(BlobEntry))
+
+        if b.codec > COMP_CORPHISH then
+            return ERR_INVAL
+        end
+        if (b.flags & (~BLOB_F_KNOWN_MASK)) ~= 0 then
+            return ERR_INVAL
+        end
+        if (b.flags & BLOB_F_SEEKABLE_FRAME) ~= 0 and b.codec ~= COMP_CORPHISH then
+            return ERR_INVAL
+        end
+        if b.reserved0 ~= 0 or b.reserved1 ~= 0 then
+            return ERR_INVAL
+        end
+        if (b.flags & BLOB_F_EXTERNAL) ~= 0 then
+            if (hdr.flags & F_HAS_EXTERNAL_REFS) == 0 then
+                return ERR_INVAL
+            end
+            if b.flags ~= BLOB_F_EXTERNAL or b.codec ~= COMP_NONE then
+                return ERR_INVAL
+            end
+            if b.payload_off ~= 0 or b.stored_bytes ~= 0 or b.first_chunk ~= 0 or b.chunk_count ~= 0 then
+                return ERR_INVAL
+            end
+            bi = bi + 1
+            continue
+        end
+        if b.payload_off < hdr.payload_off then
+            return ERR_INVAL
+        end
+        if not range_ok(b.payload_off, b.stored_bytes, payload_end) then
+            return ERR_INVAL
+        end
+        if (b.flags & BLOB_F_PAGE_ALIGNED) ~= 0 then
+            if (b.payload_off & (page_size - 1)) ~= 0 then
+                return ERR_INVAL
+            end
+        end
+
+        if b.codec == COMP_NONE then
+            if b.chunk_count ~= 0 or b.first_chunk ~= 0 then
+                return ERR_INVAL
+            end
+            if b.stored_bytes ~= b.logical_bytes then
+                return ERR_INVAL
+            end
+        elseif (b.flags & BLOB_F_SEEKABLE_FRAME) ~= 0 then
+            if b.logical_bytes == 0 then
+                if b.chunk_count ~= 0 or b.first_chunk ~= 0 or b.stored_bytes ~= 0 then
+                    return ERR_INVAL
+                end
+            else
+                if b.chunk_count ~= 1 then
+                    return ERR_INVAL
+                end
+                if not range_ok(b.first_chunk as u64, 1, meta.chunk_count as u64) then
+                    return ERR_INVAL
+                end
+                local c: ChunkDesc
+                local cidx: usize = b.first_chunk as usize
+                local cp: *const u8 = (chunks_base + (cidx * sizeof(ChunkDesc))) as *const u8
+                local _ = smem.copy((&c) as *u8, cp, sizeof(ChunkDesc))
+                if c.rel_off ~= 0 or (c.stored_bytes as u64) ~= b.stored_bytes then
+                    return ERR_INVAL
+                end
+            end
+        else
+            local exp_chunks: u64 = 0
+            if b.logical_bytes > 0 then
+                exp_chunks = ((b.logical_bytes - 1) / chunk_sz) + 1
+            end
+            if (b.chunk_count as u64) ~= exp_chunks then
+                return ERR_INVAL
+            end
+            if b.chunk_count == 0 and b.first_chunk ~= 0 then
+                return ERR_INVAL
+            end
+            if not range_ok(b.first_chunk as u64, b.chunk_count as u64, meta.chunk_count as u64) then
+                return ERR_INVAL
+            end
+            local ci: u32 = 0
+            while ci < b.chunk_count do
+                local c: ChunkDesc
+                local cidx: usize = (b.first_chunk + ci) as usize
+                local cp: *const u8 = (chunks_base + (cidx * sizeof(ChunkDesc))) as *const u8
+                local _ = smem.copy((&c) as *u8, cp, sizeof(ChunkDesc))
+                if not range_ok(c.rel_off, c.stored_bytes as u64, b.stored_bytes) then
+                    return ERR_INVAL
+                end
+                ci = ci + 1
+            end
+        end
+        bi = bi + 1
+    end
+
+    return OK
+end
+
+export function validate(data: *const u8, len: usize, out_arch: *Reader, scratch: *u8, scratch_cap: usize): i32
+    if data == nil or out_arch == nil or len < sizeof(Header) then
+        return ERR_INVAL
+    end
+
+    // Snapshot Header
+    local hdr: Header
+    local _ = smem.copy((&hdr) as *u8, data, sizeof(Header))
+
+    if hdr.magic ~= MAGIC then
+        return ERR_INVAL
+    end
+    if hdr.format_version ~= VERSION then
+        return ERR_INVAL
+    end
+    if hdr.page_shift < PAGE_SHIFT_MIN or hdr.page_shift > PAGE_SHIFT_MAX then
+        return ERR_INVAL
+    end
+    if hdr.default_codec > COMP_CORPHISH then
+        return ERR_INVAL
+    end
+    if (hdr.flags & (~F_KNOWN_MASK)) ~= 0 then
+        return ERR_INVAL
+    end
+    if hdr.chunk_bytes < CHUNK_BYTES_MIN or hdr.chunk_bytes > CHUNK_BYTES_MAX then
+        return ERR_INVAL
+    end
+    if (hdr.chunk_bytes & (hdr.chunk_bytes - 1)) ~= 0 then
+        return ERR_INVAL
+    end
+    if hdr.file_bytes ~= (len as u64) then
+        return ERR_INVAL
+    end
+
+    local page_size: u64 = (1 as u64) << (hdr.page_shift as u64)
+    if hdr.file_bytes < page_size then
+        return ERR_INVAL
+    end
+
+    // Verify header_crc32c over [0x00..0x3C)
+    local hcrc: u32 = crc32c.hash((&hdr) as *const u8, 60)
+    if hcrc ~= hdr.header_crc32c then
+        return ERR_CORRUPT
+    end
+
+    local data_end: u64 = hdr.file_bytes
+    if (hdr.flags & F_HAS_TAIL_DIGEST) ~= 0 then
+        if hdr.file_bytes < (page_size + 32) then
+            return ERR_INVAL
+        end
+        data_end = hdr.file_bytes - 32
+    end
+
+    // Verify payload & meta section bounds, page alignment, and strict disjointness
+    if hdr.payload_off < page_size or (hdr.payload_off & (page_size - 1)) ~= 0 then
+        return ERR_INVAL
+    end
+    if not range_ok(hdr.payload_off, hdr.payload_bytes, data_end) then
+        return ERR_INVAL
+    end
+    if hdr.meta_off < page_size or (hdr.meta_off & (page_size - 1)) ~= 0 then
+        return ERR_INVAL
+    end
+    if hdr.meta_bytes < (sizeof(MetaHeader) as u64) then
+        return ERR_INVAL
+    end
+    if not range_ok(hdr.meta_off, hdr.meta_bytes, data_end) then
+        return ERR_INVAL
+    end
+    if not ranges_disjoint(hdr.payload_off, hdr.payload_bytes, hdr.meta_off, hdr.meta_bytes) then
+        return ERR_INVAL
+    end
+
+    // Snapshot MetaHeader
+    local meta: MetaHeader
+    local meta_ptr: *const u8 = ((data as usize) + (hdr.meta_off as usize)) as *const u8
+    _ = smem.copy((&meta) as *u8, meta_ptr, sizeof(MetaHeader))
+
+    if meta.reserved0 ~= 0 or meta.reserved1 ~= 0 or meta.reserved2 ~= 0 then
+        return ERR_INVAL
+    end
+
+    // Verify meta_crc32c
+    local mcrc: u32 = compute_meta_crc32c(data, &meta, hdr.meta_off, hdr.meta_bytes)
+    if mcrc ~= meta.meta_crc32c then
+        return ERR_CORRUPT
+    end
+
+    // Verify metadata sub-tables are 8-byte aligned, in [meta_off+64, meta_end], and pairwise disjoint
+    local meta_body: u64 = hdr.meta_off + (sizeof(MetaHeader) as u64)
+    local meta_end: u64 = hdr.meta_off + hdr.meta_bytes
+
+    local dir_bytes: u64 = (hdr.dir_count as u64) * (sizeof(Entry) as u64)
+    local blobs_bytes: u64 = (meta.blob_count as u64) * (sizeof(BlobEntry) as u64)
+    local chunks_bytes: u64 = (meta.chunk_count as u64) * (sizeof(ChunkDesc) as u64)
+
+    if meta.dir_off < meta_body or (meta.dir_off & 7) ~= 0 or not range_ok(meta.dir_off, dir_bytes, meta_end) then
+        return ERR_INVAL
+    end
+    if meta.blobs_off < meta_body or (meta.blobs_off & 7) ~= 0 or not range_ok(meta.blobs_off, blobs_bytes, meta_end) then
+        return ERR_INVAL
+    end
+    if meta.chunks_off < meta_body or (meta.chunks_off & 7) ~= 0 or not range_ok(meta.chunks_off, chunks_bytes, meta_end) then
+        return ERR_INVAL
+    end
+    if meta.strings_off < meta_body or (meta.strings_off & 7) ~= 0 or not range_ok(meta.strings_off, meta.strings_bytes, meta_end) then
+        return ERR_INVAL
+    end
+    if not ranges_disjoint(meta.dir_off, dir_bytes, meta.blobs_off, blobs_bytes) then
+        return ERR_INVAL
+    end
+    if not ranges_disjoint(meta.dir_off, dir_bytes, meta.chunks_off, chunks_bytes) then
+        return ERR_INVAL
+    end
+    if not ranges_disjoint(meta.dir_off, dir_bytes, meta.strings_off, meta.strings_bytes) then
+        return ERR_INVAL
+    end
+    if not ranges_disjoint(meta.blobs_off, blobs_bytes, meta.chunks_off, chunks_bytes) then
+        return ERR_INVAL
+    end
+    if not ranges_disjoint(meta.blobs_off, blobs_bytes, meta.strings_off, meta.strings_bytes) then
+        return ERR_INVAL
+    end
+    if not ranges_disjoint(meta.chunks_off, chunks_bytes, meta.strings_off, meta.strings_bytes) then
+        return ERR_INVAL
+    end
+
+    if hdr.dir_count > 0 or (hdr.flags & F_HAS_TAIL_DIGEST) ~= 0 then
+        if scratch == nil or scratch_cap < BLAKE3_CTX_BYTES then
+            return ERR_NO_SPACE
+        end
+    end
+
+    local payload_end: u64 = hdr.payload_off + hdr.payload_bytes
+    local verr: i32 = validate_dir_and_blobs(data, &hdr, &meta, payload_end, scratch)
+    if verr ~= OK then
+        return verr
+    end
+
+    // Optional tail BLAKE3-256 verification
+    if (hdr.flags & F_HAS_TAIL_DIGEST) ~= 0 then
+        local digest: [32]u8
+        local ctx: *blake3.Blake3Ctx = scratch as *blake3.Blake3Ctx
+        blake3.init(ctx)
+        blake3.update(ctx, data, data_end as usize)
+        blake3.finish(ctx, (&digest[0]) as *u8, 32)
+        local tail_ptr: *const u8 = ((data as usize) + (data_end as usize)) as *const u8
+        if not smem.eq((&digest[0]) as *const u8, tail_ptr, 32) then
+            return ERR_CORRUPT
+        end
+    end
+
+    // Populate validated Reader view
+    _ = smem.copy((&out_arch.hdr) as *u8, (&hdr) as *const u8, sizeof(Header))
+    _ = smem.copy((&out_arch.meta) as *u8, (&meta) as *const u8, sizeof(MetaHeader))
+    out_arch.data = data
+    out_arch.len = len
+    return OK
+end
+
+// ---- Accessors, Lookup & Streaming Read ----
+
+export function get_dir(arch: *const Reader, dir_idx: u32, out_dir: *Entry): i32
+    if arch == nil or out_dir == nil or dir_idx >= arch.hdr.dir_count then
+        return ERR_INVAL
+    end
+    local p: *const u8 = ((arch.data as usize) + (arch.meta.dir_off as usize) + ((dir_idx as usize) * sizeof(Entry))) as *const u8
+    local _ = smem.copy(out_dir as *u8, p, sizeof(Entry))
+    return OK
+end
+
+export function get_blob(arch: *const Reader, blob_idx: u32, out_blob: *BlobEntry): i32
+    if arch == nil or out_blob == nil or blob_idx >= arch.meta.blob_count then
+        return ERR_INVAL
+    end
+    local p: *const u8 = ((arch.data as usize) + (arch.meta.blobs_off as usize) + ((blob_idx as usize) * sizeof(BlobEntry))) as *const u8
+    local _ = smem.copy(out_blob as *u8, p, sizeof(BlobEntry))
+    return OK
+end
+
+export function find(arch: *const Reader, path: *const u8, path_len: usize, out_dir_idx: *u32): i32
+    if arch == nil or out_dir_idx == nil then
+        return ERR_INVAL
+    end
+    local h, nerr = norm_hash64(path, path_len)
+    if nerr ~= OK then
+        return nerr
+    end
+
+    local count: u32 = arch.hdr.dir_count
+    if count == 0 then
+        return ERR_NOT_FOUND
+    end
+
+    local dir_base: usize = (arch.data as usize) + (arch.meta.dir_off as usize)
+    local strings_base: usize = (arch.data as usize) + (arch.meta.strings_off as usize)
+
+    // Lower-bound binary search for first entry with path_hash64 >= h
+    local lo: u32 = 0
+    local hi: u32 = count
+    while lo < hi do
+        local mid: u32 = lo + ((hi - lo) >> 1)
+        local mp: *const u8 = (dir_base + ((mid as usize) * sizeof(Entry))) as *const u8
+        local mh: u64 = read_u64_le(mp)
+        if mh < h then
+            lo = mid + 1
+        else
+            hi = mid
+        end
+    end
+
+    // Scan forward across any hash collisions
+    local idx: u32 = lo
+    while idx < count do
+        local e: Entry
+        local ep: *const u8 = (dir_base + ((idx as usize) * sizeof(Entry))) as *const u8
+        local _ = smem.copy((&e) as *u8, ep, sizeof(Entry))
+        if e.path_hash64 ~= h then
+            break
+        end
+        if (e.path_str_len as usize) == path_len then
+            local sp: *const u8 = (strings_base + (e.path_str_off as usize)) as *const u8
+            if path_eq_norm(path, sp, path_len) then
+                out_dir_idx.* = idx
+                return OK
+            end
+        end
+        idx = idx + 1
+    end
+
+    return ERR_NOT_FOUND
+end
+
+export function find_blob_by_blake3(arch: *const Reader, hash32: *const u8, out_blob_idx: *u32): i32
+    if arch == nil or arch.data == nil or hash32 == nil or out_blob_idx == nil then
+        return ERR_INVAL
+    end
+    local count: u32 = arch.meta.blob_count
+    local blobs_base: usize = (arch.data as usize) + (arch.meta.blobs_off as usize)
+    local bi: u32 = 0
+    while bi < count do
+        local b: BlobEntry
+        local bp: *const u8 = (blobs_base + ((bi as usize) * sizeof(BlobEntry))) as *const u8
+        local _ = smem.copy((&b) as *u8, bp, sizeof(BlobEntry))
+        if (b.flags & BLOB_F_EXTERNAL) == 0 and smem.eq((&b.blake3_256[0]) as *const u8, hash32, 32) then
+            out_blob_idx.* = bi
+            return OK
+        end
+        bi = bi + 1
+    end
+    return ERR_NOT_FOUND
+end
+
+export function slice_raw(arch: *const Reader, dir_idx: u32, out_ptr: **const u8, out_len: *usize): i32
+    if arch == nil or out_ptr == nil or out_len == nil then
+        return ERR_INVAL
+    end
+    local d: Entry
+    local derr: i32 = get_dir(arch, dir_idx, &d)
+    if derr ~= OK then
+        return derr
+    end
+    if (d.flags & DIR_F_TOMBSTONE) ~= 0 then
+        return ERR_NOT_FOUND
+    end
+    local b: BlobEntry
+    local berr: i32 = get_blob(arch, d.blob_index, &b)
+    if berr ~= OK then
+        return berr
+    end
+    if (b.flags & BLOB_F_EXTERNAL) ~= 0 then
+        return ERR_EXTERNAL
+    end
+    if b.codec ~= COMP_NONE then
+        return ERR_UNSUPPORTED
+    end
+    out_ptr.* = ((arch.data as usize) + (b.payload_off as usize)) as *const u8
+    out_len.* = b.logical_bytes as usize
+    return OK
+end
+
+function _read_blob_range_inner(arch: *const Reader, b: *const BlobEntry, req: *const ReadRange): i32
+    if (b.flags & BLOB_F_EXTERNAL) ~= 0 then
+        return ERR_EXTERNAL
+    end
+    if not range_ok(req.off, req.len as u64, b.logical_bytes) then
+        return ERR_INVAL
+    end
+    if req.len == 0 then
+        return OK
+    end
+    if req.dst == nil then
+        return ERR_INVAL
+    end
+
+    // Fast path: COMP_NONE
+    if b.codec == COMP_NONE then
+        local src_p: *const u8 = ((arch.data as usize) + ((b.payload_off + req.off) as usize)) as *const u8
+        local _ = smem.copy(req.dst, src_p, req.len)
+        return OK
+    end
+
+    local chunks_base: usize = (arch.data as usize) + (arch.meta.chunks_off as usize)
+    local blob_base: usize = (arch.data as usize) + (b.payload_off as usize)
+    local dst_cur: usize = req.dst as usize
+    local rem: usize = req.len
+    local cur_off: u64 = req.off
+
+    // Single-frame seekable CRPH path (O(1) quantum random access via SEEK table)
+    if b.codec == COMP_CORPHISH and (b.flags & BLOB_F_SEEKABLE_FRAME) ~= 0 then
+        local desc: ChunkDesc
+        local cp: *const u8 = (chunks_base + ((b.first_chunk as usize) * sizeof(ChunkDesc))) as *const u8
+        local _ = smem.copy((&desc) as *u8, cp, sizeof(ChunkDesc))
+
+        local stored_ptr: *const u8 = (blob_base + (desc.rel_off as usize)) as *const u8
+        local ccrc: u32 = crc32c.hash(stored_ptr, desc.stored_bytes as usize)
+        if ccrc ~= desc.chunk_crc32c then
+            return ERR_CORRUPT
+        end
+
+        if (desc.stored_bytes as u64) == b.logical_bytes then
+            local raw_p: *const u8 = ((stored_ptr as usize) + (req.off as usize)) as *const u8
+            local _r = smem.copy(req.dst, raw_p, req.len)
+            return OK
+        end
+
+        local fh: crph.FrameHeader
+        if not crph.frame_info(stored_ptr, desc.stored_bytes as usize, &fh) then
+            return ERR_CORRUPT
+        end
+        if fh.uncompressed_size ~= b.logical_bytes then
+            return ERR_CORRUPT
+        end
+        local req_flags: u8 = (crph.FLAG_SEEK_TABLE as u8) | (crph.FLAG_INDEPENDENT as u8)
+        if (fh.flags & req_flags) ~= req_flags then
+            return ERR_CORRUPT
+        end
+
+        local qlog: u32 = fh.quantum_log as u32
+        local dec_need: usize = crph.decompress_scratch_size(qlog)
+        if dec_need == 0 then
+            return ERR_CORRUPT
+        end
+        local qsize: u64 = (1 as u64) << (qlog as u64)
+        local qbuf_aligned: usize = align_up(qsize, 8) as usize
+        if req.scratch == nil or req.scratch_cap < (qbuf_aligned + dec_need) then
+            return ERR_NO_SPACE
+        end
+
+        local q0: u64 = req.off / qsize
+        local q1: u64 = (req.off + (req.len as u64) - 1) / qsize
+        if q1 > 0xFFFFFFFF then
+            return ERR_CORRUPT
+        end
+        local qi: u64 = q0
+        while qi <= q1 do
+            local dp: crph.CorphishDecParams
+            dp.src = stored_ptr as u64
+            dp.src_len = desc.stored_bytes as usize
+            dp.dst = req.scratch as u64
+            dp.dst_cap = qsize as usize
+            dp.scratch = ((req.scratch as usize) + qbuf_aligned) as u64
+            dp.scratch_len = dec_need
+
+            local dec_len, dok = crph.decompress_quantum(&dp, qi as u32)
+            local q_start: u64 = qi * qsize
+            local q_exp: u64 = b.logical_bytes - q_start
+            if q_exp > qsize then
+                q_exp = qsize
+            end
+            if (not dok) or (dec_len as u64) ~= q_exp then
+                return ERR_CORRUPT
+            end
+
+            local in_q_off: usize = (cur_off - q_start) as usize
+            local take: usize = (q_exp as usize) - in_q_off
+            if take > rem then
+                take = rem
+            end
+            local dec_p: *const u8 = ((req.scratch as usize) + in_q_off) as *const u8
+            local _d = smem.copy(dst_cur as *u8, dec_p, take)
+
+            dst_cur = dst_cur + take
+            cur_off = cur_off + (take as u64)
+            rem = rem - take
+            qi = qi + 1
+        end
+        return OK
+    end
+
+    // Compressed chunk streaming path (LZ4, ZSTD, or chunked CORPHISH)
+    local chunk_sz: u64 = arch.hdr.chunk_bytes as u64
+    local cbuf_aligned: usize = align_up(chunk_sz, 8) as usize
+    local need_scratch: usize = chunk_sz as usize
+    if b.codec == COMP_ZSTD then
+        need_scratch = cbuf_aligned + ZSTD_DEC_SCRATCH_BYTES
+    end
+    if req.scratch == nil or req.scratch_cap < need_scratch then
+        return ERR_NO_SPACE
+    end
+
+    local c0: u64 = req.off / chunk_sz
+    local c1: u64 = (req.off + (req.len as u64) - 1) / chunk_sz
+
+    local ci: u64 = c0
+    while ci <= c1 do
+        local desc: ChunkDesc
+        local cidx: usize = (b.first_chunk as usize) + (ci as usize)
+        local cp: *const u8 = (chunks_base + (cidx * sizeof(ChunkDesc))) as *const u8
+        local _ = smem.copy((&desc) as *u8, cp, sizeof(ChunkDesc))
+
+        local chunk_start: u64 = ci * chunk_sz
+        local chunk_log: u64 = b.logical_bytes - chunk_start
+        if chunk_log > chunk_sz then
+            chunk_log = chunk_sz
+        end
+
+        local stored_ptr: *const u8 = (blob_base + (desc.rel_off as usize)) as *const u8
+        local ccrc: u32 = crc32c.hash(stored_ptr, desc.stored_bytes as usize)
+        if ccrc ~= desc.chunk_crc32c then
+            return ERR_CORRUPT
+        end
+
+        local in_chunk_off: usize = (cur_off - chunk_start) as usize
+        local take: usize = (chunk_log as usize) - in_chunk_off
+        if take > rem then
+            take = rem
+        end
+
+        if (desc.stored_bytes as u64) == chunk_log then
+            // Raw uncompressed chunk
+            local raw_p: *const u8 = ((stored_ptr as usize) + in_chunk_off) as *const u8
+            local _ = smem.copy(dst_cur as *u8, raw_p, take)
+        elseif b.codec == COMP_LZ4 then
+            local dec_len, ok = lz4.decompress(stored_ptr, desc.stored_bytes as usize, req.scratch, chunk_log as usize)
+            if (not ok) or (dec_len as u64) ~= chunk_log then
+                return ERR_CORRUPT
+            end
+            local dec_p: *const u8 = ((req.scratch as usize) + in_chunk_off) as *const u8
+            local _ = smem.copy(dst_cur as *u8, dec_p, take)
+        elseif b.codec == COMP_ZSTD then
+            local zscratch: *u8 = ((req.scratch as usize) + cbuf_aligned) as *u8
+            local dec_len, zerr = zstd.decompress(stored_ptr, desc.stored_bytes as usize, req.scratch, chunk_log as usize, zscratch)
+            if zerr ~= 0 or (dec_len as u64) ~= chunk_log then
+                return ERR_CORRUPT
+            end
+            local dec_p: *const u8 = ((req.scratch as usize) + in_chunk_off) as *const u8
+            local _ = smem.copy(dst_cur as *u8, dec_p, take)
+        elseif b.codec == COMP_CORPHISH then
+            local fh: crph.FrameHeader
+            if not crph.frame_info(stored_ptr, desc.stored_bytes as usize, &fh) then
+                return ERR_CORRUPT
+            end
+            if fh.uncompressed_size ~= chunk_log then
+                return ERR_CORRUPT
+            end
+            local dec_need: usize = crph.decompress_scratch_size(fh.quantum_log as u32)
+            if dec_need == 0 then
+                return ERR_CORRUPT
+            end
+            if req.scratch_cap < (cbuf_aligned + dec_need) then
+                return ERR_NO_SPACE
+            end
+            local dp: crph.CorphishDecParams
+            dp.src = stored_ptr as u64
+            dp.src_len = desc.stored_bytes as usize
+            dp.dst = req.scratch as u64
+            dp.dst_cap = chunk_log as usize
+            dp.scratch = ((req.scratch as usize) + cbuf_aligned) as u64
+            dp.scratch_len = dec_need
+            local dec_len, dok = crph.decompress(&dp)
+            if (not dok) or (dec_len as u64) ~= chunk_log then
+                return ERR_CORRUPT
+            end
+            local dec_p: *const u8 = ((req.scratch as usize) + in_chunk_off) as *const u8
+            local _ = smem.copy(dst_cur as *u8, dec_p, take)
+        else
+            return ERR_UNSUPPORTED
+        end
+
+        dst_cur = dst_cur + take
+        cur_off = cur_off + (take as u64)
+        rem = rem - take
+        ci = ci + 1
+    end
+
+    return OK
+end
+
+export function read_blob_range(arch: *const Reader, blob_idx: u32, req: *const ReadRange): i32
+    if arch == nil or req == nil then
+        return ERR_INVAL
+    end
+    local b: BlobEntry
+    local berr: i32 = get_blob(arch, blob_idx, &b)
+    if berr ~= OK then
+        return berr
+    end
+    return _read_blob_range_inner(arch, &b, req)
+end
+
+export function read_scratch_bytes(codec: u32, chunk_bytes: u32): usize
+    local cb: u64 = chunk_bytes as u64
+    if cb == 0 then
+        cb = CHUNK_BYTES_DEFAULT as u64
+    end
+    local cb_al: u64 = (cb + 7) & (~(7 as u64))
+    local b3_min: u64 = BLAKE3_CTX_BYTES as u64
+    if codec == (COMP_ZSTD as u32) then
+        return (cb_al + (ZSTD_DEC_SCRATCH_BYTES as u64)) as usize
+    elseif codec == (COMP_CORPHISH as u32) then
+        local c_scr: u64 = corphish_dec_scratch(cb as u32) as u64
+        return (cb_al + c_scr) as usize
+    elseif codec == (COMP_LZ4 as u32) then
+        if cb_al > b3_min then
+            return cb_al as usize
+        end
+        return b3_min as usize
+    end
+    return b3_min as usize
+end
+
+export function read_range(arch: *const Reader, req: *const ReadRange): i32
+    if arch == nil or req == nil then
+        return ERR_INVAL
+    end
+    local d: Entry
+    local derr: i32 = get_dir(arch, req.dir_idx, &d)
+    if derr ~= OK then
+        return derr
+    end
+    if (d.flags & DIR_F_TOMBSTONE) ~= 0 then
+        return ERR_NOT_FOUND
+    end
+    local b: BlobEntry
+    local berr: i32 = get_blob(arch, d.blob_index, &b)
+    if berr ~= OK then
+        return berr
+    end
+    return _read_blob_range_inner(arch, &b, req)
+end
+
+end
+
+// ---- Deterministic SPK1 Builder ----
+
+region encode, exec
+	asm [=[	emit_once decode]=]
+
+export function corphish_enc_scratch(tier: u32, chunk_bytes: u32): usize
+    local t: u32 = tier
+    if t == 0 then
+        t = CRPH_TIER_VICE_GRIP as u32
+    end
+    return crph.enc_scratch_size(t, corphish_qlog_for_chunk(chunk_bytes))
+end
+
+function _corphish_pair_ok(tier: u32, facade: u32): bool
+    if tier > (CRPH_TIER_ENDEAVOR as u32) then
+        return false
+    end
+    if tier <= 1 then
+        return facade == 0
+    end
+    if tier == (CRPH_TIER_ENDEAVOR as u32) then
+        return facade <= 10 or facade == (crph.FACADE_AUTO as u32)
+    end
+    return facade <= 10
+end
+
+export function build_init(b: *Builder, cfg: *const BuildConfig): i32
+    if b == nil or cfg == nil or cfg.out_buf == nil or cfg.work_buf == nil then
+        return ERR_INVAL
+    end
+    if cfg.page_shift < PAGE_SHIFT_MIN or cfg.page_shift > PAGE_SHIFT_MAX then
+        return ERR_INVAL
+    end
+    if cfg.default_codec > COMP_CORPHISH then
+        return ERR_INVAL
+    end
+    local init_tier: u32 = cfg.corphish_tier as u32
+    if init_tier == 0 then
+        init_tier = CRPH_TIER_VICE_GRIP as u32
+    end
+    if not _corphish_pair_ok(init_tier, cfg.corphish_facade as u32) then
+        return ERR_INVAL
+    end
+    if (cfg.flags & (~F_KNOWN_MASK)) ~= 0 then
+        return ERR_INVAL
+    end
+    if cfg.chunk_bytes < CHUNK_BYTES_MIN or cfg.chunk_bytes > CHUNK_BYTES_MAX then
+        return ERR_INVAL
+    end
+    if (cfg.chunk_bytes & (cfg.chunk_bytes - 1)) ~= 0 then
+        return ERR_INVAL
+    end
+
+    local page_size: u64 = (1 as u64) << (cfg.page_shift as u64)
+    if (cfg.out_cap as u64) < page_size then
+        return ERR_NO_SPACE
+    end
+
+    // Partition caller workspace using overflow-safe relative offset accounting (all 8-byte aligned)
+    local wbase: usize = cfg.work_buf as usize
+    local wcap: u64 = cfg.work_cap as u64
+    local used: u64 = ((8 - ((wbase as u64) & 7)) & 7)
+    if used > wcap then
+        return ERR_NO_SPACE
+    end
+
+    local dirs_sz: u64 = align_up((cfg.max_entries as u64) * (sizeof(Entry) as u64), 8)
+    if dirs_sz > (wcap - used) then return ERR_NO_SPACE end
+    local dirs_off: u64 = used
+    used = used + dirs_sz
+
+    local blobs_sz: u64 = align_up((cfg.max_blobs as u64) * (sizeof(BlobEntry) as u64), 8)
+    if blobs_sz > (wcap - used) then return ERR_NO_SPACE end
+    local blobs_off: u64 = used
+    used = used + blobs_sz
+
+    local chunks_sz: u64 = align_up((cfg.max_chunks as u64) * (sizeof(ChunkDesc) as u64), 8)
+    if chunks_sz > (wcap - used) then return ERR_NO_SPACE end
+    local chunks_off: u64 = used
+    used = used + chunks_sz
+
+    local strings_sz: u64 = align_up(cfg.strings_cap as u64, 8)
+    if strings_sz > (wcap - used) then return ERR_NO_SPACE end
+    local strings_off: u64 = used
+    used = used + strings_sz
+
+    local b3_sz: u64 = align_up(BLAKE3_CTX_BYTES as u64, 8)
+    if b3_sz > (wcap - used) then return ERR_NO_SPACE end
+    local b3_off: u64 = used
+    used = used + b3_sz
+
+    local _ = smem.zero(b as *u8, sizeof(Builder))
+    _ = smem.zero(cfg.out_buf, page_size as usize)
+
+    b.out_buf = cfg.out_buf
+    b.out_cap = cfg.out_cap
+    b.payload_off = page_size
+    b.payload_cur = page_size
+    b.dirs = (wbase + (dirs_off as usize)) as *Entry
+    b.blobs = (wbase + (blobs_off as usize)) as *BlobEntry
+    b.chunks = (wbase + (chunks_off as usize)) as *ChunkDesc
+    b.strings = (wbase + (strings_off as usize)) as *u8
+    b.b3_ctx = (wbase + (b3_off as usize)) as *u8
+    b.enc_scratch = (wbase + (used as usize)) as *u8
+    b.enc_cap = (wcap - used) as usize
+    b.dir_cap = cfg.max_entries
+    b.blob_cap = cfg.max_blobs
+    b.chunk_cap = cfg.max_chunks
+    b.strings_cap = cfg.strings_cap
+    b.flags = cfg.flags
+    b.chunk_bytes = cfg.chunk_bytes
+    b.pack_tier = cfg.pack_tier
+    b.page_shift = cfg.page_shift
+    b.default_codec = cfg.default_codec
+    b.corphish_tier = cfg.corphish_tier
+    b.corphish_facade = cfg.corphish_facade
+    return OK
+end
+
+function builder_has_path(b: *const Builder, h: u64, norm: *const u8, norm_len: usize): bool
+    local i: u32 = 0
+    while i < b.dir_count do
+        local e: Entry
+        local ep: *const u8 = ((b.dirs as usize) + ((i as usize) * sizeof(Entry))) as *const u8
+        local _ = smem.copy((&e) as *u8, ep, sizeof(Entry))
+        if e.path_hash64 == h and (e.path_str_len as usize) == norm_len then
+            local sp: *const u8 = ((b.strings as usize) + (e.path_str_off as usize)) as *const u8
+            if smem.eq(sp, norm, norm_len) then
+                return true
+            end
+        end
+        i = i + 1
+    end
+    return false
+end
+
+function builder_find_dedup_blob(b: *const Builder, digest: *const u8, logical_bytes: u64, codec: u8, need_page_mask: u64, seekable_flag: u8): (u32, bool)
+    local i: u32 = 0
+    while i < b.blob_count do
+        local be: BlobEntry
+        local bp: *const u8 = ((b.blobs as usize) + ((i as usize) * sizeof(BlobEntry))) as *const u8
+        local _ = smem.copy((&be) as *u8, bp, sizeof(BlobEntry))
+        if (be.flags & BLOB_F_EXTERNAL) == 0 and be.logical_bytes == logical_bytes and be.codec == codec and (be.flags & BLOB_F_SEEKABLE_FRAME) == seekable_flag and smem.eq((&be.blake3_256[0]) as *const u8, digest, 32) then
+            if need_page_mask == 0 or ((be.flags & BLOB_F_PAGE_ALIGNED) ~= 0 and (be.payload_off & need_page_mask) == 0) then
+                return i, true
+            end
+        end
+        i = i + 1
+    end
+    return 0, false
+end
+
+function builder_rollback(b: *Builder, orig_payload_cur: u64, orig_chunk_count: u32, orig_blob_count: u32, orig_strings_len: u32)
+    b.payload_cur = orig_payload_cur
+    b.chunk_count = orig_chunk_count
+    b.blob_count = orig_blob_count
+    b.strings_len = orig_strings_len
+end
+
+export function build_add(b: *Builder, req: *const BuildAddReq): i32
+    if b == nil or req == nil then
+        return ERR_INVAL
+    end
+    if req.payload_len > 0 and req.payload == nil then
+        return ERR_INVAL
+    end
+    if req.codec > COMP_CORPHISH then
+        return ERR_INVAL
+    end
+    if (req.blob_flags & (~BLOB_F_SEEKABLE_FRAME)) ~= 0 then
+        return ERR_INVAL
+    end
+    local want_seekable: bool = (req.blob_flags & BLOB_F_SEEKABLE_FRAME) ~= 0
+    if want_seekable and req.codec ~= COMP_CORPHISH then
+        return ERR_INVAL
+    end
+    local crph_tier: u32 = req.corphish_tier as u32
+    local crph_facade: u32 = req.corphish_facade as u32
+    if crph_tier == 0 then
+        crph_tier = b.corphish_tier as u32
+        if crph_facade == 0 then
+            crph_facade = b.corphish_facade as u32
+        end
+    end
+    if crph_tier == 0 then
+        crph_tier = CRPH_TIER_VICE_GRIP as u32
+    end
+    if not _corphish_pair_ok(crph_tier, crph_facade) then
+        return ERR_INVAL
+    end
+    if b.dir_count >= b.dir_cap then
+        return ERR_NO_SPACE
+    end
+
+    local orig_payload_cur: u64 = b.payload_cur
+    local orig_chunk_count: u32 = b.chunk_count
+    local orig_blob_count: u32 = b.blob_count
+    local orig_strings_len: u32 = b.strings_len
+
+    // Normalize directly into remaining string pool arena (supports full 1..65535-byte paths)
+    local str_off: u32 = b.strings_len
+    local str_dst: *u8 = ((b.strings as usize) + (str_off as usize)) as *u8
+    local str_rem: usize = (b.strings_cap - b.strings_len) as usize
+    local norm_len, nerr = normalize_path(req.path, req.path_len, str_dst, str_rem)
+    if nerr ~= OK then
+        return nerr
+    end
+
+    local phash: u64 = path_hash64_ctx(str_dst as *const u8, norm_len, b.b3_ctx)
+    if builder_has_path(b, phash, str_dst as *const u8, norm_len) then
+        return ERR_INVAL
+    end
+
+    // Compute content BLAKE3-256 of uncompressed payload
+    local digest: [32]u8
+    local ctx: *blake3.Blake3Ctx = b.b3_ctx as *blake3.Blake3Ctx
+    blake3.init(ctx)
+    if req.payload_len > 0 then
+        blake3.update(ctx, req.payload, req.payload_len)
+    end
+    blake3.finish(ctx, (&digest[0]) as *u8, 32)
+
+    local page_size: u64 = (1 as u64) << (b.page_shift as u64)
+    local need_align: bool = (req.align_page ~= 0) or (req.codec == COMP_NONE and (b.flags & F_MMAP_ALIGNED) ~= 0)
+    local need_page_mask: u64 = 0
+    if need_align then
+        need_page_mask = page_size - 1
+    end
+
+    local seekable_flag: u8 = 0
+    if want_seekable then
+        seekable_flag = BLOB_F_SEEKABLE_FRAME
+    end
+
+    local blob_idx: u32 = 0
+    local reused: bool = false
+    if (b.flags & F_CONTENT_DEDUP) ~= 0 then
+        local found_idx, found_ok = builder_find_dedup_blob(b, (&digest[0]) as *const u8, req.payload_len as u64, req.codec, need_page_mask, seekable_flag)
+        blob_idx = found_idx
+        reused = found_ok
+    end
+
+    if not reused then
+        if b.blob_count >= b.blob_cap then
+            return ERR_NO_SPACE
+        end
+
+        local bflags: u8 = 0
+        if need_align then
+            local aligned: u64 = align_up(b.payload_cur, page_size)
+            if aligned > (b.out_cap as u64) then
+                builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                return ERR_NO_SPACE
+            end
+            if aligned > b.payload_cur then
+                local pad_p: *u8 = ((b.out_buf as usize) + (b.payload_cur as usize)) as *u8
+                local _ = smem.zero(pad_p, (aligned - b.payload_cur) as usize)
+                b.payload_cur = aligned
+            end
+            bflags = BLOB_F_PAGE_ALIGNED
+        end
+
+        local blob_off: u64 = b.payload_cur
+        local first_chunk: u32 = 0
+        local chunk_cnt: u32 = 0
+
+        if req.codec == COMP_NONE then
+            if not range_ok(b.payload_cur, req.payload_len as u64, b.out_cap as u64) then
+                builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                return ERR_NO_SPACE
+            end
+            if req.payload_len > 0 then
+                local dst_p: *u8 = ((b.out_buf as usize) + (b.payload_cur as usize)) as *u8
+                local _ = smem.copy(dst_p, req.payload, req.payload_len)
+                b.payload_cur = b.payload_cur + (req.payload_len as u64)
+            end
+        elseif req.codec == COMP_CORPHISH and want_seekable then
+            bflags = bflags | BLOB_F_SEEKABLE_FRAME
+            if req.payload_len > 0 then
+                if b.chunk_count >= b.chunk_cap then
+                    builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                    return ERR_NO_SPACE
+                end
+                local qlog: u32 = corphish_qlog_for_chunk(b.chunk_bytes)
+                local enc_need: usize = crph.enc_scratch_size(crph_tier, qlog)
+                if b.enc_cap < enc_need then
+                    builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                    return ERR_NO_SPACE
+                end
+                local cdst: *u8 = ((b.out_buf as usize) + (b.payload_cur as usize)) as *u8
+                local avail: usize = (b.out_cap as usize) - (b.payload_cur as usize)
+                if avail < req.payload_len then
+                    builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                    return ERR_NO_SPACE
+                end
+
+                local stored: usize = 0
+                local comp_ok: bool = false
+                local ep: crph.CorphishEncParams
+                ep.src = req.payload as u64
+                ep.src_len = req.payload_len
+                ep.dst = cdst as u64
+                ep.dst_cap = avail
+                ep.scratch = b.enc_scratch as u64
+                ep.scratch_len = b.enc_cap
+                ep.tier = crph_tier
+                ep.effort = 0
+                ep.flags = (crph.FLAG_SEEK_TABLE | crph.FLAG_INDEPENDENT) as u32
+                ep.quantum_log = qlog
+                ep.facade_mode = crph_facade
+                ep.lambda = 0
+                local cl, cok = crph.compress(&ep)
+                if cok and cl < req.payload_len and (cl as u64) <= 0xFFFFFFFF then
+                    stored = cl
+                    comp_ok = true
+                end
+
+                if not comp_ok then
+                    if (req.payload_len as u64) > 0xFFFFFFFF then
+                        builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                        return ERR_INVAL
+                    end
+                    local _ = smem.copy(cdst, req.payload, req.payload_len)
+                    stored = req.payload_len
+                end
+
+                first_chunk = b.chunk_count
+                local desc: ChunkDesc
+                desc.rel_off = 0
+                desc.stored_bytes = stored as u32
+                desc.chunk_crc32c = crc32c.hash(cdst as *const u8, stored)
+                local dp: *u8 = ((b.chunks as usize) + ((b.chunk_count as usize) * sizeof(ChunkDesc))) as *u8
+                local _ = smem.copy(dp, (&desc) as *const u8, sizeof(ChunkDesc))
+
+                b.chunk_count = b.chunk_count + 1
+                chunk_cnt = 1
+                b.payload_cur = b.payload_cur + (stored as u64)
+            end
+        else
+            if req.payload_len > 0 then
+                first_chunk = b.chunk_count
+            end
+            local chunk_sz: usize = b.chunk_bytes as usize
+            local off: usize = 0
+            while off < req.payload_len do
+                if b.chunk_count >= b.chunk_cap then
+                    builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                    return ERR_NO_SPACE
+                end
+                local clen: usize = req.payload_len - off
+                if clen > chunk_sz then
+                    clen = chunk_sz
+                end
+                local csrc: *const u8 = ((req.payload as usize) + off) as *const u8
+                local cdst: *u8 = ((b.out_buf as usize) + (b.payload_cur as usize)) as *u8
+                local avail: usize = (b.out_cap as usize) - (b.payload_cur as usize)
+                if avail < clen then
+                    builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                    return ERR_NO_SPACE
+                end
+
+                local stored: usize = 0
+                local comp_ok: bool = false
+                if req.codec == COMP_LZ4 then
+                    if b.enc_cap < LZ4_SCRATCH_BYTES then
+                        builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                        return ERR_NO_SPACE
+                    end
+                    local cbound: usize = lz4.compress_bound(clen)
+                    if avail >= cbound then
+                        local lcfg: lz4.Lz4CompressConfig
+                        lcfg.src = csrc as u64
+                        lcfg.src_len = clen as u64
+                        lcfg.dst = cdst as u64
+                        lcfg.dst_cap = avail as u64
+                        lcfg.scratch = b.enc_scratch as u64
+                        local cl, lok = lz4.compress_cfg(&lcfg)
+                        if lok and cl < clen then
+                            stored = cl
+                            comp_ok = true
+                        end
+                    end
+                elseif req.codec == COMP_ZSTD then
+                    if b.enc_cap < ZSTD_ENC_SCRATCH_BYTES then
+                        builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                        return ERR_NO_SPACE
+                    end
+                    local zbound: usize = zstd.compress_bound(clen)
+                    if avail >= zbound then
+                        local zl, zerr = zstd.compress(csrc, clen, cdst, avail, b.enc_scratch)
+                        if zerr == 0 and zl < clen then
+                            stored = zl
+                            comp_ok = true
+                        end
+                    end
+                elseif req.codec == COMP_CORPHISH then
+                    local qlog: u32 = corphish_qlog_for_chunk(b.chunk_bytes)
+                    local enc_need: usize = crph.enc_scratch_size(crph_tier, qlog)
+                    if b.enc_cap < enc_need then
+                        builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                        return ERR_NO_SPACE
+                    end
+                    local ep: crph.CorphishEncParams
+                    ep.src = csrc as u64
+                    ep.src_len = clen
+                    ep.dst = cdst as u64
+                    ep.dst_cap = avail
+                    ep.scratch = b.enc_scratch as u64
+                    ep.scratch_len = b.enc_cap
+                    ep.tier = crph_tier
+                    ep.effort = 0
+                    ep.flags = crph.FLAG_FRAME_CHECKSUM as u32
+                    ep.quantum_log = qlog
+                    ep.facade_mode = crph_facade
+                    ep.lambda = 0
+                    local cl, cok = crph.compress(&ep)
+                    if cok and cl < clen then
+                        stored = cl
+                        comp_ok = true
+                    end
+                end
+
+                if not comp_ok then
+                    local _ = smem.copy(cdst, csrc, clen)
+                    stored = clen
+                end
+
+                local desc: ChunkDesc
+                desc.rel_off = b.payload_cur - blob_off
+                desc.stored_bytes = stored as u32
+                desc.chunk_crc32c = crc32c.hash(cdst as *const u8, stored)
+                local dp: *u8 = ((b.chunks as usize) + ((b.chunk_count as usize) * sizeof(ChunkDesc))) as *u8
+                local _ = smem.copy(dp, (&desc) as *const u8, sizeof(ChunkDesc))
+
+                b.chunk_count = b.chunk_count + 1
+                chunk_cnt = chunk_cnt + 1
+                b.payload_cur = b.payload_cur + (stored as u64)
+                off = off + clen
+            end
+        end
+
+        local be: BlobEntry
+        local _z1 = smem.zero((&be) as *u8, sizeof(BlobEntry))
+        _z1 = smem.copy((&be.blake3_256[0]) as *u8, (&digest[0]) as *const u8, 32)
+        be.logical_bytes = req.payload_len as u64
+        be.payload_off = blob_off
+        be.stored_bytes = b.payload_cur - blob_off
+        be.first_chunk = first_chunk
+        be.chunk_count = chunk_cnt
+        be.codec = req.codec
+        be.flags = bflags
+
+        blob_idx = b.blob_count
+        local bp: *u8 = ((b.blobs as usize) + ((blob_idx as usize) * sizeof(BlobEntry))) as *u8
+        _z1 = smem.copy(bp, (&be) as *const u8, sizeof(BlobEntry))
+        b.blob_count = b.blob_count + 1
+    end
+
+    // Commit normalized path string and Entry
+    b.strings_len = b.strings_len + (norm_len as u32)
+
+    local de: Entry
+    de.path_hash64 = phash
+    de.path_str_off = str_off
+    de.path_str_len = norm_len as u16
+    de.asset_magic_kind = req.asset_magic_kind
+    de.blob_index = blob_idx
+    de.flags = 0
+    local dep: *u8 = ((b.dirs as usize) + ((b.dir_count as usize) * sizeof(Entry))) as *u8
+    local _z2 = smem.copy(dep, (&de) as *const u8, sizeof(Entry))
+    b.dir_count = b.dir_count + 1
+    return OK
+end
+
+export function build_add_tombstone(b: *Builder, path: *const u8, path_len: usize): i32
+    if b == nil then
+        return ERR_INVAL
+    end
+    if b.dir_count >= b.dir_cap then
+        return ERR_NO_SPACE
+    end
+
+    local str_off: u32 = b.strings_len
+    local str_dst: *u8 = ((b.strings as usize) + (str_off as usize)) as *u8
+    local str_rem: usize = (b.strings_cap - b.strings_len) as usize
+    local norm_len, nerr = normalize_path(path, path_len, str_dst, str_rem)
+    if nerr ~= OK then
+        return nerr
+    end
+
+    local phash: u64 = path_hash64_ctx(str_dst as *const u8, norm_len, b.b3_ctx)
+    if builder_has_path(b, phash, str_dst as *const u8, norm_len) then
+        return ERR_INVAL
+    end
+
+    b.strings_len = b.strings_len + (norm_len as u32)
+
+    local de: Entry
+    de.path_hash64 = phash
+    de.path_str_off = str_off
+    de.path_str_len = norm_len as u16
+    de.asset_magic_kind = 0
+    de.blob_index = TOMBSTONE_BLOB_INDEX
+    de.flags = DIR_F_TOMBSTONE
+    local dep: *u8 = ((b.dirs as usize) + ((b.dir_count as usize) * sizeof(Entry))) as *u8
+    local _ = smem.copy(dep, (&de) as *const u8, sizeof(Entry))
+    b.dir_count = b.dir_count + 1
+    return OK
+end
+
+function builder_find_ext_blob(b: *const Builder, digest: *const u8, logical_bytes: u64): (u32, bool)
+    local i: u32 = 0
+    while i < b.blob_count do
+        local be: BlobEntry
+        local bp: *const u8 = ((b.blobs as usize) + ((i as usize) * sizeof(BlobEntry))) as *const u8
+        local _ = smem.copy((&be) as *u8, bp, sizeof(BlobEntry))
+        if (be.flags & BLOB_F_EXTERNAL) ~= 0 and be.logical_bytes == logical_bytes and smem.eq((&be.blake3_256[0]) as *const u8, digest, 32) then
+            return i, true
+        end
+        i = i + 1
+    end
+    return 0, false
+end
+
+export function build_add_external(b: *Builder, req: *const BuildExtReq): i32
+    if b == nil or req == nil or req.blake3_256 == nil then
+        return ERR_INVAL
+    end
+    if b.dir_count >= b.dir_cap then
+        return ERR_NO_SPACE
+    end
+
+    local str_off: u32 = b.strings_len
+    local str_dst: *u8 = ((b.strings as usize) + (str_off as usize)) as *u8
+    local str_rem: usize = (b.strings_cap - b.strings_len) as usize
+    local norm_len, nerr = normalize_path(req.path, req.path_len, str_dst, str_rem)
+    if nerr ~= OK then
+        return nerr
+    end
+
+    local phash: u64 = path_hash64_ctx(str_dst as *const u8, norm_len, b.b3_ctx)
+    if builder_has_path(b, phash, str_dst as *const u8, norm_len) then
+        return ERR_INVAL
+    end
+
+    local blob_idx: u32 = 0
+    local reused: bool = false
+    if (b.flags & F_CONTENT_DEDUP) ~= 0 then
+        local di, dfound = builder_find_ext_blob(b, req.blake3_256, req.logical_bytes)
+        if dfound then
+            blob_idx = di
+            reused = true
+        end
+    end
+
+    if not reused then
+        if b.blob_count >= b.blob_cap then
+            return ERR_NO_SPACE
+        end
+        local be: BlobEntry
+        local _z = smem.zero((&be) as *u8, sizeof(BlobEntry))
+        _z = smem.copy((&be.blake3_256[0]) as *u8, req.blake3_256, 32)
+        be.logical_bytes = req.logical_bytes
+        be.payload_off = 0
+        be.stored_bytes = 0
+        be.first_chunk = 0
+        be.chunk_count = 0
+        be.codec = COMP_NONE
+        be.flags = BLOB_F_EXTERNAL
+        local bep: *u8 = ((b.blobs as usize) + ((b.blob_count as usize) * sizeof(BlobEntry))) as *u8
+        _z = smem.copy(bep, (&be) as *const u8, sizeof(BlobEntry))
+        blob_idx = b.blob_count
+        b.blob_count = b.blob_count + 1
+    end
+
+    b.flags = b.flags | F_HAS_EXTERNAL_REFS
+    b.strings_len = b.strings_len + (norm_len as u32)
+
+    local de: Entry
+    de.path_hash64 = phash
+    de.path_str_off = str_off
+    de.path_str_len = norm_len as u16
+    de.asset_magic_kind = req.asset_magic_kind
+    de.blob_index = blob_idx
+    de.flags = 0
+    local dep: *u8 = ((b.dirs as usize) + ((b.dir_count as usize) * sizeof(Entry))) as *u8
+    local _ = smem.copy(dep, (&de) as *const u8, sizeof(Entry))
+    b.dir_count = b.dir_count + 1
+    return OK
+end
+
+function dir_entry_less(b: *const Builder, a: *const Entry, c: *const Entry): bool
+    if a.path_hash64 < c.path_hash64 then
+        return true
+    end
+    if a.path_hash64 > c.path_hash64 then
+        return false
+    end
+    local pa: *const u8 = ((b.strings as usize) + (a.path_str_off as usize)) as *const u8
+    local pc: *const u8 = ((b.strings as usize) + (c.path_str_off as usize)) as *const u8
+    return cmp_path_bytes(pa, a.path_str_len as usize, pc, c.path_str_len as usize) < 0
+end
+
+function sift_down_dirs(b: *Builder, root_in: u32, count: u32)
+    local root: u32 = root_in
+    while true do
+        local left: u32 = (root << 1) + 1
+        if left >= count then
+            break
+        end
+        local swap_idx: u32 = root
+        local e_swap: Entry
+        local e_left: Entry
+        local p_swap: *u8 = ((b.dirs as usize) + ((swap_idx as usize) * sizeof(Entry))) as *u8
+        local p_left: *u8 = ((b.dirs as usize) + ((left as usize) * sizeof(Entry))) as *u8
+        local _s = smem.copy((&e_swap) as *u8, p_swap as *const u8, sizeof(Entry))
+        _s = smem.copy((&e_left) as *u8, p_left as *const u8, sizeof(Entry))
+        if dir_entry_less(b, &e_swap, &e_left) then
+            swap_idx = left
+            _s = smem.copy((&e_swap) as *u8, (&e_left) as *const u8, sizeof(Entry))
+        end
+        local right: u32 = left + 1
+        if right < count then
+            local e_right: Entry
+            local p_right: *u8 = ((b.dirs as usize) + ((right as usize) * sizeof(Entry))) as *u8
+            _s = smem.copy((&e_right) as *u8, p_right as *const u8, sizeof(Entry))
+            if dir_entry_less(b, &e_swap, &e_right) then
+                swap_idx = right
+            end
+        end
+        if swap_idx == root then
+            break
+        end
+        local p_root: *u8 = ((b.dirs as usize) + ((root as usize) * sizeof(Entry))) as *u8
+        local p_best: *u8 = ((b.dirs as usize) + ((swap_idx as usize) * sizeof(Entry))) as *u8
+        local tmp_r: Entry
+        local tmp_b: Entry
+        _s = smem.copy((&tmp_r) as *u8, p_root as *const u8, sizeof(Entry))
+        _s = smem.copy((&tmp_b) as *u8, p_best as *const u8, sizeof(Entry))
+        _s = smem.copy(p_root, (&tmp_b) as *const u8, sizeof(Entry))
+        _s = smem.copy(p_best, (&tmp_r) as *const u8, sizeof(Entry))
+        root = swap_idx
+    end
+end
+
+function sort_builder_dirs(b: *Builder)
+    // In-place O(N log N) heapsort (zero recursion, zero extra memory)
+    local n: u32 = b.dir_count
+    if n < 2 then
+        return
+    end
+    local i: u32 = n >> 1
+    while i > 0 do
+        i = i - 1
+        sift_down_dirs(b, i, n)
+    end
+    local end_idx: u32 = n - 1
+    while end_idx > 0 do
+        local p0: *u8 = b.dirs as *u8
+        local pe: *u8 = ((b.dirs as usize) + ((end_idx as usize) * sizeof(Entry))) as *u8
+        local t0: Entry
+        local te: Entry
+        local _h = smem.copy((&t0) as *u8, p0 as *const u8, sizeof(Entry))
+        _h = smem.copy((&te) as *u8, pe as *const u8, sizeof(Entry))
+        _h = smem.copy(p0, (&te) as *const u8, sizeof(Entry))
+        _h = smem.copy(pe, (&t0) as *const u8, sizeof(Entry))
+        sift_down_dirs(b, 0, end_idx)
+        end_idx = end_idx - 1
+    end
+end
+
+export function build_finish(b: *Builder, out_file_bytes: *usize): i32
+    if b == nil or out_file_bytes == nil then
+        return ERR_INVAL
+    end
+
+    sort_builder_dirs(b)
+
+    local page_size: u64 = (1 as u64) << (b.page_shift as u64)
+    local payload_bytes: u64 = b.payload_cur - b.payload_off
+    local meta_off: u64 = align_up(b.payload_cur, page_size)
+
+    local dir_bytes: u64 = (b.dir_count as u64) * (sizeof(Entry) as u64)
+    local blobs_bytes: u64 = (b.blob_count as u64) * (sizeof(BlobEntry) as u64)
+    local chunks_bytes: u64 = (b.chunk_count as u64) * (sizeof(ChunkDesc) as u64)
+    local strings_padded: u64 = align_up(b.strings_len as u64, 8)
+
+    local dir_off: u64 = meta_off + (sizeof(MetaHeader) as u64)
+    local blobs_off: u64 = dir_off + dir_bytes
+    local chunks_off: u64 = blobs_off + blobs_bytes
+    local strings_off: u64 = chunks_off + chunks_bytes
+    local meta_end: u64 = strings_off + strings_padded
+    local meta_bytes: u64 = meta_end - meta_off
+
+    local file_bytes: u64 = meta_end
+    if (b.flags & F_HAS_TAIL_DIGEST) ~= 0 then
+        file_bytes = meta_end + 32
+    end
+    if file_bytes > (b.out_cap as u64) then
+        return ERR_NO_SPACE
+    end
+
+    // Zero pad between payload_cur and meta_off
+    if meta_off > b.payload_cur then
+        local pad_p: *u8 = ((b.out_buf as usize) + (b.payload_cur as usize)) as *u8
+        local _ = smem.zero(pad_p, (meta_off - b.payload_cur) as usize)
+    end
+
+    // Copy metadata tables
+    if dir_bytes > 0 then
+        local d_dst: *u8 = ((b.out_buf as usize) + (dir_off as usize)) as *u8
+        local _ = smem.copy(d_dst, b.dirs as *const u8, dir_bytes as usize)
+    end
+    if blobs_bytes > 0 then
+        local b_dst: *u8 = ((b.out_buf as usize) + (blobs_off as usize)) as *u8
+        local _ = smem.copy(b_dst, b.blobs as *const u8, blobs_bytes as usize)
+    end
+    if chunks_bytes > 0 then
+        local c_dst: *u8 = ((b.out_buf as usize) + (chunks_off as usize)) as *u8
+        local _ = smem.copy(c_dst, b.chunks as *const u8, chunks_bytes as usize)
+    end
+    if strings_padded > 0 then
+        local s_dst: *u8 = ((b.out_buf as usize) + (strings_off as usize)) as *u8
+        local _ = smem.zero(s_dst, strings_padded as usize)
+        if b.strings_len > 0 then
+            local _ = smem.copy(s_dst, b.strings as *const u8, b.strings_len as usize)
+        end
+    end
+
+    // Build MetaHeader and compute meta_crc32c
+    local meta: MetaHeader
+    local _m = smem.zero((&meta) as *u8, sizeof(MetaHeader))
+    meta.dir_off = dir_off
+    meta.blobs_off = blobs_off
+    meta.chunks_off = chunks_off
+    meta.strings_off = strings_off
+    meta.strings_bytes = b.strings_len as u64
+    meta.blob_count = b.blob_count
+    meta.chunk_count = b.chunk_count
+    meta.pack_tier = b.pack_tier
+    meta.meta_crc32c = compute_meta_crc32c(b.out_buf as *const u8, &meta, meta_off, meta_bytes)
+    local m_dst: *u8 = ((b.out_buf as usize) + (meta_off as usize)) as *u8
+    _m = smem.copy(m_dst, (&meta) as *const u8, sizeof(MetaHeader))
+
+    // Build Header and compute header_crc32c
+    local hdr: Header
+    _m = smem.zero((&hdr) as *u8, sizeof(Header))
+    hdr.magic = MAGIC
+    hdr.format_version = VERSION
+    hdr.page_shift = b.page_shift
+    hdr.default_codec = b.default_codec
+    hdr.flags = b.flags
+    hdr.chunk_bytes = b.chunk_bytes
+    hdr.meta_off = meta_off
+    hdr.meta_bytes = meta_bytes
+    hdr.payload_off = b.payload_off
+    hdr.payload_bytes = payload_bytes
+    hdr.file_bytes = file_bytes
+    hdr.dir_count = b.dir_count
+    hdr.header_crc32c = crc32c.hash((&hdr) as *const u8, 60)
+    _m = smem.copy(b.out_buf, (&hdr) as *const u8, sizeof(Header))
+
+    // Optional tail BLAKE3-256
+    if (b.flags & F_HAS_TAIL_DIGEST) ~= 0 then
+        local ctx: *blake3.Blake3Ctx = b.b3_ctx as *blake3.Blake3Ctx
+        blake3.init(ctx)
+        blake3.update(ctx, b.out_buf as *const u8, meta_end as usize)
+        local t_dst: *u8 = ((b.out_buf as usize) + (meta_end as usize)) as *u8
+        blake3.finish(ctx, t_dst, 32)
+    end
+
+    out_file_bytes.* = file_bytes as usize
+    return OK
+end
+
+end
+
+region text
+	asm [=[	emit_once decode
+	emit_once encode]=]
+end

@@ -1,0 +1,587 @@
+// std/scene/model_mat.hydro — MEX1 Unified GPU Material Contract (MATS Section)
+// Freestanding, zero-libc, zero-heap, dual-arch portable Hydro module.
+// References TEX1 (.tex, std/image/tex.asm) for bindless texture slots.
+
+module_version 1, 0, 0
+
+import "std/mem.hydro" as smem
+
+// Local status codes matching model.hydro (keeps model_mat -> model acyclic)
+export const OK:          i32 = 0
+export const ERR_INVAL:   i32 = -1
+export const ERR_NOSPACE: i32 = -6
+
+// ============================================================================
+// MATS Section Constants & Flags
+// ============================================================================
+
+export const SEC_MATS_MAGIC:   u32 = 0x5354414D // "MATS" little-endian
+export const SEC_MATS_VERSION: u16 = 1
+
+// MatSectionHeader.flags (unknown bits > 0x0003 -> ERR_INVAL)
+export const MATS_F_STANDALONE_LIB: u16 = 1 << 0
+export const MATS_F_HAS_LOSS_TABLE: u16 = 1 << 1
+export const MATS_F_KNOWN_MASK:     u16 = 0x0003
+
+// MaterialParams.shading_model
+export const SHADE_PBR_GGX_LAMBERT: u32 = 0
+export const SHADE_CLASSIC_M2X:     u32 = 1
+export const SHADE_WATER_FRES:      u32 = 2
+export const SHADE_FOLIAGE_SSS:     u32 = 3
+export const SHADE_UNLIT_EMISSIVE:  u32 = 4
+export const SHADE_SKIN_SSS:        u32 = 5
+export const SHADE_MAX:             u32 = 5
+
+// MaterialParams.material_flags (unknown bits > 0x1FFF -> ERR_INVAL)
+export const MAT_F_DOUBLE_SIDED:     u32 = 1 << 0
+export const MAT_F_UNLIT:            u32 = 1 << 1
+export const MAT_F_ALPHA_MODE_SHIFT: u32 = 2
+export const MAT_F_ALPHA_MODE_MASK:  u32 = 3 << 2
+export const MAT_F_MODULATE2X:       u32 = 1 << 4
+export const MAT_F_HAS_FRES:         u32 = 1 << 5
+export const MAT_F_HAS_TSEQ:         u32 = 1 << 6
+export const MAT_F_HAS_TINT_MASK:    u32 = 1 << 7
+export const MAT_F_REFLECT_PLANAR:   u32 = 1 << 8
+export const MAT_F_VERTEX_COLOR:     u32 = 1 << 9
+export const MAT_F_FOG_BLACK_ADD:    u32 = 1 << 10
+export const MAT_F_CLEARCOAT:        u32 = 1 << 11
+export const MAT_F_LAYER_BLEND:      u32 = 1 << 12
+export const MAT_F_KNOWN_MASK:       u32 = 0x00001FFF
+
+// Canonical tex_bindless_idx[0..7] slot indices
+export const TEX_SLOT_ALBEDO:      u32 = 0
+export const TEX_SLOT_NORMAL:      u32 = 1
+export const TEX_SLOT_MRAO:        u32 = 2
+export const TEX_SLOT_EMISSIVE:    u32 = 3
+export const TEX_SLOT_TINT_MASK:   u32 = 4
+export const TEX_SLOT_DETAIL_COAT: u32 = 5
+export const TEX_SLOT_ENV_FRES:    u32 = 6
+export const TEX_SLOT_AUX_TSEQ:    u32 = 7
+
+// Bindless sentinels & limits
+export const BINDLESS_UNBOUND:  u32 = 0xFFFFFFFF
+export const BINDLESS_SAMP_MAX: u32 = 254
+export const BINDLESS_TEX_MAX:  u32 = 0x00FFFFFE
+export const TINT_NONE:         u32 = 0xFFFFFFFF
+export const BLEND_FACTOR_MAX:  u8  = 18
+
+// MaterialSlotDesc.slot_flags
+export const SLOT_F_HAS_LOSS_DISCLOSURE: u32 = 1 << 0
+export const SLOT_F_LEGACY_LIFTED:       u32 = 1 << 1
+export const SLOT_F_PARAMETRIC_EXPORT:   u32 = 1 << 2
+export const SLOT_F_UPGRADED:            u32 = 1 << 3
+export const SLOT_F_KNOWN_MASK:          u32 = 0x0000000F
+
+// TextureRef.client_token_id
+export const CTOK_NONE:          u32 = 0
+export const CTOK_REFLECTION:    u32 = 1
+export const CTOK_REFRACTION:    u32 = 2
+export const CTOK_ENVCUBE:       u32 = 3
+export const CTOK_LIGHTINGPASS:  u32 = 4
+export const CTOK_AMBIENTCOLOR:  u32 = 5
+export const CTOK_PARTICLECOLOR: u32 = 6
+export const CTOK_MAX:           u32 = 6
+
+// TextureRef.ref_flags
+export const TREF_F_REQUIRED:     u16 = 1 << 0
+export const TREF_F_CLIENT_TOKEN: u16 = 1 << 1
+export const TREF_F_GENERATED_UV: u16 = 1 << 2
+export const TREF_F_KNOWN_MASK:   u16 = 0x0007
+
+// TintBinding.flags
+export const TINT_F_PRESERVE_LUMINANCE: u16 = 1 << 0
+export const TINT_F_AFFECT_SPECULAR:    u16 = 1 << 1
+export const TINT_F_KNOWN_MASK:         u16 = 0x0003
+
+// TEX1 color-space & dimension parity
+export const TEX_CS_LINEAR: u8 = 0
+export const TEX_CS_SRGB:   u8 = 1
+
+export const TEX_DIM_2D:       u8 = 1
+export const TEX_DIM_2D_ARRAY: u8 = 2
+export const TEX_DIM_CUBEMAP:  u8 = 3
+export const TEX_DIM_3D:       u8 = 4
+
+// ============================================================================
+// Normative MATS Binary Wire Structs
+// ============================================================================
+
+// GPU-ready 128 B material block (ZERO u8/u16 fields; [4]f32 for 128 B exact layout)
+export struct MaterialParams
+    base_color_factor:       [4]f32
+    emissive_factor_and_ior: [4]f32
+    metallic_factor:         f32
+    roughness_factor:        f32
+    ao_strength:             f32
+    normal_scale:            f32
+    alpha_cutoff:            f32
+    clearcoat_factor:        f32
+    clearcoat_roughness:     f32
+    transmission_or_fresnel: f32
+    diffuse_scale_linear:    f32
+    uv_scroll_u:             f32
+    uv_scroll_v:             f32
+    tseq_fps_and_frames:     u32
+    shading_model:           u32
+    material_flags:          u32
+    shkx_perm_id:            u32
+    tint_binding_idx:        u32
+    tex_bindless_idx:        [8]u32
+end
+const assert(sizeof(MaterialParams) == 128)
+const assert(offsetof(MaterialParams, base_color_factor) == 0x00)
+const assert(offsetof(MaterialParams, emissive_factor_and_ior) == 0x10)
+const assert(offsetof(MaterialParams, metallic_factor) == 0x20)
+const assert(offsetof(MaterialParams, alpha_cutoff) == 0x30)
+const assert(offsetof(MaterialParams, diffuse_scale_linear) == 0x40)
+const assert(offsetof(MaterialParams, shading_model) == 0x50)
+const assert(offsetof(MaterialParams, tex_bindless_idx) == 0x60)
+
+export struct MatSectionHeader
+    magic:                 u32
+    format_version:        u16
+    flags:                 u16
+    material_count:        u32
+    tex_ref_count:         u32
+    tint_binding_count:    u32
+    loss_disclosure_count: u32
+    slots_off:             u64
+    params_off:            u64
+    tex_refs_off:          u64
+    tints_off:             u64
+    losses_off:            u64
+end
+export type MaterialSectionHeader = MatSectionHeader
+
+const assert(sizeof(MatSectionHeader) == 64)
+const assert(offsetof(MatSectionHeader, slots_off) == 0x18)
+const assert(offsetof(MatSectionHeader, params_off) == 0x20)
+const assert(offsetof(MatSectionHeader, losses_off) == 0x38)
+
+export struct MaterialSlotDesc
+    name_hash64:      u64
+    params_index:     u32
+    tex_ref_first:    u32
+    tex_ref_count:    u16
+    blend_src_factor: u8
+    blend_dst_factor: u8
+    blend_op:         u8
+    cull_mode:        u8
+    color_write_mask: u8
+    depth_flags:      u8
+    name_str_off:     u32
+    slot_flags:       u32
+end
+const assert(sizeof(MaterialSlotDesc) == 32)
+const assert(offsetof(MaterialSlotDesc, params_index) == 0x08)
+const assert(offsetof(MaterialSlotDesc, tex_ref_count) == 0x10)
+const assert(offsetof(MaterialSlotDesc, color_write_mask) == 0x16)
+const assert(offsetof(MaterialSlotDesc, slot_flags) == 0x1C)
+
+export struct TextureRef
+    tex_blake3:      [32]u8
+    fallback_rgba8:  u32
+    slot_index:      u8
+    expected_cs:     u8
+    expected_dim:    u8
+    uv_set_index:    u8
+    sampler_preset:  u16
+    ref_flags:       u16
+    client_token_id: u32
+end
+const assert(sizeof(TextureRef) == 48)
+const assert(offsetof(TextureRef, fallback_rgba8) == 0x20)
+const assert(offsetof(TextureRef, slot_index) == 0x24)
+const assert(offsetof(TextureRef, sampler_preset) == 0x28)
+const assert(offsetof(TextureRef, client_token_id) == 0x2C)
+
+export struct TintBinding
+    default_rgba_linear: [4]f32
+    tint_channel_mask:   u8
+    mask_r_tint_id:      u8
+    mask_g_tint_id:      u8
+    mask_b_tint_id:      u8
+    mask_a_tint_id:      u8
+    blend_mode:          u8
+    flags:               u16
+    palette_id:          u32
+    reserved0:           u32
+end
+const assert(sizeof(TintBinding) == 32)
+const assert(offsetof(TintBinding, tint_channel_mask) == 0x10)
+const assert(offsetof(TintBinding, palette_id) == 0x18)
+
+export struct LossDisclosure
+    material_index:      u32
+    loss_code:           u16
+    severity:            u16
+    source_hash64:       u64
+    detail_str_off:      u32
+    detail_str_len:      u32
+    fallback_param_bits: u64
+end
+const assert(sizeof(LossDisclosure) == 32)
+const assert(offsetof(LossDisclosure, source_hash64) == 0x08)
+const assert(offsetof(LossDisclosure, fallback_param_bits) == 0x18)
+
+// Builder input descriptor
+export struct MatsBuildInput
+    flags:                 u16
+    pad0:                  u16
+    material_count:        u32
+    tex_ref_count:         u32
+    tint_binding_count:    u32
+    loss_disclosure_count: u32
+    pad1:                  u32
+    slots:                 *const MaterialSlotDesc
+    params:                *const MaterialParams
+    tex_refs:              *const TextureRef
+    tints:                 *const TintBinding
+    losses:                *const LossDisclosure
+end
+const assert(sizeof(MatsBuildInput) == 64)
+
+// ============================================================================
+// Freestanding Library Code
+// ============================================================================
+region text
+
+function mat_f32_is_finite(x: f32): bool
+    local v: f32 = x
+    local p: *const u32 = (&v as *const u8) as *const u32
+    return (p.* & 0x7F800000) ~= 0x7F800000
+end
+
+function align8_u64(v: u64): u64
+    return (v + 7) & (~(7 as u64))
+end
+
+function align16_u64(v: u64): u64
+    return (v + 15) & (~(15 as u64))
+end
+
+export function params_default(out: *MaterialParams)
+    local _p: *u8 = smem.zero(out as *u8, sizeof(MaterialParams))
+    out.base_color_factor[0] = 1.0
+    out.base_color_factor[1] = 1.0
+    out.base_color_factor[2] = 1.0
+    out.base_color_factor[3] = 1.0
+    out.emissive_factor_and_ior[0] = 0.0
+    out.emissive_factor_and_ior[1] = 0.0
+    out.emissive_factor_and_ior[2] = 0.0
+    out.emissive_factor_and_ior[3] = 1.5
+    out.metallic_factor = 0.0
+    out.roughness_factor = 0.5
+    out.ao_strength = 1.0
+    out.normal_scale = 1.0
+    out.alpha_cutoff = 0.5
+    out.clearcoat_factor = 0.0
+    out.clearcoat_roughness = 0.04
+    out.transmission_or_fresnel = 0.0
+    out.diffuse_scale_linear = 1.0
+    out.uv_scroll_u = 0.0
+    out.uv_scroll_v = 0.0
+    out.tseq_fps_and_frames = 0
+    out.shading_model = SHADE_PBR_GGX_LAMBERT
+    out.material_flags = 0
+    out.shkx_perm_id = 0
+    out.tint_binding_idx = TINT_NONE
+    local i: u32 = 0
+    while i < 8 do
+        out.tex_bindless_idx[i] = BINDLESS_UNBOUND
+        i += 1
+    end
+end
+
+export function mat_params_default(out: *MaterialParams)
+	params_default(out)
+end
+
+export function validate_material_params(p: *const MaterialParams, tint_count: u32): i32
+    local i: u32 = 0
+    while i < 4 do
+        if not mat_f32_is_finite(p.base_color_factor[i]) then return ERR_INVAL end
+        if not mat_f32_is_finite(p.emissive_factor_and_ior[i]) then return ERR_INVAL end
+        i += 1
+    end
+    if p.emissive_factor_and_ior[3] < 1.0 then return ERR_INVAL end
+
+    if not mat_f32_is_finite(p.metallic_factor) or p.metallic_factor < 0.0 or p.metallic_factor > 1.0 then
+        return ERR_INVAL
+    end
+    if not mat_f32_is_finite(p.roughness_factor) or p.roughness_factor < 0.04 or p.roughness_factor > 1.0 then
+        return ERR_INVAL
+    end
+    if not mat_f32_is_finite(p.ao_strength) or p.ao_strength < 0.0 or p.ao_strength > 1.0 then
+        return ERR_INVAL
+    end
+    if not mat_f32_is_finite(p.normal_scale) then
+        return ERR_INVAL
+    end
+    if not mat_f32_is_finite(p.alpha_cutoff) or p.alpha_cutoff < 0.0 or p.alpha_cutoff > 1.0 then
+        return ERR_INVAL
+    end
+    if not mat_f32_is_finite(p.clearcoat_factor) or p.clearcoat_factor < 0.0 or p.clearcoat_factor > 1.0 then
+        return ERR_INVAL
+    end
+    if not mat_f32_is_finite(p.clearcoat_roughness) or p.clearcoat_roughness < 0.04 or p.clearcoat_roughness > 1.0 then
+        return ERR_INVAL
+    end
+    if not mat_f32_is_finite(p.transmission_or_fresnel) or p.transmission_or_fresnel < 0.0 or p.transmission_or_fresnel > 1.0 then
+        return ERR_INVAL
+    end
+    if not mat_f32_is_finite(p.diffuse_scale_linear) or p.diffuse_scale_linear < 0.0 then
+        return ERR_INVAL
+    end
+    if not mat_f32_is_finite(p.uv_scroll_u) or not mat_f32_is_finite(p.uv_scroll_v) then
+        return ERR_INVAL
+    end
+
+    if p.shading_model > SHADE_MAX then
+        return ERR_INVAL
+    end
+    if (p.material_flags & (~MAT_F_KNOWN_MASK)) ~= 0 then
+        return ERR_INVAL
+    end
+    if p.tint_binding_idx ~= TINT_NONE and p.tint_binding_idx >= tint_count then
+        return ERR_INVAL
+    end
+
+    i = 0
+    while i < 8 do
+        local idx: u32 = p.tex_bindless_idx[i]
+        if idx ~= BINDLESS_UNBOUND then
+            local samp: u32 = idx >> 24
+            local tex: u32 = idx & 0x00FFFFFF
+            if samp > BINDLESS_SAMP_MAX or tex > BINDLESS_TEX_MAX then
+                return ERR_INVAL
+            end
+        end
+        i += 1
+    end
+
+    return OK
+end
+
+// Checks alignment, min_off <= off, and overflow-safe off + count*elem_sz <= total_len.
+// Returns (end_off, ok).
+function check_monotonic_table(min_off: u64, off: u64, count: u32, elem_sz: u64, align_mask: u64, total_len: u64): (u64, bool)
+    if off < min_off or off > total_len or (off & align_mask) ~= 0 then
+        return 0, false
+    end
+    local bytes: u64 = (count as u64) * elem_sz
+    if bytes > total_len or off > (total_len - bytes) then
+        return 0, false
+    end
+    return off + bytes, true
+end
+
+function has_nul_in_range(buf: *const u8, off: usize, total: usize): bool
+    local i: usize = off
+    while i < total do
+        if buf[i] == 0 then return true end
+        i += 1
+    end
+    return false
+end
+
+export function validate_mats(buf: *const u8, len: usize): i32
+    if len < sizeof(MatSectionHeader) then
+        return ERR_INVAL
+    end
+
+    // Snapshot header (TOCTOU + unaligned-safe)
+    local hdr: MatSectionHeader
+    local _p: *u8 = smem.copy((&hdr) as *u8, buf, sizeof(MatSectionHeader))
+
+    if hdr.magic ~= SEC_MATS_MAGIC then return ERR_INVAL end
+    if hdr.format_version ~= SEC_MATS_VERSION then return ERR_INVAL end
+    if (hdr.flags & (~MATS_F_KNOWN_MASK)) ~= 0 then return ERR_INVAL end
+
+    // Enforce MATS_F_HAS_LOSS_TABLE parity with loss_disclosure_count > 0
+    local has_loss_flag: bool = (hdr.flags & MATS_F_HAS_LOSS_TABLE) ~= 0
+    if has_loss_flag ~= (hdr.loss_disclosure_count > 0) then
+        return ERR_INVAL
+    end
+
+    // Enforce strictly monotonic, non-overlapping sub-table intervals >= 64
+    local total: u64 = len as u64
+    local cur: u64 = sizeof(MatSectionHeader) as u64
+    local end0, ok0 = check_monotonic_table(cur, hdr.slots_off, hdr.material_count, sizeof(MaterialSlotDesc) as u64, 7, total)
+    if not ok0 then return ERR_INVAL end
+    local end1, ok1 = check_monotonic_table(end0, hdr.params_off, hdr.material_count, sizeof(MaterialParams) as u64, 15, total)
+    if not ok1 then return ERR_INVAL end
+    local end2, ok2 = check_monotonic_table(end1, hdr.tex_refs_off, hdr.tex_ref_count, sizeof(TextureRef) as u64, 7, total)
+    if not ok2 then return ERR_INVAL end
+    local end3, ok3 = check_monotonic_table(end2, hdr.tints_off, hdr.tint_binding_count, sizeof(TintBinding) as u64, 7, total)
+    if not ok3 then return ERR_INVAL end
+    local _end4, ok4 = check_monotonic_table(end3, hdr.losses_off, hdr.loss_disclosure_count, sizeof(LossDisclosure) as u64, 7, total)
+    if not ok4 then return ERR_INVAL end
+
+    // Validate TextureRef[] first so slot duplicate checks rely on valid slot_index
+    local i: u32 = 0
+    while i < hdr.tex_ref_count do
+        local tr: TextureRef
+        _p = smem.copy((&tr) as *u8, ((buf as usize) + (hdr.tex_refs_off as usize) + (i as usize) * sizeof(TextureRef)) as *const u8, sizeof(TextureRef))
+        if (tr.ref_flags & (~TREF_F_KNOWN_MASK)) ~= 0 then return ERR_INVAL end
+        if tr.slot_index > 7 then return ERR_INVAL end
+        if tr.expected_cs > TEX_CS_SRGB then return ERR_INVAL end
+        if tr.expected_dim < TEX_DIM_2D or tr.expected_dim > TEX_DIM_3D then return ERR_INVAL end
+        if tr.uv_set_index > 3 then return ERR_INVAL end
+        if tr.client_token_id > CTOK_MAX then return ERR_INVAL end
+        i += 1
+    end
+
+    // Validate MaterialSlotDesc[]
+    i = 0
+    while i < hdr.material_count do
+        local sl: MaterialSlotDesc
+        _p = smem.copy((&sl) as *u8, ((buf as usize) + (hdr.slots_off as usize) + (i as usize) * sizeof(MaterialSlotDesc)) as *const u8, sizeof(MaterialSlotDesc))
+        if (sl.slot_flags & (~SLOT_F_KNOWN_MASK)) ~= 0 then return ERR_INVAL end
+        if sl.params_index >= hdr.material_count then return ERR_INVAL end
+        if sl.tex_ref_count > 8 then return ERR_INVAL end
+        if (sl.tex_ref_first as u64) + (sl.tex_ref_count as u64) > (hdr.tex_ref_count as u64) then
+            return ERR_INVAL
+        end
+        if sl.blend_src_factor > BLEND_FACTOR_MAX or sl.blend_dst_factor > BLEND_FACTOR_MAX then
+            return ERR_INVAL
+        end
+        if sl.blend_op > 4 or sl.cull_mode > 2 or sl.color_write_mask > 0x0F or sl.depth_flags > 0x07 then
+            return ERR_INVAL
+        end
+        if sl.name_str_off ~= 0 then
+            if (sl.name_str_off as u64) >= total then return ERR_INVAL end
+            if not has_nul_in_range(buf, sl.name_str_off as usize, len) then return ERR_INVAL end
+        end
+        // Reject duplicate TextureRef.slot_index within the same material
+        local slot_mask: u32 = 0
+        local t: u32 = 0
+        while t < (sl.tex_ref_count as u32) do
+            local tr: TextureRef
+            local tidx: u32 = sl.tex_ref_first + t
+            _p = smem.copy((&tr) as *u8, ((buf as usize) + (hdr.tex_refs_off as usize) + (tidx as usize) * sizeof(TextureRef)) as *const u8, sizeof(TextureRef))
+            local bit: u32 = (1 as u32) << (tr.slot_index as u32)
+            if (slot_mask & bit) ~= 0 then return ERR_INVAL end
+            slot_mask |= bit
+            t += 1
+        end
+        i += 1
+    end
+
+    // Validate MaterialParams[]
+    i = 0
+    while i < hdr.material_count do
+        local mp: MaterialParams
+        _p = smem.copy((&mp) as *u8, ((buf as usize) + (hdr.params_off as usize) + (i as usize) * sizeof(MaterialParams)) as *const u8, sizeof(MaterialParams))
+        local rc: i32 = validate_material_params(&mp, hdr.tint_binding_count)
+        if rc ~= OK then return rc end
+        i += 1
+    end
+
+    // Validate TintBinding[]
+    i = 0
+    while i < hdr.tint_binding_count do
+        local tb: TintBinding
+        _p = smem.copy((&tb) as *u8, ((buf as usize) + (hdr.tints_off as usize) + (i as usize) * sizeof(TintBinding)) as *const u8, sizeof(TintBinding))
+        local c: u32 = 0
+        while c < 4 do
+            if not mat_f32_is_finite(tb.default_rgba_linear[c]) then return ERR_INVAL end
+            c += 1
+        end
+        if tb.tint_channel_mask > 0x0F then return ERR_INVAL end
+        if tb.mask_r_tint_id > 8 or tb.mask_g_tint_id > 8 or tb.mask_b_tint_id > 8 or tb.mask_a_tint_id > 8 then
+            return ERR_INVAL
+        end
+        if tb.blend_mode > 2 then return ERR_INVAL end
+        if (tb.flags & (~TINT_F_KNOWN_MASK)) ~= 0 then return ERR_INVAL end
+        if tb.reserved0 ~= 0 then return ERR_INVAL end
+        i += 1
+    end
+
+    // Validate LossDisclosure[]
+    i = 0
+    while i < hdr.loss_disclosure_count do
+        local ld: LossDisclosure
+        _p = smem.copy((&ld) as *u8, ((buf as usize) + (hdr.losses_off as usize) + (i as usize) * sizeof(LossDisclosure)) as *const u8, sizeof(LossDisclosure))
+        if ld.material_index >= hdr.material_count then return ERR_INVAL end
+        if ld.loss_code == 0 or ld.loss_code > 7 then return ERR_INVAL end
+        if ld.severity > 2 then return ERR_INVAL end
+        if ld.detail_str_len > 0 then
+            if (ld.detail_str_len as u64) > total or (ld.detail_str_off as u64) > (total - (ld.detail_str_len as u64)) then
+                return ERR_INVAL
+            end
+        end
+        i += 1
+    end
+
+    return OK
+end
+
+export function build_mats(inp: *const MatsBuildInput, out_buf: *u8, out_cap: usize): (usize, i32)
+    if (inp.flags & (~MATS_F_KNOWN_MASK)) ~= 0 then
+        return 0, ERR_INVAL
+    end
+
+    local cur: u64 = sizeof(MatSectionHeader) as u64
+    local slots_off: u64 = align8_u64(cur)
+    cur = slots_off + (inp.material_count as u64) * (sizeof(MaterialSlotDesc) as u64)
+
+    local params_off: u64 = align16_u64(cur)
+    cur = params_off + (inp.material_count as u64) * (sizeof(MaterialParams) as u64)
+
+    local tex_refs_off: u64 = align8_u64(cur)
+    cur = tex_refs_off + (inp.tex_ref_count as u64) * (sizeof(TextureRef) as u64)
+
+    local tints_off: u64 = align8_u64(cur)
+    cur = tints_off + (inp.tint_binding_count as u64) * (sizeof(TintBinding) as u64)
+
+    local losses_off: u64 = align8_u64(cur)
+    cur = losses_off + (inp.loss_disclosure_count as u64) * (sizeof(LossDisclosure) as u64)
+
+    if cur > (out_cap as u64) then
+        return 0, ERR_NOSPACE
+    end
+
+    local _p: *u8 = smem.zero(out_buf, cur as usize)
+
+    local hdr: MatSectionHeader
+    hdr.magic = SEC_MATS_MAGIC
+    hdr.format_version = SEC_MATS_VERSION
+    hdr.flags = inp.flags & (~MATS_F_HAS_LOSS_TABLE)
+    if inp.loss_disclosure_count > 0 then
+        hdr.flags |= MATS_F_HAS_LOSS_TABLE
+    end
+    hdr.material_count = inp.material_count
+    hdr.tex_ref_count = inp.tex_ref_count
+    hdr.tint_binding_count = inp.tint_binding_count
+    hdr.loss_disclosure_count = inp.loss_disclosure_count
+    hdr.slots_off = slots_off
+    hdr.params_off = params_off
+    hdr.tex_refs_off = tex_refs_off
+    hdr.tints_off = tints_off
+    hdr.losses_off = losses_off
+
+    _p = smem.copy(out_buf, (&hdr) as *const u8, sizeof(MatSectionHeader))
+
+    if inp.material_count > 0 then
+        _p = smem.copy(((out_buf as usize) + (slots_off as usize)) as *u8, inp.slots as *const u8, (inp.material_count as usize) * sizeof(MaterialSlotDesc))
+        _p = smem.copy(((out_buf as usize) + (params_off as usize)) as *u8, inp.params as *const u8, (inp.material_count as usize) * sizeof(MaterialParams))
+    end
+    if inp.tex_ref_count > 0 then
+        _p = smem.copy(((out_buf as usize) + (tex_refs_off as usize)) as *u8, inp.tex_refs as *const u8, (inp.tex_ref_count as usize) * sizeof(TextureRef))
+    end
+    if inp.tint_binding_count > 0 then
+        _p = smem.copy(((out_buf as usize) + (tints_off as usize)) as *u8, inp.tints as *const u8, (inp.tint_binding_count as usize) * sizeof(TintBinding))
+    end
+    if inp.loss_disclosure_count > 0 then
+        _p = smem.copy(((out_buf as usize) + (losses_off as usize)) as *u8, inp.losses as *const u8, (inp.loss_disclosure_count as usize) * sizeof(LossDisclosure))
+    end
+
+    local rc: i32 = validate_mats(out_buf, cur as usize)
+    if rc ~= OK then
+        return 0, rc
+    end
+    return cur as usize, OK
+end
+
+end // region text

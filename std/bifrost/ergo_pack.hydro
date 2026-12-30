@@ -7,10 +7,10 @@
 module_version 1, 0, 0
 
 import "std/mem.hydro" as smem
-import "std/scene/mex.hydro" as mex
-import "std/image/tex.hydro" as tex
-import "std/scene/mex_mat.hydro" as mmat
-import "std/scene/mex_filter.hydro" as mflt
+import "std/scene/model.hydro" as model
+import "std/image/texture.hydro" as image
+import "std/scene/model_mat.hydro" as mmat
+import "std/scene/model_filter.hydro" as mflt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/scene.hydro" as three
@@ -24,7 +24,7 @@ import "std/bifrost/sampler.hydro" as sampler
 // ============================================================================
 
 // MATS defines slots 0..7. The allocation budget is distinct from the packed driver stride.
-const MATERIAL_SLOTS: u32 = mmat.MEX_TEX_SLOT_AUX_TSEQ + 1
+const MATERIAL_SLOTS: u32 = mmat.TEX_SLOT_AUX_TSEQ + 1
 export const MATERIAL_TABLE_BYTES: u64 = (MATERIAL_SLOTS as u64) * (bt.TEX_SLOT_STRIDE as u64)
 
 export struct MexLoadDesc
@@ -58,12 +58,12 @@ end
 
 // Internal helper structs (not exported)
 struct MexStreams
-	vchunks_sec: mex.MexSectionDesc
-	vpos_sec:    mex.MexSectionDesc
-	vattr_sec:   mex.MexSectionDesc
-	mverts_sec:  mex.MexSectionDesc
-	mtris_sec:   mex.MexSectionDesc
-	mdesc_sec:   mex.MexSectionDesc
+	vchunks_sec: model.SectionDesc
+	vpos_sec:    model.SectionDesc
+	vattr_sec:   model.SectionDesc
+	mverts_sec:  model.SectionDesc
+	mtris_sec:   model.SectionDesc
+	mdesc_sec:   model.SectionDesc
 	has_vattr:   u32
 	_pad0:       u32
 	vpos_ptr:    *const u8
@@ -76,7 +76,7 @@ end
 
 struct MexMatCtx
 	mats_base:  usize
-	mhdr:       *const mmat.MexMatSectionHeader
+	mhdr:       *const mmat.MatSectionHeader
 	work_sc:    *u8
 	work_cap:   u64
 	tex_loaded: *u32
@@ -101,7 +101,7 @@ function _f16_to_f32(h: u16): f32
 	local frac: u32 = hu & 0x03FF
 	if exp == 0 then
 		if frac == 0 then
-			return mex.mex_bits_to_f32(sign)
+			return model.bits_to_f32(sign)
 		end
 		local e: u32 = 113
 		while (frac & 0x0400) == 0 do
@@ -109,11 +109,11 @@ function _f16_to_f32(h: u16): f32
 			e = e - 1
 		end
 		frac = frac & 0x03FF
-		return mex.mex_bits_to_f32(sign | (e << 23) | (frac << 13))
+		return model.bits_to_f32(sign | (e << 23) | (frac << 13))
 	elseif exp == 31 then
-		return mex.mex_bits_to_f32(sign | 0x7F800000 | (frac << 13))
+		return model.bits_to_f32(sign | 0x7F800000 | (frac << 13))
 	end
-	return mex.mex_bits_to_f32(sign | ((exp + 112) << 23) | (frac << 13))
+	return model.bits_to_f32(sign | ((exp + 112) << 23) | (frac << 13))
 end
 
 function _clamp_u8_f32(v: f32): u32
@@ -131,8 +131,8 @@ end
 
 
 function _map_mex_err(rc: i32): i32
-	if rc == mex.MEX_OK then return bt.OK end
-	if rc == mex.MEX_ERR_NOSPACE then return bt.ERR_OOM end
+	if rc == model.OK then return bt.OK end
+	if rc == model.ERR_NOSPACE then return bt.ERR_OOM end
 	return bt.ERR_INVALID
 end
 
@@ -148,41 +148,41 @@ end
 // 3. First-Class MEX1 / MATS / SKEL Loader (Zero JSON, Zero Caps)
 // ============================================================================
 
-function _mex_open_header(buf: *const u8, len: u64, out_hdr: *mex.MexHeader): i32
-	if buf == nil or out_hdr == nil or len < (sizeof(mex.MexHeader) as u64) then
+function _mex_open_header(buf: *const u8, len: u64, out_hdr: *model.Header): i32
+	if buf == nil or out_hdr == nil or len < (sizeof(model.Header) as u64) then
 		return bt.ERR_INVALID
 	end
-	local _c = smem.copy(out_hdr as *u8, buf, sizeof(mex.MexHeader))
-	if out_hdr.magic ~= mex.MEX_MAGIC or out_hdr.version ~= mex.MEX_VERSION then
+	local _c = smem.copy(out_hdr as *u8, buf, sizeof(model.Header))
+	if out_hdr.magic ~= model.MAGIC or out_hdr.version ~= model.VERSION then
 		return bt.ERR_INVALID
 	end
 	if out_hdr.file_bytes ~= len then
 		return bt.ERR_INVALID
 	end
-	if mex.mex_header_crc32c(out_hdr) ~= out_hdr.header_crc32c then
+	if model.header_crc32c(out_hdr) ~= out_hdr.header_crc32c then
 		return bt.ERR_INVALID
 	end
 	return bt.OK
 end
 
-function _mex_prepare_streams(buf: *const u8, len: u64, hdr: *const mex.MexHeader, scratch: *u8, scratch_cap: u64, out: *MexStreams): i32
+function _mex_prepare_streams(buf: *const u8, len: u64, hdr: *const model.Header, scratch: *u8, scratch_cap: u64, out: *MexStreams): i32
 	local _z = smem.zero(out as *u8, sizeof(MexStreams))
-	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_VCHUNKS, &out.vchunks_sec) ~= mex.MEX_OK then
+	if model.find_section(buf, len as usize, model.SEC_VCHUNKS, &out.vchunks_sec) ~= model.OK then
 		return bt.ERR_INVALID
 	end
-	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_VPOS, &out.vpos_sec) ~= mex.MEX_OK then
+	if model.find_section(buf, len as usize, model.SEC_VPOS, &out.vpos_sec) ~= model.OK then
 		return bt.ERR_INVALID
 	end
-	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_MVERTS, &out.mverts_sec) ~= mex.MEX_OK then
+	if model.find_section(buf, len as usize, model.SEC_MVERTS, &out.mverts_sec) ~= model.OK then
 		return bt.ERR_INVALID
 	end
-	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_MTRIS, &out.mtris_sec) ~= mex.MEX_OK then
+	if model.find_section(buf, len as usize, model.SEC_MTRIS, &out.mtris_sec) ~= model.OK then
 		return bt.ERR_INVALID
 	end
-	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_MDESC, &out.mdesc_sec) ~= mex.MEX_OK then
+	if model.find_section(buf, len as usize, model.SEC_MDESC, &out.mdesc_sec) ~= model.OK then
 		return bt.ERR_INVALID
 	end
-	if mex.mex_find_section(buf, len as usize, mex.MEX_SEC_VATTR, &out.vattr_sec) == mex.MEX_OK then
+	if model.find_section(buf, len as usize, model.SEC_VATTR, &out.vattr_sec) == model.OK then
 		out.has_vattr = 1
 	end
 
@@ -197,15 +197,15 @@ function _mex_prepare_streams(buf: *const u8, len: u64, hdr: *const mex.MexHeade
 	out.work_cap = scratch_cap
 
 	// Automatic mex_filter decoding when MEX_HDR_F_FILTERED_SPK is set
-	if (hdr.flags & mex.MEX_HDR_F_FILTERED_SPK) ~= 0 then
+	if (hdr.flags & model.HDR_F_FILTERED_SPK) ~= 0 then
 		local cur: u64 = 0
 
 		// Decode VPOS
 		local n_vpos = _mex_align64(out.vpos_sec.byte_len)
 		if scratch == nil or cur + n_vpos > scratch_cap then return bt.ERR_OOM end
 		local dst_vpos = ((scratch as usize) + (cur as usize)) as *u8
-		local _d0, rc0 = mflt.mex_filter_decode(mex.MEX_SEC_VPOS, out.vpos_ptr, out.vpos_sec.byte_len as usize, dst_vpos, n_vpos as usize)
-		if rc0 ~= mex.MEX_OK then return _map_mex_err(rc0) end
+		local _d0, rc0 = mflt.decode(model.SEC_VPOS, out.vpos_ptr, out.vpos_sec.byte_len as usize, dst_vpos, n_vpos as usize)
+		if rc0 ~= model.OK then return _map_mex_err(rc0) end
 		out.vpos_ptr = dst_vpos as *const u8
 		cur = cur + n_vpos
 
@@ -214,8 +214,8 @@ function _mex_prepare_streams(buf: *const u8, len: u64, hdr: *const mex.MexHeade
 			local n_vattr = _mex_align64(out.vattr_sec.byte_len)
 			if cur + n_vattr > scratch_cap then return bt.ERR_OOM end
 			local dst_vattr = ((scratch as usize) + (cur as usize)) as *u8
-			local _d1, rc1 = mflt.mex_filter_decode(mex.MEX_SEC_VATTR, out.vattr_ptr, out.vattr_sec.byte_len as usize, dst_vattr, n_vattr as usize)
-			if rc1 ~= mex.MEX_OK then return _map_mex_err(rc1) end
+			local _d1, rc1 = mflt.decode(model.SEC_VATTR, out.vattr_ptr, out.vattr_sec.byte_len as usize, dst_vattr, n_vattr as usize)
+			if rc1 ~= model.OK then return _map_mex_err(rc1) end
 			out.vattr_ptr = dst_vattr as *const u8
 			cur = cur + n_vattr
 		end
@@ -224,8 +224,8 @@ function _mex_prepare_streams(buf: *const u8, len: u64, hdr: *const mex.MexHeade
 		local n_mv = _mex_align64(out.mverts_sec.byte_len)
 		if cur + n_mv > scratch_cap then return bt.ERR_OOM end
 		local dst_mv = ((scratch as usize) + (cur as usize)) as *u8
-		local _d2, rc2 = mflt.mex_filter_decode(mex.MEX_SEC_MVERTS, out.mverts_ptr, out.mverts_sec.byte_len as usize, dst_mv, n_mv as usize)
-		if rc2 ~= mex.MEX_OK then return _map_mex_err(rc2) end
+		local _d2, rc2 = mflt.decode(model.SEC_MVERTS, out.mverts_ptr, out.mverts_sec.byte_len as usize, dst_mv, n_mv as usize)
+		if rc2 ~= model.OK then return _map_mex_err(rc2) end
 		out.mverts_ptr = dst_mv as *const u8
 		cur = cur + n_mv
 
@@ -233,8 +233,8 @@ function _mex_prepare_streams(buf: *const u8, len: u64, hdr: *const mex.MexHeade
 		local n_mt = _mex_align64(out.mtris_sec.byte_len)
 		if cur + n_mt > scratch_cap then return bt.ERR_OOM end
 		local dst_mt = ((scratch as usize) + (cur as usize)) as *u8
-		local _d3, rc3 = mflt.mex_filter_decode(mex.MEX_SEC_MTRIS, out.mtris_ptr, out.mtris_sec.byte_len as usize, dst_mt, n_mt as usize)
-		if rc3 ~= mex.MEX_OK then return _map_mex_err(rc3) end
+		local _d3, rc3 = mflt.decode(model.SEC_MTRIS, out.mtris_ptr, out.mtris_sec.byte_len as usize, dst_mt, n_mt as usize)
+		if rc3 ~= model.OK then return _map_mex_err(rc3) end
 		out.mtris_ptr = dst_mt as *const u8
 		cur = cur + n_mt
 
@@ -245,23 +245,23 @@ function _mex_prepare_streams(buf: *const u8, len: u64, hdr: *const mex.MexHeade
 	return bt.OK
 end
 
-function _mex_decode_vertices(buf: *const u8, hdr: *const mex.MexHeader, st: *const MexStreams, dst_verts: *three.Vertex): i32
+function _mex_decode_vertices(buf: *const u8, hdr: *const model.Header, st: *const MexStreams, dst_verts: *three.Vertex): i32
 	local chunks_base: usize = (buf as usize) + (st.vchunks_sec.byte_off as usize)
-	local positions = st.vpos_ptr as *const mex.MexVpos
-	local attributes = st.vattr_ptr as *const mex.MexVattr
+	local positions = st.vpos_ptr as *const model.Vpos
+	local attributes = st.vattr_ptr as *const model.Vattr
 	local vcnt: u32 = hdr.vertex_count
 
 	for ci in 0 ..< st.vchunks_sec.elem_count do
-		local chunk: mex.MexVertexChunk
-		local _c = smem.copy((&chunk) as *u8, (chunks_base + ((ci as usize) * sizeof(mex.MexVertexChunk))) as *const u8, sizeof(mex.MexVertexChunk))
+		local chunk: model.VertexChunk
+		local _c = smem.copy((&chunk) as *u8, (chunks_base + ((ci as usize) * sizeof(model.VertexChunk))) as *const u8, sizeof(model.VertexChunk))
 		if chunk.first_vertex > vcnt or chunk.vertex_count > (vcnt - chunk.first_vertex) then
 			return bt.ERR_INVALID
 		end
 		for vi in 0 ..< chunk.vertex_count do
 			local gv: u32 = chunk.first_vertex + vi
-			local dpos: mex.MexDecodedPos
-			local drc = mex.mex_lattice_decode_pos(&chunk, &positions[gv as usize], hdr.scale_f32, &dpos)
-			if drc ~= mex.MEX_OK then
+			local dpos: model.DecodedPos
+			local drc = model.decode_pos(&chunk, &positions[gv as usize], hdr.scale_f32, &dpos)
+			if drc ~= model.OK then
 				return _map_mex_err(drc)
 			end
 
@@ -272,8 +272,8 @@ function _mex_decode_vertices(buf: *const u8, hdr: *const mex.MexHeader, st: *co
 			local v: f32 = 0.0
 			if st.has_vattr ~= 0 then
 				local va = &attributes[gv as usize]
-				local qf: mex.MexQuatFrame
-				mex.mex_unpack_qtangent32(va.qtangent32, &qf)
+				local qf: model.QuatFrame
+				model.unpack_qtangent32(va.qtangent32, &qf)
 				// Column 2 of orthonormal TBN rotation matrix R(q) -> unit normal (nx, ny, nz)
 				nx = 2.0 * (qf.qx * qf.qz + qf.qw * qf.qy)
 				ny = 2.0 * (qf.qy * qf.qz - qf.qw * qf.qx)
@@ -302,11 +302,11 @@ function _mex_decode_vertices(buf: *const u8, hdr: *const mex.MexHeader, st: *co
 	return bt.OK
 end
 
-function _mex_emit_meshlet_ib(buf: *const u8, hdr: *const mex.MexHeader, st: *const MexStreams, md: *const mex.MexMeshletDesc, dst_ib: *u32, ib_pos: u32): (u32, i32)
+function _mex_emit_meshlet_ib(buf: *const u8, hdr: *const model.Header, st: *const MexStreams, md: *const model.MeshletDesc, dst_ib: *u32, ib_pos: u32): (u32, i32)
 	local vc: u32 = md.counts_flags_lod & 0xFF
 	local tc: u32 = (md.counts_flags_lod >> 8) & 0xFF
 	local mflags: u32 = (md.counts_flags_lod >> 16) & 0xFF
-	local is_u32: bool = (mflags & mex.MEX_MLT_F_CROSS_CHUNK_U32) ~= 0
+	local is_u32: bool = (mflags & model.MLT_F_CROSS_CHUNK_U32) ~= 0
 	local chunk_idx: u32 = md.chunk_and_mat & 0xFFFF
 
 	local base_v: u32 = 0
@@ -315,8 +315,8 @@ function _mex_emit_meshlet_ib(buf: *const u8, hdr: *const mex.MexHeader, st: *co
 			return 0, bt.ERR_INVALID
 		end
 		local chunks_base: usize = (buf as usize) + (st.vchunks_sec.byte_off as usize)
-		local chunk: mex.MexVertexChunk
-		local _c = smem.copy((&chunk) as *u8, (chunks_base + ((chunk_idx as usize) * sizeof(mex.MexVertexChunk))) as *const u8, sizeof(mex.MexVertexChunk))
+		local chunk: model.VertexChunk
+		local _c = smem.copy((&chunk) as *u8, (chunks_base + ((chunk_idx as usize) * sizeof(model.VertexChunk))) as *const u8, sizeof(model.VertexChunk))
 		base_v = chunk.first_vertex
 	end
 
@@ -358,10 +358,10 @@ export function mex_load_geometry(r: *three.Renderer, mex_buf: *const u8, mex_le
 		return bt.ERR_INVALID
 	end
 
-	local hdr: mex.MexHeader
+	local hdr: model.Header
 	local rc = _mex_open_header(mex_buf, mex_len, &hdr)
 	if rc ~= bt.OK then return rc end
-	if (hdr.flags & mex.MEX_HDR_F_FILTERED_SPK) ~= 0 then
+	if (hdr.flags & model.HDR_F_FILTERED_SPK) ~= 0 then
 		// Filtered .mexb requires scratch buffer; use mex_load_scene
 		return bt.ERR_UNSUPPORTED
 	end
@@ -377,8 +377,8 @@ export function mex_load_geometry(r: *three.Renderer, mex_buf: *const u8, mex_le
 	local mdesc_base: usize = (mex_buf as usize) + (st.mdesc_sec.byte_off as usize)
 	local total_indices: u64 = 0
 	for m in 0 ..< st.mdesc_sec.elem_count do
-		local md: mex.MexMeshletDesc
-		local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(mex.MexMeshletDesc))) as *const u8, sizeof(mex.MexMeshletDesc))
+		local md: model.MeshletDesc
+		local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(model.MeshletDesc))) as *const u8, sizeof(model.MeshletDesc))
 		local tc: u32 = (md.counts_flags_lod >> 8) & 0xFF
 		total_indices = total_indices + ((tc as u64) * 3)
 	end
@@ -396,8 +396,8 @@ export function mex_load_geometry(r: *three.Renderer, mex_buf: *const u8, mex_le
 	local dst_ib = storage.ib_cpu as *u32
 	local ib_pos: u32 = 0
 	for m in 0 ..< st.mdesc_sec.elem_count do
-		local md: mex.MexMeshletDesc
-		local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(mex.MexMeshletDesc))) as *const u8, sizeof(mex.MexMeshletDesc))
+		local md: model.MeshletDesc
+		local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(model.MeshletDesc))) as *const u8, sizeof(model.MeshletDesc))
 		local wrote, mrc = _mex_emit_meshlet_ib(mex_buf, &hdr, &st, &md, dst_ib, ib_pos)
 		if mrc ~= bt.OK then return mrc end
 		ib_pos = ib_pos + wrote
@@ -415,18 +415,18 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 	local work_sc = mctx.work_sc
 	local work_cap = mctx.work_cap
 	local tex_loaded = mctx.tex_loaded
-	local slot: mmat.MexMaterialSlotDesc
-	local _s = smem.copy((&slot) as *u8, (mats_base + (mhdr.slots_off as usize) + ((slot_idx as usize) * sizeof(mmat.MexMaterialSlotDesc))) as *const u8, sizeof(mmat.MexMaterialSlotDesc))
+	local slot: mmat.MaterialSlotDesc
+	local _s = smem.copy((&slot) as *u8, (mats_base + (mhdr.slots_off as usize) + ((slot_idx as usize) * sizeof(mmat.MaterialSlotDesc))) as *const u8, sizeof(mmat.MaterialSlotDesc))
 	if slot.params_index >= mhdr.material_count then
 		return bt.ERR_INVALID
 	end
 
-	local params: mmat.MexMaterialParams
-	local _p = smem.copy((&params) as *u8, (mats_base + (mhdr.params_off as usize) + ((slot.params_index as usize) * sizeof(mmat.MexMaterialParams))) as *const u8, sizeof(mmat.MexMaterialParams))
+	local params: mmat.MaterialParams
+	local _p = smem.copy((&params) as *u8, (mats_base + (mhdr.params_off as usize) + ((slot.params_index as usize) * sizeof(mmat.MaterialParams))) as *const u8, sizeof(mmat.MaterialParams))
 
 	local color_hex = _rgb_f32_to_hex(params.base_color_factor[0], params.base_color_factor[1], params.base_color_factor[2])
 	local emis_hex  = _rgb_f32_to_hex(params.emissive_factor_and_ior[0], params.emissive_factor_and_ior[1], params.emissive_factor_and_ior[2])
-	local is_unlit: bool = ((params.material_flags & mmat.MEX_MAT_F_UNLIT) ~= 0) or (params.shading_model == mmat.MEX_SHADE_UNLIT_EMISSIVE)
+	local is_unlit: bool = ((params.material_flags & mmat.MAT_F_UNLIT) ~= 0) or (params.shading_model == mmat.SHADE_UNLIT_EMISSIVE)
 
 	if is_unlit then
 		three.material_basic(color_hex, out_mat)
@@ -440,7 +440,7 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 	out_mat.alpha_cutoff = params.alpha_cutoff
 
 	// Cull mode
-	if (params.material_flags & mmat.MEX_MAT_F_DOUBLE_SIDED) ~= 0 or slot.cull_mode == 0 then
+	if (params.material_flags & mmat.MAT_F_DOUBLE_SIDED) ~= 0 or slot.cull_mode == 0 then
 		out_mat.cull = bt.CULL_NONE
 	elseif slot.cull_mode == 2 then
 		out_mat.cull = bt.CULL_FRONT
@@ -449,7 +449,7 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 	end
 
 	// Alpha mode (0=opaque, 1=mask/cutout, 2=alpha blend, 3=additive)
-	local alpha_mode: u32 = (params.material_flags & mmat.MEX_MAT_F_ALPHA_MODE_MASK) >> mmat.MEX_MAT_F_ALPHA_MODE_SHIFT
+	local alpha_mode: u32 = (params.material_flags & mmat.MAT_F_ALPHA_MODE_MASK) >> mmat.MAT_F_ALPHA_MODE_SHIFT
 	if alpha_mode == 1 then
 		out_mat.blend = bt.BLEND_OPAQUE
 		out_mat.depth_write = 1
@@ -469,7 +469,7 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 		out_mat.depth_write = 1
 		out_mat.alpha_cutoff = 0.0
 	end
-	if (params.material_flags & mmat.MEX_MAT_F_DOUBLE_SIDED) ~= 0 then
+	if (params.material_flags & mmat.MAT_F_DOUBLE_SIDED) ~= 0 then
 		out_mat.flags = out_mat.flags | three.MAT_FLG_DOUBLE_SIDED
 	end
 
@@ -492,10 +492,10 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 	local rc: i32 = bt.OK
 	for ri in 0 ..< (slot.tex_ref_count as u32) do
 		local ref_idx = slot.tex_ref_first + ri
-		local tref: mmat.MexTextureRef
-		local _tr = smem.copy((&tref) as *u8, (mats_base + (mhdr.tex_refs_off as usize) + ((ref_idx as usize) * sizeof(mmat.MexTextureRef))) as *const u8, sizeof(mmat.MexTextureRef))
+		local tref: mmat.TextureRef
+		local _tr = smem.copy((&tref) as *u8, (mats_base + (mhdr.tex_refs_off as usize) + ((ref_idx as usize) * sizeof(mmat.TextureRef))) as *const u8, sizeof(mmat.TextureRef))
 		local pool_idx: u32 = tex_loaded.*
-		local texture_header: tex.TexHeader
+		local texture_header: image.Header
 		local tdesc: ptex.PackTexLoadDesc = {
 			dev         = desc.r.dev,
 			key_kind    = ptex.PACK_TEX_BY_BLAKE3,
@@ -513,19 +513,19 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 		tex_loaded.* = pool_idx + 1
 		local raw_slot: u32 = tref.slot_index as u32
 		local s_idx: u32 = raw_slot
-		if raw_slot == mmat.MEX_TEX_SLOT_ALBEDO then
+		if raw_slot == mmat.TEX_SLOT_ALBEDO then
 			s_idx = 0
 			out_mat.flags = out_mat.flags | three.MAT_FLG_ALBEDO_MAP
-		elseif raw_slot == mmat.MEX_TEX_SLOT_MRAO then
+		elseif raw_slot == mmat.TEX_SLOT_MRAO then
 			s_idx = 1
 			out_mat.flags = out_mat.flags | three.MAT_FLG_MR_MAP
-		elseif raw_slot == mmat.MEX_TEX_SLOT_NORMAL then
+		elseif raw_slot == mmat.TEX_SLOT_NORMAL then
 			s_idx = 2
 			out_mat.flags = out_mat.flags | three.MAT_FLG_NORMAL_MAP
-			if (texture_header.flags & tex.TEX_F_NORMAL_DERIVE_Z) ~= 0 then
+			if (texture_header.flags & image.F_NORMAL_DERIVE_Z) ~= 0 then
 				out_mat.flags |= three.MAT_FLG_NORMAL_DERIVE_Z
 			end
-		elseif raw_slot == mmat.MEX_TEX_SLOT_EMISSIVE then
+		elseif raw_slot == mmat.TEX_SLOT_EMISSIVE then
 			s_idx = 3
 			out_mat.flags = out_mat.flags | three.MAT_FLG_EMISSIVE_MAP
 		end
@@ -565,8 +565,8 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 end
 
 function _mex_build_skeleton(desc: *const MexLoadDesc, root_h: u64, work_sc: *u8, work_cap: u64, bindings: *const MexSceneBindings): i32
-	local skel_sec: mex.MexSectionDesc
-	if mex.mex_find_section(desc.mex_buf, desc.mex_len as usize, mex.MEX_SEC_SKEL, &skel_sec) ~= mex.MEX_OK then
+	local skel_sec: model.SectionDesc
+	if model.find_section(desc.mex_buf, desc.mex_len as usize, model.SEC_SKEL, &skel_sec) ~= model.OK then
 		return bt.OK
 	end
 	local bcnt: u32 = skel_sec.elem_count
@@ -589,8 +589,8 @@ function _mex_build_skeleton(desc: *const MexLoadDesc, root_h: u64, work_sc: *u8
 
 	local skel_base: usize = (desc.mex_buf as usize) + (skel_sec.byte_off as usize)
 	for bi in 0 ..< bcnt do
-		local bone: mex.MexBone
-		local _b = smem.copy((&bone) as *u8, (skel_base + ((bi as usize) * sizeof(mex.MexBone))) as *const u8, sizeof(mex.MexBone))
+		local bone: model.Bone
+		local _b = smem.copy((&bone) as *u8, (skel_base + ((bi as usize) * sizeof(model.Bone))) as *const u8, sizeof(model.Bone))
 		local bh = three.Scene.add_group(desc.scene)
 		if bh == 0 then
 			return bt.ERR_OOM
@@ -628,14 +628,14 @@ export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings:
 		return bt.ERR_INVALID
 	end
 
-	local hdr: mex.MexHeader
+	local hdr: model.Header
 	local rc = _mex_open_header(desc.mex_buf, desc.mex_len, &hdr)
 	if rc ~= bt.OK then return rc end
 
 	// Full cryptographic/structural validation when scratch is supplied on standard .mexb
-	if (hdr.flags & mex.MEX_HDR_F_FILTERED_SPK) == 0 and desc.scratch ~= nil and desc.scratch_cap >= 4096 then
-		local vrc = mex.mex_validate_mexb(desc.mex_buf, desc.mex_len as usize, desc.scratch, desc.scratch_cap as usize)
-		if vrc ~= mex.MEX_OK then
+	if (hdr.flags & model.HDR_F_FILTERED_SPK) == 0 and desc.scratch ~= nil and desc.scratch_cap >= 4096 then
+		local vrc = model.validate(desc.mex_buf, desc.mex_len as usize, desc.scratch, desc.scratch_cap as usize)
+		if vrc ~= model.OK then
 			return _map_mex_err(vrc)
 		end
 	end
@@ -670,8 +670,8 @@ export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings:
 		local mdesc_base: usize = (desc.mex_buf as usize) + (st.mdesc_sec.byte_off as usize)
 		local total_indices: u64 = 0
 		for m in 0 ..< st.mdesc_sec.elem_count do
-			local md: mex.MexMeshletDesc
-			local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(mex.MexMeshletDesc))) as *const u8, sizeof(mex.MexMeshletDesc))
+			local md: model.MeshletDesc
+			local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(model.MeshletDesc))) as *const u8, sizeof(model.MeshletDesc))
 			local tc: u32 = (md.counts_flags_lod >> 8) & 0xFF
 			total_indices = total_indices + ((tc as u64) * 3)
 		end
@@ -687,16 +687,16 @@ export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings:
 		if rc ~= bt.OK then return rc end
 
 		// Check optional MATS section
-		local mats_sec: mex.MexSectionDesc
+		local mats_sec: model.SectionDesc
 		local has_mats: u32 = 0
-		local mhdr: mmat.MexMatSectionHeader
+		local mhdr: mmat.MatSectionHeader
 		local mats_base: usize = 0
-		if mex.mex_find_section(desc.mex_buf, desc.mex_len as usize, mex.MEX_SEC_MATS, &mats_sec) == mex.MEX_OK then
+		if model.find_section(desc.mex_buf, desc.mex_len as usize, model.SEC_MATS, &mats_sec) == model.OK then
 			mats_base = (desc.mex_buf as usize) + (mats_sec.byte_off as usize)
-			if mmat.mex_validate_mats(mats_base as *const u8, mats_sec.byte_len as usize) ~= mmat.MAT_OK then
+			if mmat.validate_mats(mats_base as *const u8, mats_sec.byte_len as usize) ~= mmat.OK then
 				return bt.ERR_INVALID
 			end
-			local _mh = smem.copy((&mhdr) as *u8, mats_base as *const u8, sizeof(mmat.MexMatSectionHeader))
+			local _mh = smem.copy((&mhdr) as *u8, mats_base as *const u8, sizeof(mmat.MatSectionHeader))
 			if mhdr.material_count > 0 then
 				has_mats = 1
 			end
@@ -718,8 +718,8 @@ export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings:
 		for s in 0 ..< slot_count do
 			local slot_first_ib: u32 = ib_pos
 			for m in 0 ..< st.mdesc_sec.elem_count do
-				local md: mex.MexMeshletDesc
-				local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(mex.MexMeshletDesc))) as *const u8, sizeof(mex.MexMeshletDesc))
+				local md: model.MeshletDesc
+				local _c = smem.copy((&md) as *u8, (mdesc_base + ((m as usize) * sizeof(model.MeshletDesc))) as *const u8, sizeof(model.MeshletDesc))
 				local m_mat: u32 = (md.chunk_and_mat >> 16) & 0xFFFF
 				if has_mats == 0 or m_mat == s or (s == 0 and m_mat >= slot_count) then
 					local m_first_ib: u32 = ib_pos
@@ -800,12 +800,12 @@ export function mex_load_skin_weights(mex_buf: *const u8, mex_len: u64, out_weig
 	if mex_buf == nil or mex_len == 0 or out_weights == nil then
 		return bt.ERR_INVALID
 	end
-	local hdr: mex.MexHeader
+	local hdr: model.Header
 	local rc = _mex_open_header(mex_buf, mex_len, &hdr)
 	if rc ~= bt.OK then return rc end
 
-	local skin_sec: mex.MexSectionDesc
-	if mex.mex_find_section(mex_buf, mex_len as usize, mex.MEX_SEC_VSKIN, &skin_sec) ~= mex.MEX_OK then
+	local skin_sec: model.SectionDesc
+	if model.find_section(mex_buf, mex_len as usize, model.SEC_VSKIN, &skin_sec) ~= model.OK then
 		if out_count ~= nil then out_count.* = 0 end
 		return bt.OK
 	end
@@ -817,10 +817,10 @@ export function mex_load_skin_weights(mex_buf: *const u8, mex_len: u64, out_weig
 	local inv255: f32 = 1.0 / 255.0
 	local inv65535: f32 = 1.0 / 65535.0
 
-	if (skin_sec.flags & mex.MEX_SEC_F_SKIN_2BONE) ~= 0 then
+	if (skin_sec.flags & model.SEC_F_SKIN_2BONE) ~= 0 then
 		for i in 0 ..< vcnt do
-			local s2: mex.MexSkin2Bone
-			local _c = smem.copy((&s2) as *u8, (base + ((i as usize) * sizeof(mex.MexSkin2Bone))) as *const u8, sizeof(mex.MexSkin2Bone))
+			local s2: model.Skin2Bone
+			local _c = smem.copy((&s2) as *u8, (base + ((i as usize) * sizeof(model.Skin2Bone))) as *const u8, sizeof(model.Skin2Bone))
 			local dst = &out_weights[i as usize]
 			dst.joints[0] = (s2.joints_u16x2 & 0xFFFF) as u16
 			dst.joints[1] = ((s2.joints_u16x2 >> 16) & 0xFFFF) as u16
@@ -831,10 +831,10 @@ export function mex_load_skin_weights(mex_buf: *const u8, mex_len: u64, out_weig
 			dst.weights[2] = 0.0
 			dst.weights[3] = 0.0
 		end
-	elseif (skin_sec.flags & mex.MEX_SEC_F_SKIN_4WIDE) ~= 0 then
+	elseif (skin_sec.flags & model.SEC_F_SKIN_4WIDE) ~= 0 then
 		for i in 0 ..< vcnt do
-			local sw: mex.MexSkin4Wide
-			local _c = smem.copy((&sw) as *u8, (base + ((i as usize) * sizeof(mex.MexSkin4Wide))) as *const u8, sizeof(mex.MexSkin4Wide))
+			local sw: model.Skin4Wide
+			local _c = smem.copy((&sw) as *u8, (base + ((i as usize) * sizeof(model.Skin4Wide))) as *const u8, sizeof(model.Skin4Wide))
 			local dst = &out_weights[i as usize]
 			dst.joints[0] = (sw.joints_01 & 0xFFFF) as u16
 			dst.joints[1] = ((sw.joints_01 >> 16) & 0xFFFF) as u16
@@ -847,8 +847,8 @@ export function mex_load_skin_weights(mex_buf: *const u8, mex_len: u64, out_weig
 		end
 	else
 		for i in 0 ..< vcnt do
-			local sc: mex.MexSkin4Compact
-			local _c = smem.copy((&sc) as *u8, (base + ((i as usize) * sizeof(mex.MexSkin4Compact))) as *const u8, sizeof(mex.MexSkin4Compact))
+			local sc: model.Skin4Compact
+			local _c = smem.copy((&sc) as *u8, (base + ((i as usize) * sizeof(model.Skin4Compact))) as *const u8, sizeof(model.Skin4Compact))
 			local dst = &out_weights[i as usize]
 			dst.joints[0] = (sc.joints_u8x4 & 0xFF) as u16
 			dst.joints[1] = ((sc.joints_u8x4 >> 8) & 0xFF) as u16
