@@ -16,6 +16,273 @@
 
 module_version 1, 0, 0
 
+OK = 0
+ERR_EOF = -1
+ERR_ZERO = -2
+ERR_RANGE = -3
+ERR_INVALID = -4
+ERR_APPEND = -5
+ERR_OS = -1000
+MISSING = -2
+EXISTS = -17
+DENIED = -13
+UNSUPPORTED = -95
+CWD = -100
+KIND_UNKNOWN = 0
+KIND_FILE = 1 + 0
+KIND_DIRECTORY = 2 + 0
+KIND_SYMLINK = 3 + 0
+KIND_OTHER = 4 + 0
+
+struct Span, layout=c
+	data: u64
+	len: u64
+end
+assert Span.SIZE == 16
+
+struct Transfer, layout=c
+	handle: i64
+	span: Span
+	offset: u64
+	transferred: u64
+	callback: u64
+	limit: u64
+	writing: u64
+end
+assert Transfer.SIZE == 64
+
+struct FileInfo, layout=c
+	kind: u64
+	size: u64
+	device: u64
+	inode: u64
+end
+assert FileInfo.SIZE == 32
+
+if_abi win64
+	// hydro: function read_exact_at(handle: i64, span: *const Span, offset: u64, out: *usize): i64
+	contract read_exact_at
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+	// hydro: function write_all_at(handle: i64, span: *const Span, offset: u64, out: *usize): i64
+	contract write_all_at
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+	// hydro: function transfer(request: *Transfer): i64
+	contract transfer
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 320
+		stack_net 0
+	end
+	// hydro: function open_existing(parent: i64, name: *const u8): i64
+	contract open_existing
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 768
+		stack_net 0
+	end
+	// hydro: function create_new(parent: i64, name: *const u8): i64
+	contract create_new
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 768
+		stack_net 0
+	end
+	// hydro: function open_existing_at(parent: i64, name: *const u8): i64
+	contract open_existing_at
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 768
+		stack_net 0
+	end
+	// hydro: function create_new_at(parent: i64, name: *const u8): i64
+	contract create_new_at
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 768
+		stack_net 0
+	end
+	// hydro: function open_directory(path: *const u8): i64
+	contract open_directory
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 768
+		stack_net 0
+	end
+	// hydro: function open_directory_at(parent: i64, name: *const u8): i64
+	contract open_directory_at
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 768
+		stack_net 0
+	end
+	// hydro: function file_info(handle: i64, out: *FileInfo): i64
+	contract file_info
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+	// hydro: function identity_equal(a: i64, b: i64): i64
+	contract identity_equal
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+	// hydro: function sync_directory(handle: i64): i64
+	contract sync_directory
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 384
+		stack_net 0
+	end
+	contract _open
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 768
+		stack_net 0
+	end
+	contract _position
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+else
+	// hydro: function read_exact_at(handle: i64, span: *const Span, offset: u64, out: *usize): i64
+	contract read_exact_at
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 320
+		stack_net 0
+	end
+	// hydro: function write_all_at(handle: i64, span: *const Span, offset: u64, out: *usize): i64
+	contract write_all_at
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 320
+		stack_net 0
+	end
+	// hydro: function transfer(request: *Transfer): i64
+	contract transfer
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 192
+		stack_net 0
+	end
+	// hydro: function open_existing(parent: i64, name: *const u8): i64
+	contract open_existing
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 32
+		stack_net 0
+	end
+	// hydro: function create_new(parent: i64, name: *const u8): i64
+	contract create_new
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 32
+		stack_net 0
+	end
+	// hydro: function open_existing_at(parent: i64, name: *const u8): i64
+	contract open_existing_at
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 32
+		stack_net 0
+	end
+	// hydro: function create_new_at(parent: i64, name: *const u8): i64
+	contract create_new_at
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 32
+		stack_net 0
+	end
+	// hydro: function open_directory(path: *const u8): i64
+	contract open_directory
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 32
+		stack_net 0
+	end
+	// hydro: function open_directory_at(parent: i64, name: *const u8): i64
+	contract open_directory_at
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 32
+		stack_net 0
+	end
+	// hydro: function file_info(handle: i64, out: *FileInfo): i64
+	contract file_info
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 160
+		stack_net 0
+	end
+	// hydro: function identity_equal(a: i64, b: i64): i64
+	contract identity_equal
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 288
+		stack_net 0
+	end
+	// hydro: function sync_directory(handle: i64): i64
+	contract sync_directory
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+	contract _open
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 32
+		stack_net 0
+	end
+	contract _position
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 320
+		stack_net 0
+	end
+end
+
 // ---- Portable Seek & DirWalk Constants (identical across Linux, Darwin, Win64) ----
 SEEK_SET   = 0
 SEEK_CUR   = 1
@@ -77,6 +344,9 @@ assert DirWalker.path_cap == 36
 assert DirWalker.depth == 40
 assert DirWalker.max_depth == 44
 
+region position_text, align=16
+end
+
 // Canonical Hydro FFI signatures for cross-OS dir_walk_* aliases (bind nominal DirWalker/DirWalkEntry to this facade)
 // hydro: function dir_walk_init(w: *DirWalker, root_path: *const u8, scratch: *u8, scratch_cap: usize, max_depth: usize): i64
 // hydro: function dir_walk_next(w: *DirWalker, out: *DirWalkEntry): i64
@@ -94,6 +364,10 @@ if_abi linux
 	alias write            = impl.write
 	alias pread            = impl.pread
 	alias pwrite           = impl.pwrite
+	alias _native_open = impl.native_open
+	alias _native_info = impl.native_info
+	alias _native_sync_directory = impl.native_sync_directory
+	alias _native_append = impl.native_append
 	alias seek             = impl.lseek
 	alias flush            = impl.fsync
 	alias fdatasync        = impl.fdatasync
@@ -143,6 +417,7 @@ if_abi linux
 
 	region text, align=16
 		emit impl.text
+		emit position_text
 	end
 elseif_abi darwin
 	import "darwin_fs.asm" as impl
@@ -156,6 +431,10 @@ elseif_abi darwin
 	alias write            = impl.write
 	alias pread            = impl.pread
 	alias pwrite           = impl.pwrite
+	alias _native_open = impl.native_open
+	alias _native_info = impl.native_info
+	alias _native_sync_directory = impl.native_sync_directory
+	alias _native_append = impl.native_append
 	alias seek             = impl.lseek
 	alias flush            = impl.fsync
 	alias fdatasync        = impl.fdatasync
@@ -198,6 +477,7 @@ elseif_abi darwin
 
 	region text, align=16
 		emit impl.text
+		emit position_text
 	end
 elseif_abi win64
 	import "win32_fs.asm" as impl
@@ -211,6 +491,10 @@ elseif_abi win64
 	alias write            = impl.write
 	alias pread            = impl.pread
 	alias pwrite           = impl.pwrite
+	alias _native_open = impl.native_open
+	alias _native_info = impl.native_info
+	alias _native_sync_directory = impl.native_sync_directory
+	alias _native_append = impl.native_append
 	alias seek             = impl.seek
 	alias flush            = impl.flush
 	alias fdatasync        = impl.fdatasync
@@ -246,6 +530,7 @@ elseif_abi win64
 
 	region text, align=16
 		emit impl.text
+		emit position_text
 	end
 
 	region iat, align=8
@@ -258,5 +543,345 @@ elseif_abi win64
 
 	region rdata, align=8
 		emit impl.rdata
+	end
+end
+
+if_abi win64
+	contract _callback
+		callback
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 64
+		stack_net 0
+	end
+else
+	contract _callback
+		callback
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_max 64
+		stack_net 0
+	end
+end
+
+region position_text, align=16
+read_exact_at:
+	do
+		let mode @ abi.t0
+		mode = 0
+		tail_invoke _position
+	end
+write_all_at:
+	do
+		let mode @ abi.t0
+		mode = 1
+		tail_invoke _position
+	end
+_position:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0
+		let handle @ abi.s0, span @ abi.s1, offset @ abi.s2, out @ abi.s3, writing @ abi.s4
+		if a3 == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(request: Transfer), align 16
+			handle := a0
+			span := a1
+			offset := a2
+			out := a3
+			writing := t0
+			t0 = 0
+			mem64[out] = t0
+			if span == 0 then
+				result = ERR_INVALID
+				goto .done
+			end
+			mem64[stack + frame.request + Transfer.handle] = handle
+			t0 = mem64[span + Span.data]
+			mem64[stack + frame.request + Transfer.span + Span.data] = t0
+			t0 = mem64[span + Span.len]
+			mem64[stack + frame.request + Transfer.span + Span.len] = t0
+			mem64[stack + frame.request + Transfer.offset] = offset
+			t0 = 0
+			mem64[stack + frame.request + Transfer.transferred] = t0
+			mem64[stack + frame.request + Transfer.callback] = t0
+			mem64[stack + frame.request + Transfer.limit] = t0
+			mem64[stack + frame.request + Transfer.writing] = writing
+			addr_stack @a0, frame.request
+			invoke transfer
+			t0 = mem64[stack + frame.request + Transfer.transferred]
+			mem64[out] = t0
+			.done:
+		end
+		ret
+	end
+transfer:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let request @ abi.s0, data @ abi.s1, remaining @ abi.s2, offset @ abi.s3, callback @ abi.s4
+		if a0 == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total: u64, writing: u64, limit: u64), outargs 32, align 16
+			request := a0
+			data = mem64[request + Transfer.span + Span.data]
+			remaining = mem64[request + Transfer.span + Span.len]
+			offset = mem64[request + Transfer.offset]
+			callback = mem64[request + Transfer.callback]
+			t0 = mem64[request + Transfer.limit]
+			if_abi linux
+				movi @t1, 0x7ffff000
+			elseif_abi darwin
+				movi @t1, 0x7fffffff
+			elseif_abi win64
+				movi @t1, 0xffffffff
+			end
+			if t0 == 0 then
+				t0 := t1
+			elseif t0 >u t1 then
+				t0 := t1
+			end
+			mem64[stack + frame.limit] = t0
+			t0 = mem64[request + Transfer.writing]
+			mem64[stack + frame.writing] = t0
+			t0 = 0
+			mem64[request + Transfer.transferred] = t0
+			mem64[stack + frame.total] = t0
+			if remaining == 0 then
+				result = OK
+				goto .done
+			end
+			if data == 0 then
+				result = ERR_INVALID
+				goto .done
+			end
+			movi @t0, 0x7fffffffffffffff
+			if offset >u t0 then
+				result = ERR_RANGE
+				goto .done
+			end
+			t0 -= offset
+			if remaining >u t0 then
+				result = ERR_RANGE
+				goto .done
+			end
+			t0 = mem64[stack + frame.writing]
+			if t0 ~= 0 then
+				if callback == 0 then
+					a0 = mem64[request + Transfer.handle]
+					invoke _native_append
+					if result ~= 0 then
+						if result >s 0 then
+							result = ERR_APPEND
+						else
+							t0 = ERR_OS
+							result += t0
+						end
+						goto .done
+					end
+				end
+			end
+			while remaining ~= 0 do
+				a0 = mem64[request + Transfer.handle]
+				a1 := data
+				a2 := remaining
+				t0 = mem64[stack + frame.limit]
+				if a2 >u t0 then
+					a2 := t0
+				end
+				a3 := offset
+				if callback ~= 0 then
+					invoke_ind @callback // advise:contract _callback
+				else
+					t0 = mem64[stack + frame.writing]
+					if t0 == 0 then
+						invoke pread
+					else
+						invoke pwrite
+					end
+				end
+				if result >s 0 then
+					t0 = mem64[stack + frame.limit]
+					if remaining <u t0 then
+						t0 := remaining
+					end
+					if result >u t0 then
+						result = ERR_INVALID
+						goto .done
+					end
+					remaining -= result
+					data += result
+					offset += result
+					t0 = mem64[stack + frame.total]
+					t0 += result
+					mem64[stack + frame.total] = t0
+					mem64[request + Transfer.transferred] = t0
+				elseif result == 0 then
+					t0 = mem64[stack + frame.writing]
+					if t0 == 0 then
+						result = ERR_EOF
+					else
+						result = ERR_ZERO
+					end
+					goto .done
+				else
+					t0 = -4
+					if result == t0 then
+						continue
+					end
+					if result <s 0 then
+						t0 = ERR_OS
+						result += t0
+					end
+					goto .done
+				end
+			end
+			result = OK
+			.done:
+		end
+		ret
+	end
+open_existing:
+open_existing_at:
+	do
+		let a2 @ abi.arg2
+		a2 = 0
+		tail_invoke _open
+	end
+create_new:
+create_new_at:
+	do
+		let a2 @ abi.arg2
+		a2 = 1
+		tail_invoke _open
+	end
+open_directory:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		a1 := a0
+		a0 = CWD
+		a2 = 2
+		tail_invoke _open
+	end
+open_directory_at:
+	do
+		let a2 @ abi.arg2
+		a2 = 2
+		tail_invoke _open
+	end
+_open:
+	do
+		let parent @ abi.arg0, name @ abi.arg1, mode @ abi.arg2, value @ abi.t0, index @ abi.t1, result @ abi.ret0
+		if name == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		value = mem8[name]
+		if value == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		index = CWD
+		if parent ~= index then
+			index = 0
+			while value ~= 0 do
+				if value == '/' then
+					result = ERR_INVALID
+					ret
+				end
+				if value == 92 then
+					result = ERR_INVALID
+					ret
+				end
+				index += 1
+				value = mem8[name + index]
+			end
+			if index == 1 then
+				value = mem8[name]
+				if value == '.' then
+					result = ERR_INVALID
+					ret
+				end
+			elseif index == 2 then
+				value = mem8[name]
+				if value == '.' then
+					value = mem8[name + 1]
+					if value == '.' then
+						result = ERR_INVALID
+						ret
+					end
+				end
+			end
+		end
+		tail_invoke _native_open
+	end
+file_info:
+	do
+		let a1 @ abi.arg1, result @ abi.ret0
+		if a1 == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		tail_invoke _native_info
+	end
+identity_equal:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let second @ abi.s0
+		frame save abi.lr, abi.s0, locals(left: FileInfo, right: FileInfo), outargs 32, align 16
+			second := a1
+			addr_stack @a1, frame.left
+			invoke file_info
+			if result ~= 0 then
+				goto .done
+			end
+			a0 := second
+			addr_stack @a1, frame.right
+			invoke file_info
+			if result ~= 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.left + FileInfo.device]
+			t1 = mem64[stack + frame.right + FileInfo.device]
+			if t0 ~= t1 then
+				result = 0
+				goto .done
+			end
+			t0 = mem64[stack + frame.left + FileInfo.inode]
+			t1 = mem64[stack + frame.right + FileInfo.inode]
+			if t0 ~= t1 then
+				result = 0
+				goto .done
+			end
+			result = 1
+			.done:
+		end
+		ret
+	end
+sync_directory:
+	do
+		let handle @ abi.arg0, out @ abi.arg1, result @ abi.ret0, value @ abi.t0
+		let saved @ abi.s0
+		frame save abi.lr, abi.s0, locals(info: FileInfo), outargs 32, align 16
+			saved := handle
+			addr_stack @out, frame.info
+			invoke file_info
+			if result ~= 0 then
+				goto .done
+			end
+			value = mem64[stack + frame.info + FileInfo.kind]
+			if value ~= KIND_DIRECTORY then
+				result = ERR_INVALID
+				goto .done
+			end
+			handle := saved
+			invoke _native_sync_directory
+			.done:
+		end
+		ret
 	end
 end

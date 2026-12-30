@@ -93,7 +93,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, flags
-		stack_max 608
+		stack_max 928
 		stack_net 0
 	end
 
@@ -103,7 +103,7 @@ if_abi win64
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
 			clobbers  abi.volatile, flags
-			stack_max 704
+			stack_max 1024
 			stack_net 0
 		end
 	else
@@ -111,7 +111,7 @@ if_abi win64
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 			outputs   abi.ret0
 			clobbers  abi.volatile, flags
-			stack_max 704
+			stack_max 1024
 			stack_net 0
 		end
 	end
@@ -130,7 +130,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, flags
-		stack_max 528
+		stack_max 928
 		stack_net 0
 	end
 
@@ -139,7 +139,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
 		clobbers  abi.volatile, flags
-		stack_max 528
+		stack_max 928
 		stack_net 0
 	end
 
@@ -148,7 +148,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, flags
-		stack_max 448
+		stack_max 864
 		stack_net 0
 	end
 
@@ -166,7 +166,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, flags
-		stack_max 832
+		stack_max 1152
 		stack_net 0
 	end
 
@@ -184,7 +184,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 448
+		stack_max 704
 		stack_net 0
 	end
 
@@ -193,7 +193,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 544
+		stack_max 768
 		stack_net 0
 	end
 
@@ -211,7 +211,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 320
+		stack_max 608
 		stack_net 0
 	end
 
@@ -220,7 +220,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
 		clobbers  abi.volatile_gp, flags
-		stack_max 320
+		stack_max 608
 		stack_net 0
 	end
 
@@ -229,7 +229,7 @@ else
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 224
+		stack_max 544
 		stack_net 0
 	end
 
@@ -247,7 +247,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 672
+		stack_max 896
 		stack_net 0
 	end
 

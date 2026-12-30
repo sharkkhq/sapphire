@@ -34,6 +34,26 @@ export const SEEK_SET: u32 = 0
 export const SEEK_CUR: u32 = 1
 export const SEEK_END: u32 = 2
 
+export const CWD: i64 = -100
+export const ERR_EOF: i64 = -1
+export const ERR_ZERO: i64 = -2
+export const ERR_RANGE: i64 = -3
+export const ERR_INVALID: i64 = -4
+export const ERR_APPEND: i64 = -5
+export const ERR_OS: i64 = -1000
+export const MISSING: i64 = -2
+export const EXISTS: i64 = -17
+export const DENIED: i64 = -13
+export const UNSUPPORTED: i64 = -95
+export const KIND_UNKNOWN: u64 = 0
+export const KIND_FILE: u64 = 1
+export const KIND_DIRECTORY: u64 = 2
+export const KIND_SYMLINK: u64 = 3
+export const KIND_OTHER: u64 = 4
+export type Span = osfs.Span
+export type Transfer = osfs.Transfer
+export type FileInfo = osfs.FileInfo
+
 export enum DirStatus: u32
 	End = 0
 	Entry = 1
@@ -234,6 +254,62 @@ end
 
 export function write(handle: i64, src: *const u8, len: usize): isize
 	return osfs.write(handle, src, len)
+end
+
+export function pread(handle: i64, dst: *u8, len: usize, offset: u64): isize
+	return osfs.pread(handle, dst, len, offset)
+end
+
+export function pwrite(handle: i64, src: *const u8, len: usize, offset: u64): isize
+	return osfs.pwrite(handle, src, len, offset)
+end
+
+export function read_exact_at(handle: i64, span: *const Span, offset: u64, out: *usize): i64
+	return osfs.read_exact_at(handle, span, offset, out)
+end
+
+export function write_all_at(handle: i64, span: *const Span, offset: u64, out: *usize): i64
+	return osfs.write_all_at(handle, span, offset, out)
+end
+
+export function transfer(request: *Transfer): i64
+	return osfs.transfer(request)
+end
+
+export function open_existing(parent: i64, name: *const u8): i64
+	return osfs.open_existing(parent, name)
+end
+
+export function create_new(parent: i64, name: *const u8): i64
+	return osfs.create_new(parent, name)
+end
+
+export function open_existing_at(parent: i64, name: *const u8): i64
+	return osfs.open_existing_at(parent, name)
+end
+
+export function create_new_at(parent: i64, name: *const u8): i64
+	return osfs.create_new_at(parent, name)
+end
+
+export function open_directory(path: *const u8): i64
+	return osfs.open_directory(path)
+end
+
+export function open_directory_at(parent: i64, name: *const u8): i64
+	return osfs.open_directory_at(parent, name)
+end
+
+export function file_info(handle: i64, out: *FileInfo): i64
+	return osfs.file_info(handle, out)
+end
+
+export function identity_equal(a: i64, b: i64): i64
+	return osfs.identity_equal(a, b)
+end
+
+export function sync_directory(handle: i64): i64
+	return osfs.sync_directory(handle)
 end
 
 export function mkdir(path: *const u8, mode: u32): i64

@@ -67,7 +67,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, flags
-		stack_max 256
+		stack_max 608
 		stack_net 0
 	end
 
@@ -75,23 +75,23 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, flags
-		stack_max 256
+		stack_max 608
 		stack_net 0
 	end
 else
 	contract pread_all
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.syscall_clobbers, flags
-		stack_max 64
+		clobbers  abi.volatile_gp, abi.lr, flags
+		stack_max 416
 		stack_net 0
 	end
 
 	contract pwrite_all
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.syscall_clobbers, flags
-		stack_max 64
+		clobbers  abi.volatile_gp, abi.lr, flags
+		stack_max 416
 		stack_net 0
 	end
 end
@@ -115,7 +115,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile, flags
-		stack_max 352
+		stack_max 768
 		stack_net 0
 	end
 
@@ -133,7 +133,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, flags
-		stack_max 384
+		stack_max 768
 		stack_net 0
 	end
 
@@ -142,7 +142,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
 		clobbers  abi.volatile, flags
-		stack_max 480
+		stack_max 896
 		stack_net 0
 	end
 
@@ -152,7 +152,7 @@ if_abi win64
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
 			clobbers  abi.volatile, flags
-			stack_max 496
+			stack_max 912
 			stack_net 0
 		end
 	else
@@ -160,7 +160,7 @@ if_abi win64
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 			outputs   abi.ret0
 			clobbers  abi.volatile, flags
-			stack_max 496
+			stack_max 912
 			stack_net 0
 		end
 	end
@@ -170,7 +170,7 @@ if_abi win64
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, flags
-		stack_max 448
+		stack_max 768
 		stack_net 0
 	end
 
@@ -197,7 +197,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-		stack_max 160
+		stack_max 480
 		stack_net 0
 	end
 
@@ -215,7 +215,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-		stack_max 192
+		stack_max 480
 		stack_net 0
 	end
 
@@ -224,7 +224,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
 		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-		stack_max 288
+		stack_max 560
 		stack_net 0
 	end
 
@@ -233,7 +233,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-		stack_max 304
+		stack_max 576
 		stack_net 0
 	end
 
@@ -242,7 +242,7 @@ else
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
-		stack_max 288
+		stack_max 560
 		stack_net 0
 	end
 
@@ -261,83 +261,53 @@ end
 // ============================================================================
 region text, align=16
 
-// Internal: pread_all(fd, dst, len, off) -> bytes read (0..len) or -errno / -1
+// Legacy WAL adapter: short reads report their actual length for tail recovery.
 pread_all:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let t0 @ abi.t0, res @ abi.ret0
-		let fd @ abi.s0, dst @ abi.s1, rem @ abi.s2, off @ abi.s3, total @ abi.s4
-
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			fd = a0
-			dst = a1
-			rem = a2
-			off = a3
-			total = 0
-
-			while rem ~= 0 do
-				a0 = fd
-				a1 = dst
-				a1 += total
-				a2 = rem
-				a3 = off
-				a3 += total
-				invoke osfs.pread
-				if res >s 0 then
-					total += res
-					rem -= res
-				elseif res == 0 then
-					break
-				else
-					t0 = -_ERR_EINTR
-					if res ~= t0 then
-						total = res
-						break
-					end
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, value @ abi.t0
+		frame save abi.lr, locals(span: osfs.Span, count: u64), outargs 32, align 16
+			mem64[stack + frame.span + osfs.Span.data] = a1
+			mem64[stack + frame.span + osfs.Span.len] = a2
+			a2 := a3
+			addr_stack @a1, frame.span
+			addr_stack @a3, frame.count
+			invoke osfs.read_exact_at
+			value = osfs.ERR_EOF
+			if result == value then
+				result = mem64[stack + frame.count]
+			elseif result == 0 then
+				result = mem64[stack + frame.count]
+			else
+				value = osfs.ERR_OS
+				if result <=s value then
+					result -= value
 				end
 			end
-			res = total
 		end
 		ret
 	end
 
-// Internal: pwrite_all(fd, src, len, off) -> len on success or -errno / -1
 pwrite_all:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let t0 @ abi.t0, res @ abi.ret0
-		let fd @ abi.s0, src @ abi.s1, rem @ abi.s2, off @ abi.s3, total @ abi.s4
-
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			fd = a0
-			src = a1
-			rem = a2
-			off = a3
-			total = 0
-
-			while rem ~= 0 do
-				a0 = fd
-				a1 = src
-				a1 += total
-				a2 = rem
-				a3 = off
-				a3 += total
-				invoke osfs.pwrite
-				if res >s 0 then
-					total += res
-					rem -= res
-				elseif res == 0 then
-					total = -_ERR_EIO
-					break
-				else
-					t0 = -_ERR_EINTR
-					if res ~= t0 then
-						total = res
-						break
-					end
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, value @ abi.t0
+		frame save abi.lr, locals(span: osfs.Span, count: u64), outargs 32, align 16
+			mem64[stack + frame.span + osfs.Span.data] = a1
+			mem64[stack + frame.span + osfs.Span.len] = a2
+			a2 := a3
+			addr_stack @a1, frame.span
+			addr_stack @a3, frame.count
+			invoke osfs.write_all_at
+			value = osfs.ERR_ZERO
+			if result == value then
+				result = -5
+			elseif result == 0 then
+				result = mem64[stack + frame.count]
+			else
+				value = osfs.ERR_OS
+				if result <=s value then
+					result -= value
 				end
 			end
-			res = total
 		end
 		ret
 	end

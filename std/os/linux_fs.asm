@@ -524,7 +524,123 @@ contract mkfifo
 	stack_net 0
 end
 
+contract native_open
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract native_info
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 160
+	stack_net 0
+end
+contract native_append
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract native_sync_directory
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+region native_text, align=16
+native_open:
+	do
+		let parent @ abi.arg0, name @ abi.arg1, mode @ abi.arg2, a3 @ abi.arg3, options @ abi.t0, permission @ abi.t1, result @ abi.ret0
+		options = -100
+		if parent == options then
+			parent = sys.AT_FDCWD
+		end
+		movi @options, sys.O_RDWR | sys.O_CLOEXEC | sys.O_NOFOLLOW
+		permission = 0
+		if mode == 1 then
+			options |= sys.O_CREAT | sys.O_EXCL
+			permission = 384
+		elseif mode == 2 then
+			movi @options, sys.O_RDONLY | sys.O_CLOEXEC | sys.O_DIRECTORY | sys.O_NOFOLLOW
+		end
+		mode := options
+		if_arch x86
+			mov r10, @permission
+		elseif_arch aarch64
+			mov @a3, @permission
+		end
+		sys_trap sys.SYS_OPENAT
+		ret
+	end
+native_info:
+	do
+		let handle @ abi.arg0, out @ abi.arg1, result @ abi.ret0, value @ abi.t0, kind @ abi.t1
+		frame save abi.lr, abi.s0, locals(st: sys.LinuxStat), align 16
+			let saved @ abi.s0
+			saved := out
+			addr_stack @out, frame.st
+			sys_trap sys.SYS_FSTAT
+			if result ~= 0 then
+				goto .done
+			end
+			value = mem32[stack + frame.st + sys.LinuxStat.st_mode]
+			value &= sys.S_IFMT
+			value >>= 12
+			kind = 4
+			if value == 8 then
+				kind = 1
+			elseif value == 4 then
+				kind = 2
+			elseif value == 10 then
+				kind = 3
+			end
+			mem64[saved] = kind
+			value = mem64[stack + frame.st + sys.LinuxStat.st_size]
+			mem64[saved + 8] = value
+			value = mem64[stack + frame.st + sys.LinuxStat.st_dev]
+			mem64[saved + 16] = value
+			value = mem64[stack + frame.st + sys.LinuxStat.st_ino]
+			mem64[saved + 24] = value
+			result = 0
+			.done:
+		end
+		ret
+	end
+native_append:
+	do
+		let command @ abi.arg1, arg @ abi.arg2, result @ abi.ret0
+		command = sys.F_GETFL
+		arg = 0
+		sys_trap sys.SYS_FCNTL
+		if result <s 0 then
+			ret
+		end
+		result &= sys.O_APPEND
+		if result ~= 0 then
+			result = 1
+		end
+		ret
+	end
+native_sync_directory:
+	do
+		let result @ abi.ret0, value @ abi.t0
+		sys_trap sys.SYS_FSYNC
+		value = -22
+		if result == value then
+			result = -95
+		end
+		ret
+	end
+end
+
 region text
+	emit native_text
 
 align 4
 // open_ro(arg0=path) -> ret0=fd or -errno

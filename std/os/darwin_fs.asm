@@ -455,7 +455,153 @@ if_abi darwin
 		stack_net 0
 	end
 
+	contract native_open
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 32
+		stack_net 0
+	end
+	contract native_info
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 160
+		stack_net 0
+	end
+	contract native_append
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+	contract native_sync_directory
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 32
+		stack_net 0
+	end
+
+	region native_text, align=16
+	native_open:
+		do
+			let parent @ abi.arg0, name @ abi.arg1, mode @ abi.arg2, options @ abi.t0, permission @ abi.t1
+			options = -100
+			if parent == options then
+				parent = dar.AT_FDCWD
+			end
+			movi @options, dar.O_RDWR | dar.O_CLOEXEC | dar.O_NOFOLLOW
+			permission = 0
+			if mode == 1 then
+				permission = 0xa00
+				options |= permission
+				permission = 384
+			elseif mode == 2 then
+				movi @options, dar.O_RDONLY | dar.O_CLOEXEC | dar.O_DIRECTORY | dar.O_NOFOLLOW
+			end
+			mode := options
+			if_arch x86
+				mov r10, @permission
+			elseif_arch aarch64
+				mov x3, @permission
+			end
+			if_arch x86
+				mov eax, 0x2000000 | dar.SYS_OPENAT
+				syscall
+				jc .error
+			elseif_arch aarch64
+				mov x16, dar.SYS_OPENAT
+				svc 0x80
+				b.cs .error
+			end
+			ret
+			.error:
+			if_arch x86
+				neg rax
+			elseif_arch aarch64
+				neg x0, x0
+			end
+			ret
+		end
+	native_info:
+		do
+			let handle @ abi.arg0, out @ abi.arg1, result @ abi.ret0, value @ abi.t0, kind @ abi.t1
+			frame save abi.lr, abi.s0, locals(st: u8[144]), align 16
+				let saved @ abi.s0
+				saved := out
+				addr_stack @out, frame.st
+				invoke fstat
+				if result ~= 0 then
+					goto .done
+				end
+				value = mem16[stack + frame.st + dar.STAT64_OFF_MODE]
+				value &= dar.S_IFMT
+				value >>= 12
+				kind = 4
+				if value == 8 then
+					kind = 1
+				elseif value == 4 then
+					kind = 2
+				elseif value == 10 then
+					kind = 3
+				end
+				mem64[saved] = kind
+				value = mem64[stack + frame.st + dar.STAT64_OFF_SIZE]
+				mem64[saved + 8] = value
+				value = mem32[stack + frame.st]
+				mem64[saved + 16] = value
+				value = mem64[stack + frame.st + 8]
+				mem64[saved + 24] = value
+				result = 0
+				.done:
+			end
+			ret
+		end
+	native_append:
+		do
+			let command @ abi.arg1, arg @ abi.arg2, result @ abi.ret0
+			command = dar.F_GETFL
+			arg = 0
+			if_arch x86
+				mov eax, 0x2000000 | dar.SYS_FCNTL
+				syscall
+				jc .error
+			elseif_arch aarch64
+				mov x16, dar.SYS_FCNTL
+				svc 0x80
+				b.cs .error
+			end
+			result &= dar.O_APPEND
+			if result ~= 0 then
+				result = 1
+			end
+			ret
+			.error:
+			if_arch x86
+				neg rax
+			elseif_arch aarch64
+				neg x0, x0
+			end
+			ret
+		end
+	native_sync_directory:
+		do
+			let result @ abi.ret0, value @ abi.t0
+			frame save abi.lr, align 16
+				invoke fsync
+			end
+			value = -22
+			if result == value then
+				result = -95
+			end
+			ret
+		end
+	end
+
 	region text, align=16
+		emit native_text
 
 	if_arch aarch64
 

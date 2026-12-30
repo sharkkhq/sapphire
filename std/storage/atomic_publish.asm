@@ -63,7 +63,7 @@ contract open_dir
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1152
+	stack_max 1472
 	stack_net 0
 end
 
@@ -72,7 +72,7 @@ contract open
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1216
+	stack_max 1536
 	stack_net 0
 end
 
@@ -89,7 +89,7 @@ contract _log_ex
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 304
+	stack_max 688
 	stack_net 0
 end
 
@@ -98,7 +98,7 @@ contract log
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 320
+	stack_max 704
 	stack_net 0
 end
 
@@ -134,7 +134,7 @@ contract publish_jailed_atomic
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1024
+	stack_max 1152
 	stack_net 0
 end
 

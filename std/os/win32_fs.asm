@@ -404,7 +404,383 @@ end
 // ============================================================================
 // Implementation Region
 // ============================================================================
+dll_import nt, "ntdll.dll"
+	NtCreateFile
+	NtQueryObject
+end
+contract iat_NtCreateFile
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_NtQueryObject
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_MultiByteToWideChar
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_GetFileInformationByHandle
+	callback
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract _native_relative
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 768
+	stack_net 0
+end
+
+contract native_open
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 768
+	stack_net 0
+end
+contract native_info
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 256
+	stack_net 0
+end
+contract native_append
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 160
+	stack_net 0
+end
+contract native_sync_directory
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 160
+	stack_net 0
+end
+contract _error
+	inputs none
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 64
+	stack_net 0
+end
+
+region native_text, align=16
+native_open:
+	do
+		let parent @ abi.arg0, name @ abi.arg1, mode @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0
+		let saved @ abi.s0
+		t0 = -100
+		if parent ~= t0 then
+			tail_invoke _native_relative
+		end
+		frame save abi.lr, abi.s0, outargs 64, align 16
+			saved := mode
+			parent := name
+			movi @name, w32.GENERIC_READ | w32.GENERIC_WRITE
+			mode = w32.OPEN_EXISTING
+			a3 = w32.FILE_ATTRIBUTE_NORMAL
+			if saved == 1 then
+				mode = w32.CREATE_NEW
+			elseif saved == 2 then
+				movi @name, w32.GENERIC_READ
+				movi @a3, w32.FILE_FLAG_BACKUP_SEMANTICS
+			end
+			invoke open
+			t0 = -1
+			if result:32 == t0:32 then
+				invoke _error
+			end
+		end
+		ret
+	end
+_native_relative:
+	do
+		let parent @ abi.arg0, name @ abi.arg1, mode @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let saved @ abi.s0, selected @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(handle: u64, io: u8[16], object: u8[48], unicode: u8[16], wide: u8[512]), outargs 96, align 16
+			saved := parent
+			selected := mode
+			t0 = 0
+			repeat
+				t1 = mem8[name + t0]
+				if t1 == 0 then
+					break
+				end
+				t0 += 1
+				if t0 >u 255 then
+					result = -4
+					goto .done
+				end
+			until t0 == 0
+			parent = 0
+			mode = 0
+			if_arch x86_64
+				mov r8, @name
+				mov r9, @t0
+				lea r11, [rsp + frame.wide]
+				mov qword [rsp + 32], @t1
+				mov qword [rsp + 40], 255
+			elseif_arch aarch64
+				mov x2, @name
+				mov x3, @t0
+				add x4, sp, frame.wide
+				mov x5, 255
+			end
+			addr @t0, iat_MultiByteToWideChar
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_MultiByteToWideChar
+			result = sext32(result)
+			if result <=s 0 then
+				result = -4
+				goto .done
+			end
+			t0 := result
+			t0 <<= 1
+			mem16[stack + frame.unicode] = t0
+			mem16[stack + frame.unicode + 2] = t0
+			addr_stack @t1, frame.wide
+			mem64[stack + frame.unicode + 8] = t1
+			t0 = 48
+			mem32[stack + frame.object] = t0
+			mem64[stack + frame.object + 8] = saved
+			addr_stack @t1, frame.unicode
+			mem64[stack + frame.object + 16] = t1
+			t0 = 64
+			mem64[stack + frame.object + 24] = t0
+			t0 = 0
+			mem64[stack + frame.object + 32] = t0
+			mem64[stack + frame.object + 40] = t0
+			mem64[stack + frame.handle] = t0
+			mem64[stack + frame.io] = t0
+			mem64[stack + frame.io + 8] = t0
+			addr_stack @parent, frame.handle
+			movi @name, 0x12019f
+			addr_stack @mode, frame.object
+			addr_stack @a3, frame.io
+			t0 = 0
+			if_arch x86_64
+				mov qword [rsp + 32], 0
+				mov qword [rsp + 40], 128
+				mov qword [rsp + 48], 7
+				mov qword [rsp + 56], 1
+				mov qword [rsp + 64], 0x60
+				mov qword [rsp + 72], 0
+				mov qword [rsp + 80], 0
+			elseif_arch aarch64
+				mov x4, 0
+				mov x5, 128
+				mov x6, 7
+				mov x7, 1
+				mov x8, 0x60
+				str x8, [sp]
+				str xzr, [sp, 8]
+				str xzr, [sp, 16]
+			end
+			if selected == 1 then
+				if_arch x86_64
+					mov qword [rsp + 56], 2
+				elseif_arch aarch64
+					mov x7, 2
+				end
+			elseif selected == 2 then
+				movi @name, 0x120089
+				if_arch x86_64
+					mov qword [rsp + 40], 0
+					mov qword [rsp + 64], 0x21
+				elseif_arch aarch64
+					mov x5, 0
+					mov x8, 0x21
+					str x8, [sp]
+				end
+			end
+			addr @t0, iat_NtCreateFile
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_NtCreateFile
+			result = sext32(result)
+			if result <s 0 then
+				movi @t0, 0xc0000034
+				if result:32 == t0:32 then
+					result = -2
+					goto .done
+				end
+				movi @t0, 0xc0000035
+				if result:32 == t0:32 then
+					result = -17
+					goto .done
+				end
+				movi @t0, 0xc000003a
+				if result:32 == t0:32 then
+					result = -2
+					goto .done
+				end
+				movi @t0, 0xc0000022
+				if result:32 == t0:32 then
+					result = -13
+					goto .done
+				end
+				movi @t0, 0xc0000103
+				if result:32 == t0:32 then
+					result = -4
+					goto .done
+				end
+				movi @t0, 0xc00000ba
+				if result:32 == t0:32 then
+					result = -4
+					goto .done
+				end
+				result = -1000
+			else
+				result = mem64[stack + frame.handle]
+			end
+			.done:
+		end
+		ret
+	end
+native_info:
+	do
+		let handle @ abi.arg0, out @ abi.arg1, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, locals(info: u8[52]), outargs 32, align 16
+			let saved @ abi.s0
+			saved := out
+			addr_stack @out, frame.info
+			addr @t0, iat_GetFileInformationByHandle
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_GetFileInformationByHandle
+			if result == 0 then
+				invoke _error
+				goto .done
+			end
+			t0 = mem32[stack + frame.info]
+			t1 = w32.FILE_ATTRIBUTE_DIRECTORY
+			t0 &= t1
+			t1 = 1
+			if t0 ~= 0 then
+				t1 = 2
+			end
+			mem64[saved] = t1
+			t0 = mem32[stack + frame.info + 32]
+			t0 <<= 32
+			t1 = mem32[stack + frame.info + 36]
+			t0 |= t1
+			mem64[saved + 8] = t0
+			t0 = mem32[stack + frame.info + 28]
+			mem64[saved + 16] = t0
+			t0 = mem32[stack + frame.info + 44]
+			t0 <<= 32
+			t1 = mem32[stack + frame.info + 48]
+			t0 |= t1
+			mem64[saved + 24] = t0
+			result = 0
+			.done:
+		end
+		ret
+	end
+native_append:
+	do
+		let a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(info: u8[56]), outargs 48, align 16
+			a1 = 0
+			addr_stack @a2, frame.info
+			a3 = 56
+			if_arch x86_64
+				mov qword [rsp + 32], 0
+			elseif_arch aarch64
+				mov x4, 0
+			end
+			addr @t0, iat_NtQueryObject
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_NtQueryObject
+			result = sext32(result)
+			if result <s 0 then
+				result = -9
+				goto .done
+			end
+			t0 = mem32[stack + frame.info + 4]
+			t1 := t0
+			t1 &= 4
+			if t1 ~= 0 then
+				t0 &= 2
+				if t0 == 0 then
+					result = 1
+					goto .done
+				end
+			end
+			result = 0
+			.done:
+		end
+		ret
+	end
+native_sync_directory:
+	do
+		let result @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, outargs 32, align 16
+			invoke flush
+			if result ~= 0 then
+				result = 0
+			else
+				addr @t0, iat_GetLastError
+				t0 = mem64[t0]
+				invoke_ind @t0 // advise:contract iat_GetLastError
+				if result == w32.ERROR_ACCESS_DENIED then
+					result = -95
+				elseif result == 1 then
+					result = -95
+				elseif result == 50 then
+					result = -95
+				else
+					result = -1000
+				end
+			end
+		end
+		ret
+	end
+_error:
+	do
+		let result @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, outargs 32, align 16
+			addr @t0, iat_GetLastError
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_GetLastError
+			if result == w32.ERROR_FILE_NOT_FOUND then
+				result = -2
+			elseif result == w32.ERROR_PATH_NOT_FOUND then
+				result = -2
+			elseif result == w32.ERROR_FILE_EXISTS then
+				result = -17
+			elseif result == 183 then
+				result = -17
+			elseif result == w32.ERROR_ACCESS_DENIED then
+				result = -13
+			else
+				result = -1000
+			end
+		end
+		ret
+	end
+end
+
 region text, align=16
+	emit native_text
 
 if_arch aarch64
 
@@ -2558,259 +2934,264 @@ end
 // ============================================================================
 contract iat_CreateFileA
 	callback
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile, flags
-		stack_max 0
-		stack_net 0
-	end
-	contract iat_CloseHandle
-		callback
-			inputs    abi.arg0
-			outputs   abi.ret0
-			clobbers  abi.volatile, flags
-			stack_max 0
-			stack_net 0
-		end
-		contract iat_ReadFile
-			callback
-				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-				outputs   abi.ret0
-				clobbers  abi.volatile, flags
-				stack_max 0
-				stack_net 0
-			end
-			contract iat_WriteFile
-				callback
-					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-					outputs   abi.ret0
-					clobbers  abi.volatile, flags
-					stack_max 0
-					stack_net 0
-				end
-				contract iat_SetFilePointerEx
-					callback
-						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-						outputs   abi.ret0
-						clobbers  abi.volatile, flags
-						stack_max 0
-						stack_net 0
-					end
-					contract iat_FlushFileBuffers
-						callback
-							inputs    abi.arg0
-							outputs   abi.ret0
-							clobbers  abi.volatile, flags
-							stack_max 0
-							stack_net 0
-						end
-						contract iat_SetEndOfFile
-							callback
-								inputs    abi.arg0
-								outputs   abi.ret0
-								clobbers  abi.volatile, flags
-								stack_max 0
-								stack_net 0
-							end
-							contract iat_LockFileEx
-								callback
-									inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-									outputs   abi.ret0
-									clobbers  abi.volatile, flags
-									stack_max 0
-									stack_net 0
-								end
-								contract iat_UnlockFileEx
-									callback
-										inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-										outputs   abi.ret0
-										clobbers  abi.volatile, flags
-										stack_max 0
-										stack_net 0
-									end
-									contract iat_GetFileSizeEx
-										callback
-											inputs    abi.arg0, abi.arg1
-											outputs   abi.ret0
-											clobbers  abi.volatile, flags
-											stack_max 0
-											stack_net 0
-										end
-										contract iat_CreateFileMappingA
-											callback
-												inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-												outputs   abi.ret0
-												clobbers  abi.volatile, flags
-												stack_max 0
-												stack_net 0
-											end
-											contract iat_MapViewOfFile
-												callback
-													inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-													outputs   abi.ret0
-													clobbers  abi.volatile, flags
-													stack_max 0
-													stack_net 0
-												end
-												contract iat_UnmapViewOfFile
-													callback
-														inputs    abi.arg0
-														outputs   abi.ret0
-														clobbers  abi.volatile, flags
-														stack_max 0
-														stack_net 0
-													end
-													contract iat_CreateEventA
-														callback
-															inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-															outputs   abi.ret0
-															clobbers  abi.volatile, flags
-															stack_max 0
-															stack_net 0
-														end
-														contract iat_GetOverlappedResult
-															callback
-																inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-																outputs   abi.ret0
-																clobbers  abi.volatile, flags
-																stack_max 0
-																stack_net 0
-															end
-															contract iat_GetLastError
-																callback
-																	inputs    none
-																	outputs   abi.ret0
-																	clobbers  abi.volatile, flags
-																	stack_max 0
-																	stack_net 0
-																end
-																contract iat_GetFileAttributesA
-																	callback
-																		inputs    abi.arg0
-																		outputs   abi.ret0
-																		clobbers  abi.volatile, flags
-																		stack_max 0
-																		stack_net 0
-																	end
-																	contract iat_DeleteFileA
-																		callback
-																			inputs    abi.arg0
-																			outputs   abi.ret0
-																			clobbers  abi.volatile, flags
-																			stack_max 0
-																			stack_net 0
-																		end
-																		contract iat_MoveFileExA
-																			callback
-																				inputs    abi.arg0, abi.arg1, abi.arg2
-																				outputs   abi.ret0
-																				clobbers  abi.volatile, flags
-																				stack_max 0
-																				stack_net 0
-																			end
-																			contract iat_CreateDirectoryA
-																				callback
-																					inputs    abi.arg0, abi.arg1
-																					outputs   abi.ret0
-																					clobbers  abi.volatile, flags
-																					stack_max 0
-																					stack_net 0
-																				end
-																				contract iat_RemoveDirectoryA
-																					callback
-																						inputs    abi.arg0
-																						outputs   abi.ret0
-																						clobbers  abi.volatile, flags
-																						stack_max 0
-																						stack_net 0
-																					end
-																					contract iat_GetCurrentDirectoryA
-																						callback
-																							inputs    abi.arg0, abi.arg1
-																							outputs   abi.ret0
-																							clobbers  abi.volatile, flags
-																							stack_max 0
-																							stack_net 0
-																						end
-																						contract iat_SetCurrentDirectoryA
-																							callback
-																								inputs    abi.arg0
-																								outputs   abi.ret0
-																								clobbers  abi.volatile, flags
-																								stack_max 0
-																								stack_net 0
-																							end
-																							contract iat_GetTempPathA
-																								callback
-																									inputs    abi.arg0, abi.arg1
-																									outputs   abi.ret0
-																									clobbers  abi.volatile, flags
-																									stack_max 0
-																									stack_net 0
-																								end
-																								contract iat_FindFirstFileA
-																									callback
-																										inputs    abi.arg0, abi.arg1
-																										outputs   abi.ret0
-																										clobbers  abi.volatile, flags
-																										stack_max 0
-																										stack_net 0
-																									end
-																									contract iat_FindNextFileA
-																										callback
-																											inputs    abi.arg0, abi.arg1
-																											outputs   abi.ret0
-																											clobbers  abi.volatile, flags
-																											stack_max 0
-																											stack_net 0
-																										end
-																										contract iat_FindClose
-																											callback
-																												inputs    abi.arg0
-																												outputs   abi.ret0
-																												clobbers  abi.volatile, flags
-																												stack_max 0
-																												stack_net 0
-																											end
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_CloseHandle
+	callback
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_ReadFile
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_WriteFile
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_SetFilePointerEx
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_FlushFileBuffers
+	callback
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_SetEndOfFile
+	callback
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_LockFileEx
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_UnlockFileEx
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_GetFileSizeEx
+	callback
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_CreateFileMappingA
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_MapViewOfFile
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_UnmapViewOfFile
+	callback
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_CreateEventA
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_GetOverlappedResult
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_GetLastError
+	callback
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_GetFileAttributesA
+	callback
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_DeleteFileA
+	callback
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_MoveFileExA
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_CreateDirectoryA
+	callback
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_RemoveDirectoryA
+	callback
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_GetCurrentDirectoryA
+	callback
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_SetCurrentDirectoryA
+	callback
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_GetTempPathA
+	callback
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_FindFirstFileA
+	callback
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_FindNextFileA
+	callback
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_FindClose
+	callback
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
 
-																											dll_import wfs, "KERNEL32.dll"
-																												CreateFileA
-																												CloseHandle
-																												ReadFile
-																												WriteFile
-																												SetFilePointerEx
-																												FlushFileBuffers
-																												SetEndOfFile
-																												LockFileEx
-																												UnlockFileEx
-																												GetFileSizeEx
-																												CreateFileMappingA
-																												MapViewOfFile
-																												UnmapViewOfFile
-																												CreateEventA
-																												GetOverlappedResult
-																												GetLastError
-																												GetFileAttributesA
-																												DeleteFileA
-																												MoveFileExA
-																												CreateDirectoryA
-																												RemoveDirectoryA
-																												GetCurrentDirectoryA
-																												SetCurrentDirectoryA
-																												GetTempPathA
-																												FindFirstFileA
-																												FindNextFileA
-																												FindClose
-																											end
+dll_import wfs, "KERNEL32.dll"
+	CreateFileA
+	CloseHandle
+	ReadFile
+	WriteFile
+	SetFilePointerEx
+	FlushFileBuffers
+	SetEndOfFile
+	LockFileEx
+	UnlockFileEx
+	GetFileSizeEx
+	GetFileInformationByHandle
+	MultiByteToWideChar
+	CreateFileMappingA
+	MapViewOfFile
+	UnmapViewOfFile
+	CreateEventA
+	GetOverlappedResult
+	GetLastError
+	GetFileAttributesA
+	DeleteFileA
+	MoveFileExA
+	CreateDirectoryA
+	RemoveDirectoryA
+	GetCurrentDirectoryA
+	SetCurrentDirectoryA
+	GetTempPathA
+	FindFirstFileA
+	FindNextFileA
+	FindClose
+end
 
-																											region iat, align=8
-																												emit wfs_iat
-																											end
+region iat, align=8
+	emit wfs_iat
+	emit nt_iat
+end
 
-																											region idt, align=4
-																												emit wfs_idt
-																											end
+region idt, align=4
+	emit wfs_idt
+	emit nt_idt
+end
 
-																											region rdata, align=8
-																												emit wfs_rdata
-																											end
+region rdata, align=8
+	emit wfs_rdata
+	emit nt_rdata
+end

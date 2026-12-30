@@ -9,10 +9,14 @@ import "std/fmt.hydro" as fmt
 if_abi win64
 	import "std/abi/win32.asm" as win
 	import "std/os/win32_fs.asm" as native
-elseif_abi linux
-	import "std/abi/linux.asm" as sys
+end
+
+if_abi linux
+	_SYNC_SUPPORTED = 1
 elseif_abi darwin
-	import "std/abi/darwin.asm" as sys
+	_SYNC_SUPPORTED = 1
+else
+	_SYNC_SUPPORTED = 0
 end
 
 if_abi win64
@@ -31,6 +35,29 @@ ERR_INVALID = -2
 ERR_TIMEOUT = -3
 ERR_DURABILITY = -4 // name changed, but the directory flush failed
 _ABSENT = 1 // no change, skip the parent-directory flush
+
+struct AtomicOptions, layout=c
+	deadline: u64
+	sync: u64
+end
+assert AtomicOptions.SIZE == 16
+
+// hydro: function replace_file_with_sync(path: *const u8, data: *const u8, len: usize, options: *const AtomicOptions): i64
+contract replace_file_with_sync
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 160
+	stack_net 0
+end
+contract _sync_callback
+	callback
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 64
+	stack_net 0
+end
 
 // hydro: function replace_file(path: *const u8, data: *const u8, len: usize, deadline_ns: u64): i64
 contract replace_file
@@ -77,7 +104,7 @@ contract _create
 end
 
 contract _directory_sync
-	inputs abi.arg0, abi.arg1
+	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs abi.ret0
 	clobbers abi.volatile, abi.lr, flags
 	stack_net 0
@@ -86,13 +113,26 @@ end
 region text, align=16
 replace_file:
 	do
+		let path @ abi.arg0, data @ abi.arg1, length @ abi.arg2, deadline @ abi.arg3, result @ abi.ret0
+		frame save abi.lr, locals(options: AtomicOptions), outargs 32, align 16
+			mem64[stack + frame.options + AtomicOptions.deadline] = deadline
+			deadline = 0
+			mem64[stack + frame.options + AtomicOptions.sync] = deadline
+			addr_stack @deadline, frame.options
+			invoke replace_file_with_sync
+		end
+		ret
+	end
+
+replace_file_with_sync:
+	do
 		let path @ abi.arg0, data @ abi.arg1, length @ abi.arg2, result @ abi.ret0
 		if data == 0 then
 			if length ~= 0 then
 				result = ERR_INVALID
 				ret
 			end
-			data = path // non-null sentinel for an empty file
+			data = path
 		end
 		tail_invoke _operate
 	end
@@ -100,39 +140,28 @@ replace_file:
 delete_file:
 	do
 		let data @ abi.arg1, length @ abi.arg2, deadline @ abi.arg3
-		deadline := data
-		data = 0
-		length = 0
-		tail_invoke _operate
+		frame save abi.lr, locals(options: AtomicOptions), outargs 32, align 16
+			mem64[stack + frame.options + AtomicOptions.deadline] = data
+			deadline = 0
+			mem64[stack + frame.options + AtomicOptions.sync] = deadline
+			addr_stack @deadline, frame.options
+			data = 0
+			length = 0
+			invoke _operate
+		end
+		ret
 	end
 
 // _change(temp or 0, target, deadline). Missing targets count as successful deletes.
-if_abi win64
-	_create:
-		do
-			let a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0
-			frame save abi.lr, outargs 32, align 16
-				movi @a1, win.GENERIC_WRITE
-				a2 = win.CREATE_NEW
-				a3 = win.FILE_ATTRIBUTE_NORMAL
-				invoke files.open
-				t0 = -1
-				if result == t0 then
-					addr @t0, native.iat_GetLastError
-					t0 = mem64[t0]
-					invoke_ind @t0 // advise:contract native.iat_GetLastError
-					if result == win.ERROR_FILE_EXISTS then
-						result = -17
-					elseif result == win.ERROR_ALREADY_EXISTS then
-						result = -17
-					else
-						result = -1
-					end
-				end
-			end
-			ret
-		end
+_create:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		a1 := a0
+		a0 = files.CWD
+		tail_invoke files.create_new
+	end
 
+if_abi win64
 	_change:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, t0 @ abi.t0
@@ -189,15 +218,6 @@ if_abi win64
 			ret
 		end
 else
-	_create:
-		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-			a1 := a0
-			a0 = sys.AT_FDCWD
-			movi @a2, sys.O_RDWR | sys.O_CREAT | sys.O_EXCL | sys.O_CLOEXEC
-			a3 = 384 // 0600
-			tail_invoke files.openat
-		end
 	_change:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0
@@ -220,45 +240,46 @@ else
 		end
 end
 
-if_abi linux
-	_directory_sync:
-		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0
-			let parent @ abi.s0, status @ abi.s1
-			frame save abi.lr, abi.s0, abi.s1, align 16
-				a1 += a0
-				t0 = '.'
-				mem8[a1] = t0
-				t0 = 0
-				mem8[a1 + 1] = t0
-				a1 := a0
-				a0 = sys.AT_FDCWD
-				movi @a2, sys.O_RDONLY | sys.O_CLOEXEC | sys.O_DIRECTORY
-				a3 = 0
-				invoke files.openat
-				status = ERR_DURABILITY
-				if result >=s 0 then
-					parent := result
-					a0 := parent
-					invoke files.flush
-					if result == 0 then
-						status = OK
-					end
-					a0 := parent
-					invoke files.close
-				end
-				result := status
+_directory_sync:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, t0 @ abi.t0
+		let parent @ abi.s0, status @ abi.s1, callback @ abi.s2
+		t0 = _SYNC_SUPPORTED
+		if t0 == 0 then
+			if a2 == 0 then
+				result = OK
+				ret
 			end
-			ret
 		end
-else
-	_directory_sync:
-		do
-			let result @ abi.ret0
-			result = OK
-			ret
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, outargs 32, align 16
+			callback := a2
+			a1 += a0
+			t0 = '.'
+			mem8[a1] = t0
+			t0 = 0
+			mem8[a1 + 1] = t0
+			invoke files.open_directory
+			status = ERR_DURABILITY
+			if result <s 0 then
+				goto .done
+			end
+			parent := result
+			a0 := parent
+			if callback ~= 0 then
+				invoke_ind @callback // advise:contract _sync_callback
+			else
+				invoke files.sync_directory
+			end
+			if result == 0 then
+				status = OK
+			end
+			a0 := parent
+			invoke files.close
+			.done:
+			result := status
 		end
-end
+		ret
+	end
 
 // The basename starts with a digit different from the destination's first
 // byte, then the unique candidate. Never unlink a name we failed to create.
@@ -344,11 +365,20 @@ _operate:
 			result = ERR_INVALID
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(deadline: u64, status: i64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(deadline: u64, status: i64, sync: u64), align 16
 			path := a0
 			data := a1
 			length := a2
-			mem64[stack + frame.deadline] = a3
+			t0 = 0
+			mem64[stack + frame.sync] = t0
+			if a3 == 0 then
+				mem64[stack + frame.deadline] = t0
+			else
+				t0 = mem64[a3 + AtomicOptions.deadline]
+				mem64[stack + frame.deadline] = t0
+				t0 = mem64[a3 + AtomicOptions.sync]
+				mem64[stack + frame.sync] = t0
+			end
 			base = 0
 			t0 = 0
 			repeat
@@ -426,6 +456,7 @@ _operate:
 			else
 				a0 := temp
 				a1 := base
+				a2 = mem64[stack + frame.sync]
 				invoke _directory_sync
 				mem64[stack + frame.status] = result
 			end
