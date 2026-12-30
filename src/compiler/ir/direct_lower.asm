@@ -3717,6 +3717,16 @@ contract_clobbers:
 			t1 &= defs.SFLG_FP_CLOBBERS
 			if t1 ~= 0 then
 				r1 = mem64[r0 + sapphire.AP_VOLATILE_VEC]
+				t1 = mem64[r0 + sapphire.AP_ARCH]
+				if t1 == sapphire.ARCH_X86 then
+					t1 = mem64[r0 + sapphire.AP_WORD]
+					if t1 == 4 then
+						movi @t1, 0x000000FF00000000
+					else
+						movi @t1, 0x0000FFFF00000000
+					end
+					r1 |= t1
+				end
 			else
 				t1 = symbol_flags
 				t1 &= defs.SFLG_WIDE_CLOBBERS

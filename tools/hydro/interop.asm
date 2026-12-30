@@ -383,18 +383,10 @@ contract load_hydro_import
 	stack_net 0
 end
 
-if_abi sysv_x64
-	contract settle_digests
-		inputs    state
-		clobbers  abi.volatile_gp, ymm0..ymm15, flags
-		stack_net 0
-	end
-else
-	contract settle_digests
-		inputs    state
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
+contract settle_digests
+	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 
 contract semver_caret_matches

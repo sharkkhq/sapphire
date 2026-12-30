@@ -310,17 +310,21 @@ parse_contract_reg_num:
 				goto .pcr_x_gp
 			end
 			if rcls == x86_enc.XR_XMM then
-				goto .pcr_x_vec
+				if out_num >=s 16 then
+					goto .pcr_fail
+				end
+				ok = 1
+				out_vec = 1
+				goto .pcr_ret
 			end
 			if rcls ~= x86_enc.XR_YMM then
 				goto .pcr_fail
 			end
-			.pcr_x_vec:
 			if out_num >=s 16 then
 				goto .pcr_fail
 			end
 			ok = 1
-			out_vec = 1
+			out_vec = 2
 			goto .pcr_ret
 			.pcr_x_gp:
 			if out_num >=s 16 then
@@ -594,6 +598,11 @@ parse_contract_reg_list:
 					mov @t0, 1
 					shl @t0, cl
 				end
+				if t1 == 2 then
+					r0 = t0
+					r0 <<= 32
+					t0 |= r0
+				end
 				a5 |= t0
 				a3 += 1
 			end
@@ -609,6 +618,11 @@ parse_contract_reg_list:
 			elseif_arch x86
 				mov @t0, 1
 				shl @t0, cl
+			end
+			if t1 == 2 then
+				r0 = t0
+				r0 <<= 32
+				t0 |= r0
 			end
 			if t1 ~= 0 then
 				a4 = mem64[args + CRLA_VEC_PTR]
@@ -2008,6 +2022,16 @@ abi_resolve_role:
 				kind = 3
 				val1 = mem64[cur_abi + sapphire.AP_VOLATILE_GP]
 				val2 = mem64[cur_abi + sapphire.AP_VOLATILE_VEC]
+				chr = mem64[cur_abi + sapphire.AP_ARCH]
+				if chr == sapphire.ARCH_X86 then
+					idx = mem64[cur_abi + sapphire.AP_WORD]
+					if idx == 4 then
+						movi @chr, 0x000000FF00000000
+					else
+						movi @chr, 0x0000FFFF00000000
+					end
+					val2 |= chr
+				end
 				flgs = 1
 				goto .arr_ret
 			end
@@ -2019,6 +2043,25 @@ abi_resolve_role:
 				val1 = mem64[cur_abi + sapphire.AP_VOLATILE_GP]
 				val2 = 0
 				flgs = 1
+				goto .arr_ret
+			end
+			a0 = role
+			addr.near @val1, .ar_upper_vec
+			invoke sys.strcaseeq
+			if kind ~= 0 then
+				kind = 3
+				val1 = 0
+				val2 = 0
+				chr = mem64[cur_abi + sapphire.AP_ARCH]
+				if chr == sapphire.ARCH_X86 then
+					idx = mem64[cur_abi + sapphire.AP_WORD]
+					if idx == 4 then
+						movi @val2, 0x000000FF00000000
+					else
+						movi @val2, 0x0000FFFF00000000
+					end
+				end
+				flgs = 0
 				goto .arr_ret
 			end
 			a0 = role
@@ -2258,8 +2301,9 @@ abi_resolve_role:
 		ret
 	end
 
-.ar_vol:      byte "volatile", 0
-.ar_vol_gp:   byte "volatile_gp", 0
+.ar_vol:       byte "volatile", 0
+.ar_vol_gp:    byte "volatile_gp", 0
+.ar_upper_vec: byte "upper_vec", 0
 .ar_cs_gp:    byte "callee_saved_gp", 0
 .ar_cs_vec:   byte "callee_saved_vec", 0
 .ar_syscl:    byte "syscall_clobbers", 0

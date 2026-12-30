@@ -44,30 +44,16 @@ contract iface_reach
 	stack_net 0
 end
 
-if_abi sysv_x64
-	contract iface_fill
-		inputs    abi.arg0, state
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, ymm0..ymm15, flags
-		stack_net 0
-	end
-	contract iface_prepare
-		inputs    state
-		clobbers  abi.volatile_gp, ymm0..ymm15, flags
-		stack_net 0
-	end
-else
-	contract iface_fill
-		inputs    abi.arg0, state
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-	contract iface_prepare
-		inputs    state
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
+contract iface_fill
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract iface_prepare
+	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 
 contract _iface_copy

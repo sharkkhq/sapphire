@@ -173,20 +173,11 @@ contract spawn_wait
     stack_net 0
 end
 
-if_abi sysv_x64
-    contract hash_blake3
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   none
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, ymm0..ymm15, flags
-        stack_net 0
-    end
-else
-    contract hash_blake3
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   none
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
+contract hash_blake3
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
 end
 
 // ---- Process & Memory ----
@@ -1582,6 +1573,51 @@ spawn_wait:
 align 4
 // hash_blake3(arg0=data, arg1=len, arg2=out32) — AVX2 8-chunk parallel on sysv_x64 (>=8 KiB), scalar fallback
 if_abi sysv_x64
+contract _hash_blake3_avx2_saved
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 16
+_hash_blake3_avx2_saved:
+	sub rsp, 520
+	vmovdqu yword [rsp + 0], ymm0
+	vmovdqu yword [rsp + 32], ymm1
+	vmovdqu yword [rsp + 64], ymm2
+	vmovdqu yword [rsp + 96], ymm3
+	vmovdqu yword [rsp + 128], ymm4
+	vmovdqu yword [rsp + 160], ymm5
+	vmovdqu yword [rsp + 192], ymm6
+	vmovdqu yword [rsp + 224], ymm7
+	vmovdqu yword [rsp + 256], ymm8
+	vmovdqu yword [rsp + 288], ymm9
+	vmovdqu yword [rsp + 320], ymm10
+	vmovdqu yword [rsp + 352], ymm11
+	vmovdqu yword [rsp + 384], ymm12
+	vmovdqu yword [rsp + 416], ymm13
+	vmovdqu yword [rsp + 448], ymm14
+	vmovdqu yword [rsp + 480], ymm15
+	call blake3.hash_avx2
+	vmovdqu ymm0, yword [rsp + 0]
+	vmovdqu ymm1, yword [rsp + 32]
+	vmovdqu ymm2, yword [rsp + 64]
+	vmovdqu ymm3, yword [rsp + 96]
+	vmovdqu ymm4, yword [rsp + 128]
+	vmovdqu ymm5, yword [rsp + 160]
+	vmovdqu ymm6, yword [rsp + 192]
+	vmovdqu ymm7, yword [rsp + 224]
+	vmovdqu ymm8, yword [rsp + 256]
+	vmovdqu ymm9, yword [rsp + 288]
+	vmovdqu ymm10, yword [rsp + 320]
+	vmovdqu ymm11, yword [rsp + 352]
+	vmovdqu ymm12, yword [rsp + 384]
+	vmovdqu ymm13, yword [rsp + 416]
+	vmovdqu ymm14, yword [rsp + 448]
+	vmovdqu ymm15, yword [rsp + 480]
+	add rsp, 520
+	ret
+
 hash_blake3:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -1595,7 +1631,7 @@ hash_blake3:
 				s_out := a2
 				invoke cpu.has_avx2
 				if r0 ~= 0 then
-					addr.near @t0, blake3.hash_avx2
+					addr.near @t0, _hash_blake3_avx2_saved
 				else
 					addr.near @t0, blake3.hash
 				end
@@ -1603,7 +1639,7 @@ hash_blake3:
 				a1 := s_len
 				a2 := s_out
 				a3 = 32
-				invoke_ind @t0 // advise:contract blake3.hash_avx2
+				invoke_ind @t0 // advise:contract _hash_blake3_avx2_saved
 			end
 			ret
 		end

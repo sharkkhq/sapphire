@@ -568,6 +568,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-serve-mcp", "bash tests/test_serve_mcp.sh", 4.0),
         Suite("test-defogger-wb", "bash tests/defogger/test_workbench.sh && bash tests/defogger/test_wb_perf_doctor.sh && bash tests/defogger/test_wb_abi_doctor_267.sh && bash tests/defogger/test_m1_code_intel.sh && bash tests/defogger/test_m2_proj_diff_sig.sh && bash tests/defogger/test_m3_wb_tui.sh", 18.0),
         Suite("test-advise-audit", "bash tests/test_advise_audit.sh", 2.0),
+        Suite("test-x86-vec-upper-contracts", "bash tests/test_x86_vec_upper_contracts.sh", 1.0),
         Suite("test-cli-v2", "bash tests/test_cli_v2.sh", 3.0),
         Suite("test-mixed-hydro", "bash tests/test_mixed_hydro.sh", 3.0),
         Suite("test-api-hydro", "bash tests/test_api_hydro.sh", 2.0),

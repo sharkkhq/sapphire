@@ -1618,6 +1618,13 @@ cstate_save_slot:
 				elseif_arch x86
 					shl @t0, cl
 				end
+				if rnum >=s 300 then
+					if cnt <s 16 then
+						t1 = t0
+						t1 <<= 32
+						t0 |= t1
+					end
+				end
 				t1 = mem64[cst + advise.CS_MVECS]
 				t1 &= t0
 				if t1 ~= 0 then
@@ -1693,6 +1700,13 @@ cstate_try_restore:
 							lsl @t0, @t0, @cnt
 						elseif_arch x86
 							shl @t0, cl
+						end
+						if rnum >=s 300 then
+							if cnt <s 16 then
+								t1 = t0
+								t1 <<= 32
+								t0 |= t1
+							end
 						end
 						t1 = t0
 						t1 = ~t1

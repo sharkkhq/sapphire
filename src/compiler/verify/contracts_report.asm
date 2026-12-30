@@ -1624,6 +1624,11 @@ try_build_contract_repair:
 			lifted = 0
 			t0 = mem64[stack + frame.need_clob]
 			if t0 ~= 0 then
+				t1 = mem64[cd + sapphire.CT_CLOB_VEC]
+				if t1 ~= 0 then
+					r0 = 0
+					goto .tbcr_ret
+				end
 				a0 = mem64[cd + sapphire.CT_CLOB_MASK]
 				t1 = mem64[stack + frame.bad_r]
 				a0 |= t1

@@ -1938,6 +1938,34 @@ cc_step_x86_mem:
 			a0 += advise_contracts.CCC_CUR
 			invoke advise_contracts.cstate_try_restore
 			if r0 ~= 0 then
+				// VEX-128 load into xmmN zeroes ymmN[255:128] even when xmmN[127:0] is restored
+				t0 = mem64[stack + frame.is_xmm]
+				if t0 ~= 0 then
+					t1 = smem8[ops + x86_enc.XO_RCLS]
+					if t1 == x86_enc.XR_XMM then
+						t1:32 = mem8[mnem]
+						if t1:32 == 'v' then
+							cnt = mem64[stack + frame.tmp]
+							if cnt <u 16 then
+								t0 = 1
+								if_arch aarch64
+									lsl @t0, @t0, @cnt
+								elseif_arch x86
+									shl @t0, cl
+								end
+								t0 <<= 32
+								t1 = mem64[ccc + advise_contracts.CCC_CUR + advise.CS_MVECS]
+								t1 |= t0
+								mem64[ccc + advise_contracts.CCC_CUR + advise.CS_MVECS] = t1
+								a0 = ccc
+								a0 += advise_contracts.CCC_CUR
+								a1 = 0
+								a2 = t0
+								invoke advise_contracts.cstate_define
+							end
+						end
+					end
+				end
 				r0 = advise_contracts.CC_ACT_PROP
 				goto .cxm_done
 			end
@@ -1964,6 +1992,21 @@ cc_step_x86_mem:
 				a2 = 0
 				invoke advise_contracts.cstate_define
 			else
+				if cnt <u 16 then
+					t1 = smem8[ops + x86_enc.XO_RCLS]
+					if t1 ~= x86_enc.XR_XMM then
+						t1 = t0
+						t1 <<= 32
+						t0 |= t1
+					else
+						t1:32 = mem8[mnem]
+						if t1:32 == 'v' then
+							t1 = t0
+							t1 <<= 32
+							t0 |= t1
+						end
+					end
+				end
 				t1 = mem64[ccc + advise_contracts.CCC_CUR + advise.CS_MVECS]
 				t1 |= t0
 				mem64[ccc + advise_contracts.CCC_CUR + advise.CS_MVECS] = t1
@@ -2082,16 +2125,40 @@ cc_step_x86_gen:
 			addr.near @a1, advise_contracts.d_xm_vzeroall
 			invoke sys.streq
 			if r0 ~= 0 then
-				movi @t0, 0xFFFF
+				t0 = mem64[ccc + advise_contracts.CCC_X86_GP]
+				if t0 == x86_enc.XR_GP32 then
+					movi @t0, 0x000000FF000000FF
+				else
+					movi @t0, 0x0000FFFF0000FFFF
+				end
 				t1 = mem64[ccc + advise_contracts.CCC_CUR + advise.CS_MVECS]
 				t1 |= t0
 				mem64[ccc + advise_contracts.CCC_CUR + advise.CS_MVECS] = t1
+				a0 = ccc
+				a0 += advise_contracts.CCC_CUR
+				a1 = 0
+				a2 = t0
+				invoke advise_contracts.cstate_define
 				goto .cxg_done
 			end
 			a0 = mnem
 			addr.near @a1, advise_contracts.d_xm_vzeroupper
 			invoke sys.streq
 			if r0 ~= 0 then
+				t0 = mem64[ccc + advise_contracts.CCC_X86_GP]
+				if t0 == x86_enc.XR_GP32 then
+					movi @t0, 0x000000FF00000000
+				else
+					movi @t0, 0x0000FFFF00000000
+				end
+				t1 = mem64[ccc + advise_contracts.CCC_CUR + advise.CS_MVECS]
+				t1 |= t0
+				mem64[ccc + advise_contracts.CCC_CUR + advise.CS_MVECS] = t1
+				a0 = ccc
+				a0 += advise_contracts.CCC_CUR
+				a1 = 0
+				a2 = t0
+				invoke advise_contracts.cstate_define
 				goto .cxg_done
 			end
 			t0 = mem64[ccc + advise_contracts.CCC_NOPS]
@@ -2217,6 +2284,20 @@ cc_step_x86_gen:
 						lsl @t0, @t0, @cnt
 					elseif_arch x86
 						shl @t0, cl
+					end
+					if a1 <u 16 then
+						if a0 ~= x86_enc.XR_XMM then
+							t1 = t0
+							t1 <<= 32
+							t0 |= t1
+						else
+							t1:32 = mem8[mnem]
+							if t1:32 == 'v' then
+								t1 = t0
+								t1 <<= 32
+								t0 |= t1
+							end
+						end
 					end
 					t1 = mem64[ccc + advise_contracts.CCC_CUR + advise.CS_MVECS]
 					t1 |= t0

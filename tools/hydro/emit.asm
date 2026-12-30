@@ -2496,20 +2496,11 @@ compute_pin_s_mask:
 
 include once "emit_post.asm"
 
-if_abi sysv_x64
-    contract module
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.volatile_gp, ymm0..ymm15, flags
-        stack_net 0
-    end
-else
-    contract module
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.volatile_gp, flags
-        stack_net 0
-    end
+contract module
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 align 4
 contract emit_pin_decls

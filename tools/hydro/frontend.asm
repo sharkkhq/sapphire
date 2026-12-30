@@ -4,20 +4,11 @@
 // located error; never reads root source from disk, writes output files, or
 // exits the host process.
 
-if_abi sysv_x64
-	contract compile_module
-		inputs    abi.arg0, abi.arg1, state
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, ymm0..ymm15, flags
-		stack_net 0
-	end
-else
-	contract compile_module
-		inputs    abi.arg0, abi.arg1, state
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
+contract compile_module
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 
 align 4

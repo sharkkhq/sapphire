@@ -40,34 +40,18 @@ contract reset_interface_cache
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
-if_abi sysv_x64
-	contract iface_fill_in
-		inputs abi.arg0, abi.arg1, abi.arg2, state
-		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm15, flags
-		stack_net 0
-	end
-	contract _iface_fill_cb
-		callback
-		inputs abi.arg0, state
-		outputs abi.ret0
-		clobbers abi.volatile_gp, ymm0..ymm15, flags
-		stack_net 0
-	end
-else
-	contract iface_fill_in
-		inputs abi.arg0, abi.arg1, abi.arg2, state
-		outputs abi.ret0
-		clobbers abi.volatile_gp, flags
-		stack_net 0
-	end
-	contract _iface_fill_cb
-		callback
-		inputs abi.arg0, state
-		outputs abi.ret0
-		clobbers abi.volatile_gp, flags
-		stack_net 0
-	end
+contract iface_fill_in
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _iface_fill_cb
+	callback
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
 end
 if_abi sysv_x64
 	contract mmap_anon
@@ -138,18 +122,10 @@ contract emit_path
 	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
 	stack_net 0
 end
-if_abi sysv_x64
-	contract hash_blake3
-		inputs abi.arg0, abi.arg1, abi.arg2
-		clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, ymm0..ymm15, flags
-		stack_net 0
-	end
-else
-	contract hash_blake3
-		inputs abi.arg0, abi.arg1, abi.arg2
-		clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-		stack_net 0
-	end
+contract hash_blake3
+	inputs abi.arg0, abi.arg1, abi.arg2
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
 end
 contract readlink_exe
 	inputs abi.arg0, abi.arg1, state

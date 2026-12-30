@@ -1117,7 +1117,7 @@ align 4
 sb_reg_mask:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-		let tmp @ abi.t0
+		let tmp @ abi.t0, hi @ abi.t1
 		let mask @ abi.s0, first @ abi.s1, arch @ abi.s2, r @ abi.s3, max_r @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vec_m: u64, flg: u64), align 16
 			mask = a0
@@ -1163,31 +1163,63 @@ sb_reg_mask:
 				r += 1
 			end
 			mask = mem64[stack + frame.vec_m]
-			if arch == sapphire.ARCH_AARCH64 then
-				max_r = 32
-			else
-				max_r = 16
-			end
+			max_r = 32
 			r = 0
 			while r <s max_r do
 				tmp = mask
 				tmp &= 1
-				if tmp ~= 0 then
-					if first == 0 then
-						addr.near @a0, s_cma
-						invoke sb_cstr
-					end
-					first = 0
-					if arch == sapphire.ARCH_AARCH64 then
+				if arch == sapphire.ARCH_AARCH64 then
+					if tmp ~= 0 then
+						if first == 0 then
+							addr.near @a0, s_cma
+							invoke sb_cstr
+						end
+						first = 0
 						a0 = 'v'
 						invoke sb_ch
 						a0 = r
 						invoke sb_u64
-					else
-						addr.near @a0, d_s_xmm
+					end
+				else
+					hi = 0
+					if r <s 16 then
+						hi = mask
+						hi >>= 32
+						hi &= 1
+					end
+					if tmp ~= 0 then
+						if first == 0 then
+							addr.near @a0, s_cma
+							invoke sb_cstr
+						end
+						first = 0
+						if r >=s 16 then
+							addr.near @a0, d_s_zmm
+						else
+							hi = mask
+							hi >>= 32
+							hi &= 1
+							if hi ~= 0 then
+								addr.near @a0, d_s_ymm
+							else
+								addr.near @a0, d_s_xmm
+							end
+						end
 						invoke sb_cstr
 						a0 = r
 						invoke sb_u64
+					elseif hi ~= 0 then
+						if first == 0 then
+							addr.near @a0, s_cma
+							invoke sb_cstr
+						end
+						first = 0
+						addr.near @a0, d_s_ymm
+						invoke sb_cstr
+						a0 = r
+						invoke sb_u64
+						addr.near @a0, d_s_hi
+						invoke sb_cstr
 					end
 				end
 				mask >>= 1
@@ -1212,6 +1244,9 @@ sb_reg_mask:
 	end
 s_cma:   byte ", ", 0
 d_s_xmm:   byte "xmm", 0
+d_s_ymm:   byte "ymm", 0
+d_s_zmm:   byte "zmm", 0
+d_s_hi:    byte ".hi", 0
 d_s_flags: byte "flags", 0
 d_s_none:  byte "none", 0
 

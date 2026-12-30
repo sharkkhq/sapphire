@@ -3118,6 +3118,16 @@ _callback_contract:
 			t0 = mem64[r0 + sapphire.AP_VOLATILE_GP]
 			mem64[ct + sapphire.CT_CLOB_MASK] = t0
 			t0 = mem64[r0 + sapphire.AP_VOLATILE_VEC]
+			t1 = mem64[r0 + sapphire.AP_ARCH]
+			if t1 == sapphire.ARCH_X86 then
+				t1 = mem64[r0 + sapphire.AP_WORD]
+				if t1 == 4 then
+					movi @t1, 0x000000FF00000000
+				else
+					movi @t1, 0x0000FFFF00000000
+				end
+				t0 |= t1
+			end
 			mem64[ct + sapphire.CT_CLOB_VEC] = t0
 			a1 = 0
 			while words ~= 0 do

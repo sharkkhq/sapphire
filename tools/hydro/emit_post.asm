@@ -4847,20 +4847,11 @@ prov_canon_path:
 		ret
 	end
 
-if_abi sysv_x64
-	contract emit_provenance
-		inputs    abi.arg0, state
-		outputs   none
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, ymm0..ymm15, flags
-		stack_net 0
-	end
-else
-	contract emit_provenance
-		inputs    abi.arg0, state
-		outputs   none
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-		stack_net 0
-	end
+contract emit_provenance
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
 end
 align 4
 // emit_provenance(root_node: arg0) — emit deterministic zero-byte provenance trailer

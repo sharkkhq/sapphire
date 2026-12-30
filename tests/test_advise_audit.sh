@@ -371,7 +371,7 @@ region text
 contract avx_xmm6_ok
 	inputs    none
 	outputs   none
-	clobbers  flags
+	clobbers  abi.upper_vec, flags
 	stack_net 0
 end
 avx_xmm6_ok:
