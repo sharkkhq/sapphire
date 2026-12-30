@@ -19,6 +19,7 @@ if_arch aarch64
 	import "../dxg/rt.asm" as dxgrt
 
 	QC_ALLOC_PRIV_SIZE = 304
+	QC_ALLOC_WRITE_BACK = 0x80
 	SLAB_MAX_BYTES     = 0xfffff000         // max 4 KiB-aligned u32 size accepted by qc_priv[16]
 
 	// Caller-owned GPU device state (128 bytes; zero hidden heap allocations)
@@ -396,6 +397,7 @@ if_arch aarch64
 			mov x0, x21
 			mov x1, gt.GpuSlab.SIZE
 			bl mem.zero
+		.prepare_alloc:
 			add x0, sp, frame.qc_priv
 			mov x1, QC_ALLOC_PRIV_SIZE
 			bl mem.zero
@@ -417,6 +419,12 @@ if_arch aarch64
 			str w10, [x9, 24]
 			mov w10, 1
 			str w10, [x9, 56]
+			// X1-85 driver 31.0.148.0: D3D12 custom WC/WB heaps differ at byte 60, bit 7.
+			tst w20, gt.GPU_MEM_READBACK
+			b.eq .default_cache
+			mov w10, QC_ALLOC_WRITE_BACK
+			str w10, [x9, 60]
+		.default_cache:
 			mov w10, 0x3d
 			str w10, [x9, 68]
 
@@ -435,7 +443,13 @@ if_arch aarch64
 			add x1, sp, frame.calloc
 			bl dxgrt.create_alloc
 			cmp x0, 0
-			b.lt .fail_io
+			b.ge .created
+			// Retry the original descriptor once if the cache preference was rejected.
+			tst w20, gt.GPU_MEM_READBACK
+			b.eq .fail_io
+			bic w20, w20, gt.GPU_MEM_READBACK
+			b .prepare_alloc
+		.created:
 			ldr w25, [sp, frame.ainfo + dxg.D3dddiAllocationInfo2.allocation]
 			cbz w25, .fail_io
 			str w25, [sp, frame.h_alloc]

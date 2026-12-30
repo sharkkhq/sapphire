@@ -117,6 +117,20 @@ The last row is a single instrumented frame per launch, not sustained throughput
 - **Ergo:** p50/p95 in us: 1,344 mixed UI quads 36/51; 2,048 atlas sprites 128/166; 840 visible tiles 34/34; 4,096 particle updates 69/72; billboards 435/440; 2,048 skinned vertices 166/170; 19,200-vertex static merge 844/856. Vertex writing and static batching together took 24.8% of hot-loop samples. Reuse static merges rather than rebuilding each frame.
 - **Assets and sampling:** BC7 subset fitting and sRGB conversion stand out during texture preparation. The AVX2 mip fixture spent 32.6% of samples in texel fetch and 2D sampling together. Preprocessed assets avoid repeated encoding work. Intel, NVIDIA and Adreno lowering times measure CPU code generation only.
 
+### Adreno DXG readback
+
+On ARM64 WSL2, request `MEM_READBACK` on the backing slab, then wait for the GPU fence and call `sync_host` before reading. Command, shader and export slabs retain the default mapping. `CAP_HOST_WC` still applies: the cache preference can be ignored, and a rejected allocation is retried without it. Keep `copy_wc_to_wb` for repeated reads from WC mappings.
+
+On Snapdragon X Elite X1E80100, Adreno X1-85 driver 31.0.148.0, equal-sized D3D12 custom L0 buffer heaps with `WRITE_COMBINE` versus `WRITE_BACK` differed only at offset 60 in the 304-byte allocation descriptor (`0x40000c` versus `0x40008c`). Sapphire sets only bit 7 there, not the reserved WDDM `CreateCached` flag. This is driver-specific evidence, not a portable ABI.
+
+Run `TMPDIR=/tmp bash tests/test_bifrost_adreno_live.sh` on that hardware. Each pass checks all 65,536 GPU-written pixels, sequentially or with stride 40,503 modulo 65,536. Median ns per 256 KiB pass (nine runs pinned to CPU 0, 16 passes per order, WSL2 6.18.64.2):
+
+| Mapping | Sequential | Scattered |
+| --- | ---: | ---: |
+| Dedicated readback | 154,638 | 158,702 |
+| Mixed command/upload/readback | 3,398,863 | 370,009 |
+| Staged RAM, excluding copy | 80,904 | 81,849 |
+
 ## Driver contracts
 
 With `CAP_RASTER_MODES` (AMD GFX10.3), `GfxDesc.topology` accepts `Topology.LINE_STRIP` and `Topology.TRI_FAN` in addition to the original four primitives. OR `GFX_WIREFRAME` into triangle lists, strips or fans to draw their edges, or `GFX_DEPTH_CLAMP` into any topology to clamp depth to [0, 1] instead of clipping at the near and far planes. These bits belong in `topology`, not `flags`. Both default off. For line lists, strips and wireframes, OR `width_eighths << GFX_LINE_WIDTH_SHIFT` into `topology` (16-bit unsigned, zero defaults to one pixel). For example, `24 << GFX_LINE_WIDTH_SHIFT` requests three pixels. Other built-in drivers reject the extended modes. Ergo materials using these modes need a pipeline cache or an explicit pipeline.
@@ -162,7 +176,7 @@ Use `format_usage` for each required operation, not just the compression family.
 | CPU | Yes | Host | Host | x86-64 and AArch64 execution, AOT/IR comparison |
 | SIM | Modeled | Modeled | Modeled | State and hazard checks, not pixel rendering |
 | AMD | Yes | Device count | Yes | Live RDNA2 compute and graphics |
-| Adreno | Yes | Host replay | No | Cross-build; live tests require the target device |
+| Adreno | Yes | Host replay | No | Live X1-85 compute, readback and raster on WSL2 |
 | Intel | Yes | No | No | Offline index-range and fill packets |
 | NVIDIA | No | No | No | Offline fill packets; array draws only |
 | Metal | No | Host replay, unindexed and zero-based | No | Darwin build checks |

@@ -655,6 +655,14 @@ contract cb_gpu_1
 							else
 								a2 |= gt.GPU_MEM_DEVICE_LOCAL
 							end
+							t0:32 = mem32[st + BridgeState.backend_id]
+							if t0:32 == gt.GPU_BACKEND_ADRENO_DXG then
+								t1:32 = mflags:32
+								t1:32 &= bt.Mem.READBACK | bt.Mem.CMD | bt.Mem.SHADER | bt.Mem.EXPORT
+								if t1:32 == bt.Mem.READBACK then
+									a2 |= gt.GPU_MEM_READBACK
+								end
+							end
 							t1:32 = mflags:32
 							t1:32 &= bt.Mem.CMD
 							if t1:32 ~= 0 then

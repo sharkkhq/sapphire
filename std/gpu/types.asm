@@ -39,6 +39,7 @@ GPU_MEM_SHADER_CODE   = 1 << 3
 GPU_MEM_CMD_BUFFER    = 1 << 4
 GPU_MEM_STORAGE_BUF   = 1 << 5
 GPU_MEM_EXPORTABLE    = 1 << 6  // PRIME / DMA-BUF shareable (omits VM_ALWAYS_VALID on AMDGPU)
+GPU_MEM_READBACK      = 1 << 7  // Prefer cached CPU reads; not a cacheability guarantee.
 
 // ============================================================================
 // Hardware Barrier Scopes & Queue Selectors

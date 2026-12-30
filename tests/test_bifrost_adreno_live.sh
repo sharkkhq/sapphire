@@ -304,6 +304,11 @@ _main:
 			addr_stack @it, frame.readback
 			t_start = 0
 			.readback_pass:
+			// Populate host cache lines with a different value before the GPU writes.
+			a0 = mem64[it + bt.Slab.cpu_va]
+			a0 += t_start
+			movi @a1, FB_BYTES
+			invoke smem.zero
 			addr.near @cmd, g_cmd
 			a0 := dev
 			a1 := cmd
@@ -379,6 +384,10 @@ _main:
 				a0 := dev
 				a1 := it
 				invoke bf.free_slab
+				if r0 ~= bt.OK then
+					a0 = 19
+					invoke osproc.exit
+				end
 				it := sl
 				movi @t_start, 262144
 				goto .readback_pass
