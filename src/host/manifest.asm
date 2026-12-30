@@ -2837,6 +2837,7 @@ s_l2_path_eq_tbl:
 	byte "std/bifrost/static", 0
 	byte "std/bifrost/scene", 0
 	byte "std/bifrost/ui2d", 0
+	byte "std/bifrost/glyph_batch", 0
 	byte "std/io", 0
 	byte "std/host_exe", 0
 	byte "std/gpu/swapchain", 0

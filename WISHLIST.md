@@ -27,9 +27,9 @@ Bifrost already has a full CPU driver (`std/bifrost/drivers/cpu.asm`). Use one d
 
 ### Graphics follow-through
 
-- [ ] Resolve upload scratch sizing (#352) and independent U/V wrap (#353). Measure actual device and shader limits before changing texture binding (#351). Test boundary counts, unsupported configurations and layered materials.
-- [ ] Connect shaped runs and optional MTSDF assets (#327) to batched glyphs and incremental atlas uploads (#328). Compare text placement, clipping and upload work on cold and warm frames.
-- [ ] Qualify VEXTRA UVs (#354), checked scene snapshots (#355) and indexed shader fetches (#356) in a rendered example. Decide asset naming and compatibility (#357) before publishing new examples; distinguish file extensions from on-disk format changes.
+- [x] Resolve upload scratch sizing (#352) and independent U/V wrap (#353). Measure actual device and shader limits before changing texture binding (#351). Test boundary counts, unsupported configurations and layered materials.
+- [x] Connect shaped runs and optional MTSDF assets (#327) to batched glyphs and incremental atlas uploads (#328). Compare text placement, clipping and upload work on cold and warm frames.
+- [x] Qualify VEXTRA UVs (#354), checked scene snapshots (#355) and indexed shader fetches (#356) in a rendered example. Decide asset naming and compatibility (#357) before publishing new examples; distinguish file extensions from on-disk format changes.
 
 ## 3. Rewrite the front door and refresh every guide
 
