@@ -520,6 +520,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-os-vm-jit", "bash tests/test_std_os_vm_jit.sh", 3.0),
         Suite("test-std-bytecursor", "bash tests/test_std_bytecursor.sh", 3.0),
         Suite("test-std-fs-positional", "bash tests/test_std_fs_positional.sh", 5.0),
+        Suite("test-std-fs-metadata", "bash tests/test_std_fs_metadata.sh", 5.0),
         Suite("test-std-fs-open-identity", "bash tests/test_std_fs_open_identity.sh", 5.0),
         Suite("test-std-net-local-ipc", "bash tests/test_std_net_local_ipc.sh", 4.0),
         Suite("test-std-vm-headroom", "bash tests/test_std_vm_headroom.sh", 4.0),

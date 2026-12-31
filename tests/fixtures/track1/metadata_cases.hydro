@@ -1,0 +1,92 @@
+module_version 1, 0, 0
+import "std/os/fs.hydro" as files
+
+region text
+export function run(): i64
+	local info: files.FileMetadata
+	local original: files.FileMetadata
+	local bytes: [1024]u8
+	if files.stat("held/data", &original) ~= 0 or original.kind ~= files.KIND_FILE or original.size ~= 3 then
+		return 1
+	end
+	if original.nlink == 0 or original.mtime <= 0 or original.mtime_ns >= 1000000000 or (original.mode & 61440) ~= 32768 then
+		return 2
+	end
+	local handle = files.open_ro("held/data")
+	if handle < 0 or files.fstat(handle, &info) ~= 0 or info.inode ~= original.inode or info.device ~= original.device or info.mtime_ns ~= original.mtime_ns then
+		return 3
+	end
+	if files.close(handle) < 0 then
+		return 4
+	end
+	local parent = files.open_directory("held")
+	if parent < 0 then
+		return 5
+	end
+	if files.fstat(parent, &info) ~= 0 then
+		return 18
+	end
+	if info.kind ~= files.KIND_DIRECTORY then
+		return 19
+	end
+	if files.stat_at(parent, "data", 0, &info) ~= 0 or info.inode ~= original.inode then
+		return 6
+	end
+	if files.stat_at(parent, "data", 2, &info) ~= files.ERR_INVALID or files.readlink("held/data", &bytes[0], 32) >= 0 then
+		return 7
+	end
+	if files.lstat("existing", &info) ~= 0 or info.kind ~= files.KIND_SYMLINK then
+		return 20
+	end
+	if files.stat("existing", &info) ~= 0 or info.kind ~= files.KIND_DIRECTORY then
+		return 21
+	end
+	local length = files.readlink("existing", &bytes[0], 1024)
+	if length < 4 or bytes[length - 4] ~= 104 or bytes[length - 1] ~= 100 then
+		return 22
+	end
+	if files.readlink("existing", &bytes[0], length as usize) ~= files.ERR_RANGE then
+		return 23
+	end
+	if files.stat("absent", &info) ~= files.MISSING or files.symlink_at("data", parent, "alias", 2) ~= files.ERR_INVALID then
+		return 24
+	end
+	if files.readlink("existing", &bytes[0], 0) ~= files.ERR_RANGE then
+		return 25
+	end
+	local created = files.symlink_at("data", parent, "alias", 0)
+	if created == files.DENIED then
+		return 77
+	elseif created ~= 0 then
+		return 8
+	end
+	if files.lstat("held/alias", &info) ~= 0 or info.kind ~= files.KIND_SYMLINK or info.inode == original.inode then
+		return 9
+	end
+	if files.stat("held/alias", &info) ~= 0 or info.kind ~= files.KIND_FILE or info.inode ~= original.inode then
+		return 10
+	end
+	if files.readlink_at(parent, "alias", &bytes[0], 4) ~= files.ERR_RANGE then
+		return 11
+	end
+	if files.readlink_at(parent, "alias", &bytes[0], 5) ~= 4 or bytes[0] ~= 100 or bytes[3] ~= 97 then
+		return 12
+	end
+	if files.symlink("missing", "broken") ~= 0 or files.stat("broken", &info) ~= files.MISSING then
+		return 13
+	end
+	if files.stat_at(files.CWD, "broken", files.NOFOLLOW, &info) ~= 0 or info.kind ~= files.KIND_SYMLINK then
+		return 14
+	end
+	if files.readlink("broken", &bytes[0], 32) ~= 7 or bytes[0] ~= 109 then
+		return 15
+	end
+	if files.symlink_at("held", files.CWD, "folder", files.LINK_DIRECTORY) ~= 0 or files.stat("folder", &info) ~= 0 or info.kind ~= files.KIND_DIRECTORY then
+		return 16
+	end
+	if files.lstat("folder", &info) ~= 0 or info.kind ~= files.KIND_SYMLINK then
+		return 17
+	end
+	return files.close(parent)
+end
+end
