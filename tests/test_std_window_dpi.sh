@@ -1390,7 +1390,7 @@ run_tests_x64:
 	cmp dword [rel g_evq + wabi.WinEventQueue.events + 32 + wabi.InputEvent.c], 384
 	jne .fail_25
 
-	xor eax, eax
+	call test_snapshot
 	add rsp, 8
 	ret
 
@@ -1766,7 +1766,7 @@ run_tests_a64:
 	cmp w10, 384
 	b.ne .fail_a64
 
-	mov x0, 0
+	bl test_snapshot
 	ldp x29, x30, [sp], 16
 	ret
 
@@ -1775,6 +1775,122 @@ run_tests_a64:
 	ldp x29, x30, [sp], 16
 	ret
 end
+
+// Keep the provider alive past present, as a layer does across a resize.
+test_snapshot:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0
+		let table @ abi.s0, saved @ abi.s1, value @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			addr.near @table, g_procs
+			addr.near @saved, retained
+			addr.near @value, mock_data_message
+			mem64[table + dar.DarwinProcs.objc_msg_send] = value
+			addr.near @value, mock_provider
+			mem64[table + dar.DarwinProcs.cg_data_provider_with_data] = value
+			addr.near @value, mock_objc_get_class
+			mem64[table + dar.DarwinProcs.cg_color_space_device_rgb] = value
+			mem64[table + dar.DarwinProcs.cg_image_create] = value
+			mem64[table + dar.DarwinProcs.cg_color_space_release] = value
+			mem64[table + dar.DarwinProcs.cg_image_release] = value
+			mem64[table + dar.DarwinProcs.cg_data_provider_release] = value
+			addr.near @a0, g_mac
+			addr.near @a1, test_surface
+			addr.near @value, test_pixels
+			mem64[a1 + wabi.Surface.pixels] = value
+			a2 = 0
+			invoke mac.present
+			if result ~= 0 then
+				goto .failed
+			end
+			addr.near @value, test_pixels
+			a2 = 0
+			mem64[value] = a2
+			mem64[table + dar.DarwinProcs.objc_msg_send] = a2
+			a0 = mem64[saved]
+			a1 = mem64[saved + 8]
+			a2 = mem64[saved + 16]
+			value = mem64[saved + 32]
+			if value ~= 0 then
+				goto .failed
+			end
+			if a2 ~= 8 then
+				goto .failed
+			end
+			value = mem64[a1]
+			if value ~= 123 then
+				goto .failed
+			end
+			value = mem64[saved + 24]
+			if value == 0 then
+				goto .failed
+			end
+			invoke_ind @value
+			value = mem64[saved + 32]
+			if value ~= 1 then
+				goto .failed
+			end
+			// A failed provider creation leaves ownership with present.
+			addr.near @value, mock_data_message
+			mem64[table + dar.DarwinProcs.objc_msg_send] = value
+			addr.near @a0, g_mac
+			addr.near @a1, test_surface
+			a2 = 0
+			invoke mac.present
+			movi @value, wabi.WIN_EIO
+			if result ~= value then
+				goto .failed
+			end
+			value = mem64[saved + 32]
+			if value ~= 2 then
+				goto .failed
+			end
+			result = 0
+			goto .done
+			.failed:
+			result = 26
+			.done:
+		end
+		ret
+	end
+
+mock_provider:
+	do
+		let info @ abi.arg0, pixels @ abi.arg1, length @ abi.arg2, callback_fn @ abi.arg3, saved @ abi.t0, result @ abi.ret0
+		addr.near @saved, retained
+		mem64[saved] = info
+		mem64[saved + 8] = pixels
+		mem64[saved + 16] = length
+		mem64[saved + 24] = callback_fn
+		result = mem64[pixels]
+		ret
+	end
+
+mock_data_message:
+	do
+		let selector @ abi.arg1, source @ abi.arg2, result @ abi.ret0, first @ abi.t0, value @ abi.t1
+		first = mem8[selector]
+		addr.near @result, test_data
+		if first == 105 then // initWithLength:
+			mem64[result] = source
+		end
+		if first == 97 then
+			first = mem8[selector + 1]
+			if first == 112 then // appendBytes:length:
+				value = mem64[source]
+				first = mem64[result]
+				result += first
+				mem64[result] = value
+			end
+		end
+		if first == 114 then // release
+			addr.near @result, retained
+			value = mem64[result + 32]
+			value += 1
+			mem64[result + 32] = value
+		end
+		ret
+	end
 
 s_init_rect:     byte "initWithContentRect:styleMask:backing:defer:", 0
 s_bounds:        byte "bounds", 0
@@ -1801,6 +1917,12 @@ g_cscale_val:    qword 0
 g_cscale_calls:  dword 0
 align 16
 g_procs:         fill dar.DarwinProcs.SIZE, 0
+retained:        fill 40, 0
+test_data:       fill 64, 0
+test_pixels:     qword 123, 0
+test_surface:    qword 0
+                 dword 2, 1, 8, 0
+                 qword 16
 g_mac:           fill mac.MacWindowState.SIZE, 0
 g_cfg:           fill wabi.WinConfig.SIZE, 0
 g_evq:           fill wabi.WinEventQueue.SIZE, 0

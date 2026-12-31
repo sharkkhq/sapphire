@@ -59,6 +59,12 @@ assert MacWindowState.backing_scale_q8 == 104
 
 if_abi darwin
 
+	struct _Snapshot, layout=c
+		owner: u64
+		send: u64
+		release_sel: u64
+	end
+
 	// ---- Typed Darwin Callback Contracts ----
 	contract cb_dar_0
 		callback
@@ -156,6 +162,20 @@ if_abi darwin
 									stack_net 0
 								end
 
+								contract _snapshot_provider
+									inputs abi.arg0, abi.arg1
+									outputs abi.ret0
+									clobbers abi.volatile, abi.lr, flags
+									stack_max 96
+									stack_net 0
+								end
+
+								contract _release_snapshot
+									inputs abi.arg0, abi.arg1, abi.arg2
+									clobbers abi.volatile, abi.lr, flags
+									stack_max 32
+									stack_net 0
+								end
 								contract present
 									inputs    abi.arg0, abi.arg1, abi.arg2
 									outputs   abi.ret0
@@ -2442,8 +2462,106 @@ if_abi darwin
 										ret
 									end
 
-									// present(arg0=MacWindowState*, arg1=const Surface*, arg2=const DamageRect*_or_0) -> ret0=WIN_OK / err
-									// Presents premultiplied 0xAARRGGBB pixels via CGImageCreate (zero byte-swizzle) -> [content_layer setContents:cgImage].
+									// CALayer can keep the image after the surface, window and procs are gone.
+									// Build a private data object once; after publication even its header is immutable.
+								_release_snapshot:
+									do
+										let info @ abi.arg0, selector @ abi.arg1, send @ abi.t0
+										frame save abi.lr, align 16
+											send = mem64[info + _Snapshot.send]
+											selector = mem64[info + _Snapshot.release_sel]
+											info = mem64[info + _Snapshot.owner]
+											invoke_ind @send // advise:contract cb_dar_2
+										end
+										ret
+									end
+
+								_snapshot_provider:
+									do
+										let procs @ abi.s0, surface @ abi.s1, owner @ abi.s2, length @ abi.s3, release_sel @ abi.s4
+										let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, fn @ abi.t0
+										frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+											procs = a0
+											surface = a1
+											// Don't copy spare capacity after a scale decrease or assume final row padding.
+											length = mem32[surface + wabi.Surface.stride_bytes]
+											fn = mem32[surface + wabi.Surface.height]
+											length *= fn
+											fn = mem64[surface + wabi.Surface.byte_len]
+											if length >u fn then
+												length = fn
+											end
+											addr.near @a0, mac_cls_data
+											fn = mem64[procs + dar.DarwinProcs.objc_get_class]
+											invoke_ind @fn // advise:contract cb_dar_1
+											owner = result
+											addr.near @a0, mac_sel_alloc
+											fn = mem64[procs + dar.DarwinProcs.sel_register_name]
+											invoke_ind @fn // advise:contract cb_dar_1
+											a1 = result
+											a0 = owner
+											fn = mem64[procs + dar.DarwinProcs.objc_msg_send]
+											invoke_ind @fn // advise:contract cb_dar_2
+											owner = result
+											addr.near @a0, mac_sel_init_length
+											fn = mem64[procs + dar.DarwinProcs.sel_register_name]
+											invoke_ind @fn // advise:contract cb_dar_1
+											a1 = result
+											a0 = owner
+											a2 = _Snapshot.SIZE
+											fn = mem64[procs + dar.DarwinProcs.objc_msg_send]
+											invoke_ind @fn // advise:contract cb_dar_3
+											if result == 0 then
+												goto .done
+											end
+											owner = result
+											addr.near @a0, mac_sel_release
+											fn = mem64[procs + dar.DarwinProcs.sel_register_name]
+											invoke_ind @fn // advise:contract cb_dar_1
+											release_sel = result
+											addr.near @a0, mac_sel_append_bytes
+											fn = mem64[procs + dar.DarwinProcs.sel_register_name]
+											invoke_ind @fn // advise:contract cb_dar_1
+											a1 = result
+											a0 = owner
+											a2 = mem64[surface + wabi.Surface.pixels]
+											a3 = length
+											fn = mem64[procs + dar.DarwinProcs.objc_msg_send]
+											invoke_ind @fn // advise:contract cb_dar_4
+											addr.near @a0, mac_sel_mutable_bytes
+											fn = mem64[procs + dar.DarwinProcs.sel_register_name]
+											invoke_ind @fn // advise:contract cb_dar_1
+											a1 = result
+											a0 = owner
+											fn = mem64[procs + dar.DarwinProcs.objc_msg_send]
+											invoke_ind @fn // advise:contract cb_dar_2
+											if result ~= 0 then
+												fn = mem64[procs + dar.DarwinProcs.objc_msg_send]
+												mem64[result + _Snapshot.owner] = owner
+												mem64[result + _Snapshot.send] = fn
+												mem64[result + _Snapshot.release_sel] = release_sel
+												a0 := result
+												a1 = result
+												a1 += _Snapshot.SIZE
+												a2 = length
+												addr.near @a3, _release_snapshot
+												fn = mem64[procs + dar.DarwinProcs.cg_data_provider_with_data]
+												invoke_ind @fn // advise:contract cb_dar_4
+												if result ~= 0 then
+													goto .done
+												end
+											end
+											a0 = owner
+											a1 = release_sel
+											fn = mem64[procs + dar.DarwinProcs.objc_msg_send]
+											invoke_ind @fn // advise:contract cb_dar_2
+											result = 0
+											.done:
+										end
+										ret
+									end
+								// present(arg0=MacWindowState*, arg1=const Surface*, arg2=const DamageRect*_or_0) -> ret0=WIN_OK / err
+								// Presents premultiplied 0xAARRGGBB pixels via CGImageCreate (zero byte-swizzle) -> [content_layer setContents:cgImage].
 								present:
 									if_arch x86_64
 										frame save rbx, r12, r13, r14, locals(cs: u64, prov: u64, img: u64), outargs 48, align 16
@@ -2462,6 +2580,10 @@ if_abi darwin
 											je .mpr_done_x64
 											mov rax, wabi.WIN_EUNSUPPORTED
 											cmp qword [r13 + dar.DarwinProcs.cg_data_provider_with_data], 0
+											je .mpr_done_x64
+											cmp qword [r13 + dar.DarwinProcs.cg_image_release], 0
+											je .mpr_done_x64
+											cmp qword [r13 + dar.DarwinProcs.cg_data_provider_release], 0
 											je .mpr_done_x64
 											cmp qword [r13 + dar.DarwinProcs.cg_image_create], 0
 											je .mpr_done_x64
@@ -2516,13 +2638,9 @@ if_abi darwin
 										.mpr_cs_ok_x64:
 											mov [rsp + frame.cs], rax
 
-											// prov = CGDataProviderCreateWithData(0, pixels, byte_len, 0)
-											xor edi, edi
-											mov rsi, [r12 + wabi.Surface.pixels]
-											mov rdx, [r12 + wabi.Surface.byte_len]
-											xor ecx, ecx
-											mov rax, [r13 + dar.DarwinProcs.cg_data_provider_with_data]
-											call rax                                        // advise:contract cb_dar_4
+											mov rdi, r13
+											mov rsi, r12
+											call _snapshot_provider
 											test rax, rax
 											jz .mpr_cleanup_io_x64
 											mov [rsp + frame.prov], rax
@@ -2564,16 +2682,12 @@ if_abi darwin
 											test rdi, rdi
 											jz .mpr_rel_prov_x64
 											mov rax, [r13 + dar.DarwinProcs.cg_image_release]
-											test rax, rax
-											jz .mpr_rel_prov_x64
 											call rax                                        // advise:contract cb_dar_1
 										.mpr_rel_prov_x64:
 											mov rdi, [rsp + frame.prov]
 											test rdi, rdi
 											jz .mpr_rel_cs_x64
 											mov rax, [r13 + dar.DarwinProcs.cg_data_provider_release]
-											test rax, rax
-											jz .mpr_rel_cs_x64
 											call rax                                        // advise:contract cb_dar_1
 										.mpr_rel_cs_x64:
 											mov rdi, [rsp + frame.cs]
@@ -2608,6 +2722,10 @@ if_abi darwin
 											cbz x9, .mpr_done_a64
 											mov x0, wabi.WIN_EUNSUPPORTED
 											ldr x9, [x21, dar.DarwinProcs.cg_data_provider_with_data]
+											cbz x9, .mpr_done_a64
+											ldr x9, [x21, dar.DarwinProcs.cg_image_release]
+											cbz x9, .mpr_done_a64
+											ldr x9, [x21, dar.DarwinProcs.cg_data_provider_release]
 											cbz x9, .mpr_done_a64
 											ldr x9, [x21, dar.DarwinProcs.cg_image_create]
 											cbz x9, .mpr_done_a64
@@ -2652,12 +2770,9 @@ if_abi darwin
 										.mpr_cs_ok_a64:
 											str x0, [sp, frame.cs]
 
-											mov x0, 0
-											ldr x1, [x20, wabi.Surface.pixels]
-											ldr x2, [x20, wabi.Surface.byte_len]
-											mov x3, 0
-											ldr x9, [x21, dar.DarwinProcs.cg_data_provider_with_data]
-											blr x9                                          // advise:contract cb_dar_4
+											mov x0, x21
+											mov x1, x20
+											bl _snapshot_provider
 											cbz x0, .mpr_cleanup_io_a64
 											str x0, [sp, frame.prov]
 
@@ -2674,6 +2789,10 @@ if_abi darwin
 											str xzr, [sp, 0]                                // arg8 = decode (const CGFloat*)
 											strb wzr, [sp, 8]                               // arg9 = shouldInterpolate (bool)
 											str wzr, [sp, 12]                               // arg10 = intent (CGColorRenderingIntent / int32)
+											ldr x9, [x21, dar.DarwinProcs.cg_image_release]
+											cbz x9, .mpr_done_a64
+											ldr x9, [x21, dar.DarwinProcs.cg_data_provider_release]
+											cbz x9, .mpr_done_a64
 											ldr x9, [x21, dar.DarwinProcs.cg_image_create]
 											blr x9                                          // advise:contract cb_dar_6
 											cbz x0, .mpr_cleanup_io_a64
@@ -2696,13 +2815,11 @@ if_abi darwin
 											ldr x0, [sp, frame.img]
 											cbz x0, .mpr_rel_prov_a64
 											ldr x9, [x21, dar.DarwinProcs.cg_image_release]
-											cbz x9, .mpr_rel_prov_a64
 											blr x9                                          // advise:contract cb_dar_1
 										.mpr_rel_prov_a64:
 											ldr x0, [sp, frame.prov]
 											cbz x0, .mpr_rel_cs_a64
 											ldr x9, [x21, dar.DarwinProcs.cg_data_provider_release]
-											cbz x9, .mpr_rel_cs_a64
 											blr x9                                          // advise:contract cb_dar_1
 										.mpr_rel_cs_a64:
 											ldr x0, [sp, frame.cs]
@@ -4851,6 +4968,10 @@ if_abi darwin
 
 									// Immutable PIC Objective-C class & selector strings (inside region text; 0 bytes on import!)
 									align 4
+								mac_cls_data:          byte "NSMutableData", 0
+								mac_sel_init_length:   byte "initWithLength:", 0
+								mac_sel_append_bytes:  byte "appendBytes:length:", 0
+								mac_sel_mutable_bytes: byte "mutableBytes", 0
 								mac_cls_nsapp:         byte "NSApplication", 0
 								mac_cls_nswin:         byte "NSWindow", 0
 								mac_cls_nsvev:         byte "NSVisualEffectView", 0

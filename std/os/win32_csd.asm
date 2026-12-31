@@ -13,6 +13,8 @@ import "../abi/window.asm" as wabi
 // Additional Win32 message & DPI/clipboard constants
 WM_XBUTTONDOWN              = 0x020B
 WM_XBUTTONUP                = 0x020C
+WM_SYSKEYDOWN               = 0x0104
+WM_SYSKEYUP                 = 0x0105
 WM_UNICHAR                  = 0x0109
 WM_DPICHANGED               = 0x02E0
 DPI_AWARENESS_CONTEXT_PM_V2 = -4
@@ -95,7 +97,7 @@ struct Win32CsdState, layout=c
 	toolkit_procs:    u64       // +120 optional const Win32CsdToolkitProcs*
 	custom_hcursor:   u64       // +128 owned HCURSOR from CreateIconIndirect (0 if system)
 	tracking_leave:   u32       // +136 1 if TrackMouseEvent(TME_LEAVE) armed
-	_pad2:            u32       // +140
+	key_mods:         u32       // +140 active MOD_* bitmask tracked across key events
 end
 assert Win32CsdState.SIZE == 144
 assert Win32CsdState.hwnd == 0
@@ -523,17 +525,52 @@ if_abi win64
 
 									t0:32 = mem32[msgp + w32.Msg.message]
 									match t0
-										when w32.WM_KEYDOWN, w32.WM_KEYUP then
+										when w32.WM_KEYDOWN, w32.WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP then
 											t1 = wabi.EV_KEY
 											mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
+											a2 = 0
 											if t0:32 == w32.WM_KEYDOWN then
+												a2 = 1
+											elseif t0:32 == WM_SYSKEYDOWN then
+												a2 = 1
+											end
+											if a2:32 ~= 0 then
 												t1 = wabi.EVF_PRESS
+												a0 = lp
+												movi @a1, 0x40000000
+												a0 &= a1
+												if a0 ~= 0 then
+													t1 |= wabi.EVF_REPEAT
+												end
 											else
 												t1 = wabi.EVF_RELEASE
 											end
 											mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
 											t1 = wp
 											t1 &= 0xFF
+											a1 = 0
+											match t1
+												when 0x10, 0xA0, 0xA1 then
+													a1 = wabi.MOD_SHIFT
+												when 0x11, 0xA2, 0xA3 then
+													a1 = wabi.MOD_CTRL
+												when 0x12, 0xA4, 0xA5 then
+													a1 = wabi.MOD_ALT
+												when 0x5B, 0x5C then
+													a1 = wabi.MOD_SUPER
+											end
+											a0:32 = mem32[csd + Win32CsdState.key_mods]
+											if a1:32 ~= 0 then
+												if a2:32 ~= 0 then
+													a0:32 |= a1:32
+												else
+													movi @t0, 0xFFFFFFFF
+													a1:32 ^= t0:32
+													a0:32 &= a1:32
+												end
+												mem32[csd + Win32CsdState.key_mods] = a0:32
+											end
+											mem32[stack + frame.ev + wabi.InputEvent.b] = a0:32
 											addr.near @a0, wcsd_vk_to_evdev
 											t1 = mem8[a0 + t1]
 											mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
@@ -583,6 +620,8 @@ if_abi win64
 													a0 = wabi.EV_TEXT
 													mem32[stack + frame.ev + wabi.InputEvent.kind] = a0:32
 													mem32[stack + frame.ev + wabi.InputEvent.a] = t1:32
+													a0:32 = mem32[csd + Win32CsdState.key_mods]
+													mem32[stack + frame.ev + wabi.InputEvent.b] = a0:32
 													goto .tm_push
 												end
 											end
@@ -718,6 +757,8 @@ if_abi win64
 											end
 											mem32[stack + frame.ev + wabi.InputEvent.flags] = a1:32
 											mem32[stack + frame.ev + wabi.InputEvent.c] = a2:32
+											a0:32 = mem32[csd + Win32CsdState.key_mods]
+											mem32[stack + frame.ev + wabi.InputEvent.d] = a0:32
 											goto .tm_push
 
 										when w32.WM_MOUSEWHEEL, w32.WM_MOUSEHWHEEL then
@@ -737,6 +778,8 @@ if_abi win64
 												else
 													mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
 												end
+												a0:32 = mem32[csd + Win32CsdState.key_mods]
+												mem32[stack + frame.ev + wabi.InputEvent.d] = a0:32
 												goto .tm_push
 											end
 
@@ -748,6 +791,8 @@ if_abi win64
 											else
 												movi @a0, 0xffffffff ^ wabi.WIN_STATE_FOCUSED
 												a1:32 &= a0:32
+												a0 = 0
+												mem32[csd + Win32CsdState.key_mods] = a0:32
 												t1 = 0
 											end
 											mem32[csd + Win32CsdState.state] = a1:32
@@ -918,7 +963,9 @@ if_abi win64
 
 							// wnd_proc_msg(arg0=Win32CsdState*, arg1=UINT msg, arg2=WPARAM, arg3=LPARAM) -> ret0=LRESULT
 							// Handles direct Win32 WndProc messages once the host resolves csd via GWLP_USERDATA.
-							// Handles WM_NCHITTEST, WM_NCCALCSIZE (returns 0 -> full-client CSD), WM_DPICHANGED, and WM_SIZE.
+							// Handles WM_NCHITTEST, WM_NCCALCSIZE (returns 0 -> full-client CSD), WM_DPICHANGED, WM_SIZE,
+							// WM_CLOSE (emits EV_CLOSE without auto-destroy), and WM_SETCURSOR (cached client HCURSOR);
+							// delegates unhandled messages (WM_WINDOWPOSCHANGED, WM_SYSCOMMAND, WM_PAINT, etc.) to DefWindowProcA.
 						wnd_proc_msg:
 							do
 								let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -931,6 +978,10 @@ if_abi win64
 									lp := a3
 									if msg:32 == w32.WM_NCHITTEST then
 										r0 = w32.HTCLIENT
+										goto .wpm_done
+									end
+									if msg:32 == w32.WM_NCCALCSIZE then
+										r0 = 0
 										goto .wpm_done
 									end
 									if csd == 0 then
@@ -1018,6 +1069,68 @@ if_abi win64
 										r0 = 0
 										goto .wpm_done
 									end
+									if msg:32 == w32.WM_CLOSE then
+										a0:32 = mem32[csd + Win32CsdState.state]
+										t0:32 = a0:32
+										t0:32 &= wabi.WIN_STATE_CLOSE_REQUESTED
+										if t0:32 == 0 then
+											a0:32 |= wabi.WIN_STATE_CLOSE_REQUESTED
+											mem32[csd + Win32CsdState.state] = a0:32
+											a0 = mem64[csd + Win32CsdState.queue_ptr]
+											if a0 ~= 0 then
+												a1 = wabi.EV_CLOSE
+												mem32[stack + frame.ev + wabi.InputEvent.kind] = a1:32
+												a1 = 0
+												mem32[stack + frame.ev + wabi.InputEvent.flags] = a1:32
+												mem32[stack + frame.ev + wabi.InputEvent.a] = a1:32
+												mem32[stack + frame.ev + wabi.InputEvent.b] = a1:32
+												mem32[stack + frame.ev + wabi.InputEvent.c] = a1:32
+												mem32[stack + frame.ev + wabi.InputEvent.d] = a1:32
+												mem64[stack + frame.ev + wabi.InputEvent.time_ms] = a1
+												addr_stack @a1, frame.ev
+												invoke evq_push
+											end
+										end
+										r0 = 0
+										goto .wpm_done
+									end
+									if msg:32 == w32.WM_SETCURSOR then
+										t0 = lp
+										t0 &= 0xFFFF
+										if t0 == w32.HTCLIENT then
+											a0 = mem64[csd + Win32CsdState.hcursor]
+											if a0 ~= 0 then
+												a1 = mem64[csd + Win32CsdState.procs]
+												if a1 ~= 0 then
+													t1 = mem64[a1 + w32.Win32CsdProcs.set_cursor]
+													if t1 ~= 0 then
+														invoke_ind @t1 // advise:contract cb_w32_1
+														r0 = 1
+														goto .wpm_done
+													end
+												end
+											end
+										end
+									end
+									if msg:32 == w32.WM_KILLFOCUS then
+										a0 = 0
+										mem32[csd + Win32CsdState.key_mods] = a0:32
+									end
+									t0 = mem64[csd + Win32CsdState.hwnd]
+									if t0 ~= 0 then
+										t1 = mem64[csd + Win32CsdState.ext_procs]
+										if t1 ~= 0 then
+											t1 = mem64[t1 + Win32CsdExtProcs.def_window_proc_a]
+											if t1 ~= 0 then
+												a0 := t0
+												a1 := msg
+												a2 := wp
+												a3 := lp
+												invoke_ind @t1 // advise:contract cb_w32_4
+												goto .wpm_done
+											end
+										end
+									end
 									r0 = 0
 									.wpm_done:
 								end
@@ -1072,6 +1185,7 @@ if_abi win64
 								.wo_chk_hwnd_x64:
 									mov qword [rbx + Win32CsdState.custom_hcursor], 0
 									mov dword [rbx + Win32CsdState.tracking_leave], 0
+									mov dword [rbx + Win32CsdState.key_mods], 0
 									cmp qword [rbx + Win32CsdState.hwnd], 0
 									jne .wo_dpi_x64
 									// Auto-create HWND if procs.create_window_ex_a != 0
@@ -1271,6 +1385,7 @@ if_abi win64
 								.wo_chk_hwnd_a64:
 									str xzr, [x19, Win32CsdState.custom_hcursor]
 									str wzr, [x19, Win32CsdState.tracking_leave]
+									str wzr, [x19, Win32CsdState.key_mods]
 									ldr x9, [x19, Win32CsdState.hwnd]
 									cbnz x9, .wo_dpi_a64
 									ldr x9, [x21, w32.Win32CsdProcs.create_window_ex_a]
@@ -3227,6 +3342,7 @@ if_abi win64
 									mov qword [rbx + Win32CsdState.hwnd], 0
 									mov dword [rbx + Win32CsdState.blur_active], 0
 									mov dword [rbx + Win32CsdState.tracking_leave], 0
+									mov dword [rbx + Win32CsdState.key_mods], 0
 									// Destroy owned custom HCURSOR if any
 									mov rcx, [rbx + Win32CsdState.custom_hcursor]
 									mov qword [rbx + Win32CsdState.custom_hcursor], 0
@@ -3261,6 +3377,7 @@ if_abi win64
 									str xzr, [x19, Win32CsdState.hwnd]
 									str wzr, [x19, Win32CsdState.blur_active]
 									str wzr, [x19, Win32CsdState.tracking_leave]
+									str wzr, [x19, Win32CsdState.key_mods]
 									ldr x0, [x19, Win32CsdState.custom_hcursor]
 									str xzr, [x19, Win32CsdState.custom_hcursor]
 									cbz x0, .cl_dw_a64
@@ -3604,8 +3721,18 @@ if_abi win64
 							byte 82, 79, 80, 81, 75, 76, 77, 71, 72, 73, 55, 78, 0, 74, 83, 98
 							// 0x70..0x7F: F1..F12
 							byte 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88, 0, 0, 0, 0
-							// 0x80..0xFF: zeros
-							fill 128, 0
+							// 0x80..0x9F: zeros
+							fill 32, 0
+							// 0xA0..0xAF: LShift=42, RShift=54, LCtrl=29, RCtrl=97, LAlt=56, RAlt=100
+							byte 42, 54, 29, 97, 56, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+							// 0xB0..0xBF: OEM_1(0xBA)=';'(39), OEM_PLUS(0xBB)='='(13), OEM_COMMA(0xBC)=','(51), OEM_MINUS(0xBD)='-'(12), OEM_PERIOD(0xBE)='.'(52), OEM_2(0xBF)='/'(53)
+							byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 39, 13, 51, 12, 52, 53
+							// 0xC0..0xCF: OEM_3(0xC0)='`'(41)
+							byte 41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+							// 0xD0..0xDF: OEM_4(0xDB)='['(26), OEM_5(0xDC)='\\'(43), OEM_6(0xDD)=']'(27), OEM_7(0xDE)='\''(40)
+							byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 26, 43, 27, 40, 0
+							// 0xE0..0xFF: zeros
+							fill 32, 0
 
 						end
 					end
