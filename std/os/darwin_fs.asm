@@ -13,6 +13,7 @@
 module_version 1, 0, 0
 
 import "../abi/darwin.asm" as dar
+import "file_metadata.asm" as meta
 
 // ---- Pull-based Bounded Iterative DirWalker Structs (identical layout to linux_fs.asm) ----
 struct DirWalkFrame, layout=c
@@ -469,6 +470,45 @@ if_abi darwin
 		stack_max 160
 		stack_net 0
 	end
+	// hydro: function native_stat_at(parent: i64, path: *const u8, flags: u64, out: *meta.FileMetadata): i64
+	contract native_stat_at
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 160
+		stack_net 0
+	end
+	// hydro: function native_fstat(handle: i64, out: *meta.FileMetadata): i64
+	contract native_fstat
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 160
+		stack_net 0
+	end
+	// hydro: function native_readlink_at(parent: i64, path: *const u8, dest: *u8, capacity: usize): i64
+	contract native_readlink_at
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+		stack_max 16
+		stack_net 0
+	end
+	// hydro: function native_symlink_at(target: *const u8, parent: i64, path: *const u8, flags: u64): i64
+	contract native_symlink_at
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+	contract _metadata_from_stat
+		inputs abi.arg0, abi.arg1
+		outputs none
+		clobbers abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
 	contract native_append
 		inputs abi.arg0
 		outputs abi.ret0
@@ -558,6 +598,145 @@ if_abi darwin
 				.done:
 			end
 			ret
+		end
+	native_stat_at:
+		do
+			let parent @ abi.arg0, path @ abi.arg1, options @ abi.arg2, out @ abi.arg3, value @ abi.t0, result @ abi.ret0, saved @ abi.s0
+			frame save abi.lr, abi.s0, locals(st: dar.DarwinStat), align 16
+				value = -100
+				if parent == value then
+					parent = dar.AT_FDCWD
+				end
+				saved := out
+				value = 0
+				if options == 1 then
+					value = dar.AT_SYMLINK_NOFOLLOW
+				end
+				addr_stack @options, frame.st
+				if_arch x86
+					mov eax, 0x2000000 | dar.SYS_FSTATAT64
+					syscall
+					jc .error
+				elseif_arch aarch64
+					mov @out, @value
+					mov x16, dar.SYS_FSTATAT64
+					svc 0x80
+					b.cs .error
+				end
+				addr_stack @parent, frame.st
+				path := saved
+				invoke _metadata_from_stat
+				result = 0
+				goto .done
+				.error:
+				if_arch x86
+					neg rax
+				elseif_arch aarch64
+					neg x0, x0
+				end
+				.done:
+			end
+			ret
+		end
+	native_fstat:
+		do
+			let handle @ abi.arg0, out @ abi.arg1, result @ abi.ret0, saved @ abi.s0
+			frame save abi.lr, abi.s0, locals(st: dar.DarwinStat), align 16
+				saved := out
+				addr_stack @out, frame.st
+				if_arch x86
+					mov eax, 0x2000000 | dar.SYS_FSTAT64
+					syscall
+					jc .error
+				elseif_arch aarch64
+					mov x16, dar.SYS_FSTAT64
+					svc 0x80
+					b.cs .error
+				end
+				addr_stack @handle, frame.st
+				out := saved
+				invoke _metadata_from_stat
+				result = 0
+				goto .done
+				.error:
+				if_arch x86
+					neg rax
+				elseif_arch aarch64
+					neg x0, x0
+				end
+				.done:
+			end
+			ret
+		end
+	_metadata_from_stat:
+		do
+			let st @ abi.arg0, out @ abi.arg1, value @ abi.t0, kind @ abi.t1
+			value = mem16[st + dar.DarwinStat.st_mode]
+			mem64[out + meta.FileMetadata.mode] = value
+			value &= dar.S_IFMT
+			value >>= 12
+			kind = 4
+			if value == 8 then
+				kind = 1
+			elseif value == 4 then
+				kind = 2
+			elseif value == 10 then
+				kind = 3
+			end
+			mem64[out + meta.FileMetadata.kind] = kind
+			value = mem64[st + dar.DarwinStat.st_size]
+			mem64[out + meta.FileMetadata.size] = value
+			value = mem32[st + dar.DarwinStat.st_dev]
+			mem64[out + meta.FileMetadata.device] = value
+			value = mem64[st + dar.DarwinStat.st_ino]
+			mem64[out + meta.FileMetadata.inode] = value
+			value = mem16[st + dar.DarwinStat.st_nlink]
+			mem64[out + meta.FileMetadata.nlink] = value
+			value = mem32[st + dar.DarwinStat.st_uid]
+			mem64[out + meta.FileMetadata.uid] = value
+			value = mem32[st + dar.DarwinStat.st_gid]
+			mem64[out + meta.FileMetadata.gid] = value
+			value = mem64[st + dar.DarwinStat.st_atime]
+			mem64[out + meta.FileMetadata.atime] = value
+			value = mem64[st + dar.DarwinStat.st_atime_nsec]
+			mem64[out + meta.FileMetadata.atime_ns] = value
+			value = mem64[st + dar.DarwinStat.st_mtime]
+			mem64[out + meta.FileMetadata.mtime] = value
+			value = mem64[st + dar.DarwinStat.st_mtime_nsec]
+			mem64[out + meta.FileMetadata.mtime_ns] = value
+			value = mem64[st + dar.DarwinStat.st_ctime]
+			mem64[out + meta.FileMetadata.ctime] = value
+			value = mem64[st + dar.DarwinStat.st_ctime_nsec]
+			mem64[out + meta.FileMetadata.ctime_ns] = value
+			ret
+		end
+	native_readlink_at:
+		do
+			let parent @ abi.arg0, capacity @ abi.arg3, limit @ abi.s0, result @ abi.ret0
+			frame save abi.lr, abi.s0, align 16
+				limit := capacity
+				let value @ abi.t1
+				value = -100
+				if parent == value then
+					parent = dar.AT_FDCWD
+				end
+				invoke readlinkat
+				if result >=s 0 then
+					if result >=u limit then
+						result = -3
+					end
+				end
+			end
+			ret
+		end
+	native_symlink_at:
+		do
+			let parent @ abi.arg1, value @ abi.t0
+			value = -100
+			if parent == value then
+				parent = dar.AT_FDCWD
+			end
+			tail_invoke symlinkat
 		end
 	native_append:
 		do

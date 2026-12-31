@@ -9,8 +9,9 @@ STDOUT = 1
 STDERR = 2
 
 // ---- openat / unlinkat / fcntl Flags ----
-AT_FDCWD     = -100
-AT_REMOVEDIR = 0x200
+AT_FDCWD            = -100
+AT_SYMLINK_NOFOLLOW = 0x100
+AT_REMOVEDIR        = 0x200
 O_RDONLY     = 0
 O_WRONLY  = 1
 O_RDWR    = 2
@@ -467,10 +468,20 @@ if_arch aarch64
 	end
 	assert LinuxStat.SIZE == 128
 	assert LinuxStat.ALIGN == 8
+	assert LinuxStat.st_dev == 0
+	assert LinuxStat.st_ino == 8
 	assert LinuxStat.st_mode == 16
 	assert LinuxStat.st_nlink == 20
+	assert LinuxStat.st_uid == 24
+	assert LinuxStat.st_gid == 28
 	assert LinuxStat.st_size == 48
 	assert LinuxStat.st_blocks == 64
+	assert LinuxStat.st_atime == 72
+	assert LinuxStat.st_atime_nsec == 80
+	assert LinuxStat.st_mtime == 88
+	assert LinuxStat.st_mtime_nsec == 96
+	assert LinuxStat.st_ctime == 104
+	assert LinuxStat.st_ctime_nsec == 112
 elseif_arch x86
 	struct LinuxStat, layout=c
 		st_dev:        u64      // +0
@@ -494,10 +505,20 @@ elseif_arch x86
 	end
 	assert LinuxStat.SIZE == 144
 	assert LinuxStat.ALIGN == 8
+	assert LinuxStat.st_dev == 0
+	assert LinuxStat.st_ino == 8
 	assert LinuxStat.st_nlink == 16
 	assert LinuxStat.st_mode == 24
+	assert LinuxStat.st_uid == 28
+	assert LinuxStat.st_gid == 32
 	assert LinuxStat.st_size == 48
 	assert LinuxStat.st_blocks == 64
+	assert LinuxStat.st_atime == 72
+	assert LinuxStat.st_atime_nsec == 80
+	assert LinuxStat.st_mtime == 88
+	assert LinuxStat.st_mtime_nsec == 96
+	assert LinuxStat.st_ctime == 104
+	assert LinuxStat.st_ctime_nsec == 112
 else
 	assert 0
 end
@@ -567,6 +588,7 @@ if_arch aarch64
 	SYS_PPOLL         = 73
 	SYS_SIGNALFD4     = 74
 	SYS_READLINKAT    = 78
+	SYS_NEWFSTATAT    = 79
 	SYS_FSTAT         = 80
 	SYS_FSYNC         = 82
 	SYS_FDATASYNC     = 83
@@ -671,6 +693,7 @@ elseif_arch x86
 	SYS_INOTIFY_RM_WATCH  = 255
 	SYS_OPENAT        = 257
 	SYS_MKDIRAT       = 258
+	SYS_NEWFSTATAT    = 262
 	SYS_UNLINKAT      = 263
 	SYS_READLINKAT    = 267
 	SYS_FACCESSAT     = 269

@@ -34,6 +34,18 @@ FILE_FLAG_RANDOM_ACCESS    = 0x10000000
 FILE_FLAG_SEQUENTIAL_SCAN  = 0x08000000
 FILE_FLAG_DELETE_ON_CLOSE  = 0x04000000
 FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
+FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
+FILE_READ_ATTRIBUTES = 0x80
+FILE_BASIC_INFO = 0
+FILE_ATTRIBUTE_TAG_INFO = 9
+FSCTL_GET_REPARSE_POINT = 0x900a8
+MAXIMUM_REPARSE_DATA_BUFFER_SIZE = 16384
+IO_REPARSE_TAG_SYMLINK = 0xa000000c
+IO_REPARSE_TAG_MOUNT_POINT = 0xa0000003
+SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE = 2
+CP_UTF8 = 65001
+MB_ERR_INVALID_CHARS = 8
+WC_ERR_INVALID_CHARS = 128
 INVALID_HANDLE_VALUE       = -1
 INVALID_FILE_ATTRIBUTES    = 0xFFFFFFFF
 INVALID_SET_FILE_POINTER   = 0xFFFFFFFF
@@ -376,6 +388,35 @@ assert Win32FindDataA.SIZE == 320
 assert Win32FindDataA.file_size_high == 28
 assert Win32FindDataA.file_size_low == 32
 assert Win32FindDataA.file_name == 44
+
+struct FileBasicInfo, layout=c
+	creation_time: i64
+	last_access_time: i64
+	last_write_time: i64
+	change_time: i64
+	attributes: u32
+end
+assert FileBasicInfo.SIZE == 40
+assert FileBasicInfo.change_time == 24
+
+struct FileAttributeTagInfo, layout=c
+	attributes: u32
+	tag: u32
+end
+assert FileAttributeTagInfo.SIZE == 8
+
+// Common prefix; symlinks add a flags DWORD before the UTF-16 names.
+struct ReparseNames, layout=c
+	tag: u32
+	data_length: u16
+	reserved: u16
+	substitute_offset: u16
+	substitute_length: u16
+	print_offset: u16
+	print_length: u16
+end
+assert ReparseNames.SIZE == 16
+assert ReparseNames.substitute_offset == 8
 
 struct ByHandleFileInformation
 	file_attributes:  u32

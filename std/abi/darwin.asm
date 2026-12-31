@@ -315,6 +315,47 @@ STAT64_OFF_MODE     = 4                 // u16 st_mode
 STAT64_OFF_MTIME    = 48                // Timespec st_mtimespec
 STAT64_OFF_SIZE     = 96                // i64 st_size
 
+struct DarwinStat, layout=c
+	st_dev:        i32
+	st_mode:       u16
+	st_nlink:      u16
+	st_ino:        u64
+	st_uid:        u32
+	st_gid:        u32
+	st_rdev:       i32
+	_pad:          u32
+	st_atime:      i64
+	st_atime_nsec: i64
+	st_mtime:      i64
+	st_mtime_nsec: i64
+	st_ctime:      i64
+	st_ctime_nsec: i64
+	st_birthtime:  i64
+	st_birthtime_nsec: i64
+	st_size:       i64
+	st_blocks:     i64
+	st_blksize:    i32
+	st_flags:      u32
+	st_gen:        u32
+	st_lspare:     i32
+	st_qspare:     i64[2]
+end
+assert DarwinStat.SIZE == STAT64_SIZE
+assert DarwinStat.ALIGN == 8
+assert DarwinStat.st_dev == 0
+assert DarwinStat.st_mode == STAT64_OFF_MODE
+assert DarwinStat.st_nlink == 6
+assert DarwinStat.st_ino == 8
+assert DarwinStat.st_uid == 16
+assert DarwinStat.st_gid == 20
+assert DarwinStat.st_atime == 32
+assert DarwinStat.st_atime_nsec == 40
+assert DarwinStat.st_mtime == STAT64_OFF_MTIME
+assert DarwinStat.st_mtime_nsec == 56
+assert DarwinStat.st_ctime == 64
+assert DarwinStat.st_ctime_nsec == 72
+assert DarwinStat.st_size == STAT64_OFF_SIZE
+
 S_IFMT              = 0xf000
 S_IFIFO             = 0x1000
 S_IFDIR             = 0x4000

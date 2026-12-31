@@ -5,6 +5,7 @@
 module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
+import "file_metadata.asm" as meta
 
 if_arch aarch64
 	_SYS_MKNODAT   = 33
@@ -538,6 +539,45 @@ contract native_info
 	stack_max 160
 	stack_net 0
 end
+// hydro: function native_stat_at(parent: i64, path: *const u8, flags: u64, out: *meta.FileMetadata): i64
+contract native_stat_at
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 160
+	stack_net 0
+end
+// hydro: function native_fstat(handle: i64, out: *meta.FileMetadata): i64
+contract native_fstat
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 160
+	stack_net 0
+end
+// hydro: function native_readlink_at(parent: i64, path: *const u8, dest: *u8, capacity: usize): i64
+contract native_readlink_at
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+	stack_max 16
+	stack_net 0
+end
+// hydro: function native_symlink_at(target: *const u8, parent: i64, path: *const u8, flags: u64): i64
+contract native_symlink_at
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract _metadata_from_stat
+	inputs abi.arg0, abi.arg1
+	outputs none
+	clobbers abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
 contract native_append
 	inputs abi.arg0
 	outputs abi.ret0
@@ -611,6 +651,114 @@ native_info:
 			.done:
 		end
 		ret
+	end
+native_stat_at:
+	do
+		let parent @ abi.arg0, path @ abi.arg1, options @ abi.arg2, out @ abi.arg3, value @ abi.t0, result @ abi.ret0, saved @ abi.s0
+		frame save abi.lr, abi.s0, locals(st: sys.LinuxStat), align 16
+			saved := out
+			value = 0
+			if options == 1 then
+				value = sys.AT_SYMLINK_NOFOLLOW
+			end
+			addr_stack @options, frame.st
+			if_arch x86
+			elseif_arch aarch64
+				mov @out, @value
+			end
+			sys_trap sys.SYS_NEWFSTATAT
+			if result <s 0 then
+				goto .done
+			end
+			addr_stack @parent, frame.st
+			path := saved
+			invoke _metadata_from_stat
+			result = 0
+			.done:
+		end
+		ret
+	end
+native_fstat:
+	do
+		let handle @ abi.arg0, out @ abi.arg1, result @ abi.ret0, saved @ abi.s0
+		frame save abi.lr, abi.s0, locals(st: sys.LinuxStat), align 16
+			saved := out
+			addr_stack @out, frame.st
+			sys_trap sys.SYS_FSTAT
+			if result <s 0 then
+				goto .done
+			end
+			addr_stack @handle, frame.st
+			out := saved
+			invoke _metadata_from_stat
+			result = 0
+			.done:
+		end
+		ret
+	end
+_metadata_from_stat:
+	do
+		let st @ abi.arg0, out @ abi.arg1, value @ abi.t0, kind @ abi.t1
+		value = mem32[st + sys.LinuxStat.st_mode]
+		mem64[out + meta.FileMetadata.mode] = value
+		value &= sys.S_IFMT
+		value >>= 12
+		kind = 4
+		if value == 8 then
+			kind = 1
+		elseif value == 4 then
+			kind = 2
+		elseif value == 10 then
+			kind = 3
+		end
+		mem64[out + meta.FileMetadata.kind] = kind
+		value = mem64[st + sys.LinuxStat.st_size]
+		mem64[out + meta.FileMetadata.size] = value
+		value = mem64[st + sys.LinuxStat.st_dev]
+		mem64[out + meta.FileMetadata.device] = value
+		value = mem64[st + sys.LinuxStat.st_ino]
+		mem64[out + meta.FileMetadata.inode] = value
+		if_arch x86
+			mov @value, qword [@st + sys.LinuxStat.st_nlink]
+		elseif_arch aarch64
+			ldr w9, [@st, sys.LinuxStat.st_nlink]
+		end
+		mem64[out + meta.FileMetadata.nlink] = value
+		value = mem32[st + sys.LinuxStat.st_uid]
+		mem64[out + meta.FileMetadata.uid] = value
+		value = mem32[st + sys.LinuxStat.st_gid]
+		mem64[out + meta.FileMetadata.gid] = value
+		value = mem64[st + sys.LinuxStat.st_atime]
+		mem64[out + meta.FileMetadata.atime] = value
+		value = mem64[st + sys.LinuxStat.st_atime_nsec]
+		mem64[out + meta.FileMetadata.atime_ns] = value
+		value = mem64[st + sys.LinuxStat.st_mtime]
+		mem64[out + meta.FileMetadata.mtime] = value
+		value = mem64[st + sys.LinuxStat.st_mtime_nsec]
+		mem64[out + meta.FileMetadata.mtime_ns] = value
+		value = mem64[st + sys.LinuxStat.st_ctime]
+		mem64[out + meta.FileMetadata.ctime] = value
+		value = mem64[st + sys.LinuxStat.st_ctime_nsec]
+		mem64[out + meta.FileMetadata.ctime_ns] = value
+		ret
+	end
+native_readlink_at:
+	do
+		let capacity @ abi.arg3, limit @ abi.s0, result @ abi.ret0
+		frame save abi.lr, abi.s0, align 16
+			limit := capacity
+			invoke readlinkat
+			if result >=s 0 then
+				if result >=u limit then
+					result = -3
+				end
+			end
+		end
+		ret
+	end
+native_symlink_at:
+	do
+		tail_invoke symlinkat
 	end
 native_append:
 	do

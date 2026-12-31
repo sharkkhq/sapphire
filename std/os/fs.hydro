@@ -1,5 +1,6 @@
 // std/os/fs.hydro — Layer 2: Typed Hydro Filesystem & Nonrecursive Directory Iteration Façade
-// Reuses std/os/fs.asm (DirWalker, open/close/read/write/mkdir/remove/etc.) with zero hidden allocation.
+// Reuses std/os/fs.asm. Directory iteration uses caller storage. Windows link
+// operations and long-path conversion use temporary system allocations.
 //
 // Nonrecursive directory iteration (`DirIter` / `dir_open` / `dir_next` / `dir_close`):
 //   - Caller owns both `DirIter` and the `scratch` byte buffer passed to `dir_open`.
@@ -20,6 +21,7 @@
 module_version 1, 0, 0
 
 import "std/os/fs.asm" as osfs
+import "std/os/file_metadata.asm" as meta
 
 export const DT_UNKNOWN: u8 = 0
 export const DT_FIFO: u8 = 1
@@ -53,6 +55,9 @@ export const KIND_OTHER: u64 = 4
 export type Span = osfs.Span
 export type Transfer = osfs.Transfer
 export type FileInfo = osfs.FileInfo
+export type FileMetadata = meta.FileMetadata
+export const NOFOLLOW: u64 = 1
+export const LINK_DIRECTORY: u64 = 1
 
 export enum DirStatus: u32
 	End = 0
@@ -302,6 +307,49 @@ end
 
 export function file_info(handle: i64, out: *FileInfo): i64
 	return osfs.file_info(handle, out)
+end
+
+// Paths are NUL-terminated (UTF-8 on Windows). Metadata times are Unix
+// seconds plus fractional nanoseconds. stat follows the final link; lstat
+// and stat_at with NOFOLLOW inspect it. Use CWD or an open directory as parent.
+// Windows maps symlinks and junctions to KIND_SYMLINK, derives mode from
+// attributes, returns zero uid/gid, and reports change (not creation) time.
+export function stat(path: *const u8, out: *FileMetadata): i64
+	return osfs.path_metadata(path, out)
+end
+
+export function lstat(path: *const u8, out: *FileMetadata): i64
+	return osfs.link_metadata(path, out)
+end
+
+export function fstat(handle: i64, out: *FileMetadata): i64
+	return osfs.handle_metadata(handle, out)
+end
+
+export function stat_at(parent: i64, path: *const u8, flags: u64, out: *FileMetadata): i64
+	return osfs.stat_at(parent, path, flags, out)
+end
+
+// Returns bytes written without a terminator. Retry ERR_RANGE with larger
+// storage: an exact fit is indistinguishable from truncation on Unix.
+export function readlink(path: *const u8, dest: *u8, capacity: usize): i64
+	return osfs.readlink(path, dest, capacity)
+end
+
+export function readlink_at(parent: i64, path: *const u8, dest: *u8, capacity: usize): i64
+	return osfs.readlink_at(parent, path, dest, capacity)
+end
+
+// symlink creates a file link. For Windows directory links, including
+// dangling ones, use symlink_at(target, parent, path, LINK_DIRECTORY).
+// Windows CreateSymbolicLinkW requires a path: symlink_at resolves a parent
+// handle first, so a concurrent parent rename can affect creation.
+export function symlink(target: *const u8, path: *const u8): i64
+	return osfs.symlink(target, path)
+end
+
+export function symlink_at(target: *const u8, parent: i64, path: *const u8, flags: u64): i64
+	return osfs.symlink_at(target, parent, path, flags)
 end
 
 export function identity_equal(a: i64, b: i64): i64

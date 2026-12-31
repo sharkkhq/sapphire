@@ -11,7 +11,8 @@
 //   seek, flush, fdatasync, ftruncate, flock, file_size, handle_size, remove
 //   (aliases: unlink, delete), rename, mkdir, rmdir, getcwd, chdir, is_dir,
 //   exists, read_file_buf, write_file_all, mmap_file_ro, unmap_file_ro,
-//   dir_walk_init, dir_walk_next, dir_walk_close
+//   dir_walk_init, dir_walk_next, dir_walk_close, path_metadata, link_metadata,
+//   handle_metadata, stat_at, readlink, readlink_at, symlink, symlink_at
 // Plus OS-native exports forwarded directly without thunks.
 
 module_version 1, 0, 0
@@ -58,6 +59,78 @@ struct FileInfo, layout=c
 	inode: u64
 end
 assert FileInfo.SIZE == 32
+
+import "file_metadata.asm" as meta
+alias FileMetadata = meta.FileMetadata
+NOFOLLOW = 1
+LINK_DIRECTORY = 1
+
+// Darwin exports stat/fstat with native layouts. Use these portable metadata
+// entry points on all targets; Hydro exposes stat/lstat/fstat.
+// hydro: function path_metadata(path: *const u8, out: *meta.FileMetadata): i64
+contract path_metadata
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 1024
+	stack_net 0
+end
+// hydro: function link_metadata(path: *const u8, out: *meta.FileMetadata): i64
+contract link_metadata
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 1024
+	stack_net 0
+end
+// hydro: function handle_metadata(handle: i64, out: *meta.FileMetadata): i64
+contract handle_metadata
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 1024
+	stack_net 0
+end
+// hydro: function stat_at(parent: i64, path: *const u8, flags: u64, out: *meta.FileMetadata): i64
+contract stat_at
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 1024
+	stack_net 0
+end
+// hydro: function readlink(path: *const u8, dest: *u8, capacity: usize): i64
+contract readlink
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 1024
+	stack_net 0
+end
+// hydro: function readlink_at(parent: i64, path: *const u8, dest: *u8, capacity: usize): i64
+contract readlink_at
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 1024
+	stack_net 0
+end
+// hydro: function symlink(target: *const u8, path: *const u8): i64
+contract symlink
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 1024
+	stack_net 0
+end
+// hydro: function symlink_at(target: *const u8, parent: i64, path: *const u8, flags: u64): i64
+contract symlink_at
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 1024
+	stack_net 0
+end
 
 if_abi win64
 	// hydro: function read_exact_at(handle: i64, span: *const Span, offset: u64, out: *usize): i64
@@ -827,6 +900,101 @@ file_info:
 			ret
 		end
 		tail_invoke _native_info
+	end
+path_metadata:
+	do
+		let path @ abi.arg0, out @ abi.arg1, flags_in @ abi.arg2, dest @ abi.arg3
+		dest := out
+		out := path
+		path = CWD
+		flags_in = 0
+		tail_invoke stat_at
+	end
+link_metadata:
+	do
+		let path @ abi.arg0, out @ abi.arg1, flags_in @ abi.arg2, dest @ abi.arg3
+		dest := out
+		out := path
+		path = CWD
+		flags_in = NOFOLLOW
+		tail_invoke stat_at
+	end
+stat_at:
+	do
+		let path @ abi.arg1, options @ abi.arg2, out @ abi.arg3, result @ abi.ret0
+		if path == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		if out == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		if options >u NOFOLLOW then
+			result = ERR_INVALID
+			ret
+		end
+		tail_invoke impl.native_stat_at
+	end
+handle_metadata:
+	do
+		let out @ abi.arg1, result @ abi.ret0
+		if out == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		tail_invoke impl.native_fstat
+	end
+readlink:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		a3 := a2
+		a2 := a1
+		a1 := a0
+		a0 = CWD
+		tail_invoke readlink_at
+	end
+readlink_at:
+	do
+		let path @ abi.arg1, dest @ abi.arg2, capacity @ abi.arg3, result @ abi.ret0
+		if path == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		if dest == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		if capacity == 0 then
+			result = ERR_RANGE
+			ret
+		end
+		tail_invoke impl.native_readlink_at
+	end
+symlink:
+	do
+		let a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		a2 := a1
+		a1 = CWD
+		a3 = 0
+		tail_invoke symlink_at
+	end
+symlink_at:
+	do
+		let target_path @ abi.arg0, path @ abi.arg2, options @ abi.arg3, result @ abi.ret0
+		if target_path == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		if path == 0 then
+			result = ERR_INVALID
+			ret
+		end
+		if options >u LINK_DIRECTORY then
+			result = ERR_INVALID
+			ret
+		end
+		tail_invoke impl.native_symlink_at
 	end
 identity_equal:
 	do

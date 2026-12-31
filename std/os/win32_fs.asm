@@ -10,6 +10,10 @@
 module_version 1, 0, 0
 
 import "../abi/win32.asm" as w32
+import "file_metadata.asm" as meta
+
+// Maximum terminated UTF-16 path in a Windows UNICODE_STRING.
+_PATH_UNITS = 32768
 
 _FILE_MAP_READ               = 4
 _LOCKFILE_FAIL_IMMEDIATELY   = 1
@@ -440,11 +444,128 @@ contract iat_GetFileInformationByHandle
 	stack_max 0
 	stack_net 0
 end
-contract _native_relative
+contract iat_GetFileInformationByHandleEx
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_CreateFileW
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_CreateSymbolicLinkW
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_GetFinalPathNameByHandleW
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_DeviceIoControl
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_LocalAlloc
+	callback
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_LocalFree
+	callback
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract iat_WideCharToMultiByte
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+contract _wide
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 128
+	stack_net 0
+end
+contract _open_path
 	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs abi.ret0
 	clobbers abi.volatile, abi.lr, flags
 	stack_max 768
+	stack_net 0
+end
+contract _unix_time
+	inputs abi.arg0, abi.arg1
+	outputs none
+	clobbers abi.volatile, flags
+	stack_max 0
+	stack_net 0
+end
+// hydro: function native_stat_at(parent: i64, path: *const u8, flags: u64, out: *meta.FileMetadata): i64
+contract native_stat_at
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 832
+	stack_net 0
+end
+// hydro: function native_fstat(handle: i64, out: *meta.FileMetadata): i64
+contract native_fstat
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 304
+	stack_net 0
+end
+// hydro: function native_readlink_at(parent: i64, path: *const u8, dest: *u8, capacity: usize): i64
+contract native_readlink_at
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 896
+	stack_net 0
+end
+// hydro: function native_symlink_at(target: *const u8, parent: i64, path: *const u8, flags: u64): i64
+contract native_symlink_at
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 224
+	stack_net 0
+end
+contract _relative_wide
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 256
 	stack_net 0
 end
 
@@ -453,6 +574,13 @@ contract native_open
 	outputs abi.ret0
 	clobbers abi.volatile, abi.lr, flags
 	stack_max 768
+	stack_net 0
+end
+contract _handle_info
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 128
 	stack_net 0
 end
 contract native_info
@@ -491,7 +619,7 @@ native_open:
 		let saved @ abi.s0
 		t0 = -100
 		if parent ~= t0 then
-			tail_invoke _native_relative
+			tail_invoke _open_path
 		end
 		frame save abi.lr, abi.s0, outargs 64, align 16
 			saved := mode
@@ -513,53 +641,18 @@ native_open:
 		end
 		ret
 	end
-_native_relative:
+// Modes 3 and 4 open either kind for metadata, following or not following the final link.
+_relative_wide:
 	do
-		let parent @ abi.arg0, name @ abi.arg1, mode @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let parent @ abi.arg0, name @ abi.arg1, mode @ abi.arg2, units @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let saved @ abi.s0, selected @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(handle: u64, io: u8[16], object: u8[48], unicode: u8[16], wide: u8[512]), outargs 96, align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(handle: u64, io: u8[16], object: u8[48], unicode: u8[16]), outargs 96, align 16
 			saved := parent
 			selected := mode
-			t0 = 0
-			repeat
-				t1 = mem8[name + t0]
-				if t1 == 0 then
-					break
-				end
-				t0 += 1
-				if t0 >u 255 then
-					result = -4
-					goto .done
-				end
-			until t0 == 0
-			parent = 0
-			mode = 0
-			if_arch x86_64
-				mov r8, @name
-				mov r9, @t0
-				lea r11, [rsp + frame.wide]
-				mov qword [rsp + 32], @t1
-				mov qword [rsp + 40], 255
-			elseif_arch aarch64
-				mov x2, @name
-				mov x3, @t0
-				add x4, sp, frame.wide
-				mov x5, 255
-			end
-			addr @t0, iat_MultiByteToWideChar
-			t0 = mem64[t0]
-			invoke_ind @t0 // advise:contract iat_MultiByteToWideChar
-			result = sext32(result)
-			if result <=s 0 then
-				result = -4
-				goto .done
-			end
-			t0 := result
-			t0 <<= 1
-			mem16[stack + frame.unicode] = t0
-			mem16[stack + frame.unicode + 2] = t0
-			addr_stack @t1, frame.wide
-			mem64[stack + frame.unicode + 8] = t1
+			units <<= 1
+			mem16[stack + frame.unicode] = units
+			mem16[stack + frame.unicode + 2] = units
+			mem64[stack + frame.unicode + 8] = name
 			t0 = 48
 			mem32[stack + frame.object] = t0
 			mem64[stack + frame.object + 8] = saved
@@ -576,7 +669,7 @@ _native_relative:
 			addr_stack @parent, frame.handle
 			movi @name, 0x12019f
 			addr_stack @mode, frame.object
-			addr_stack @a3, frame.io
+			addr_stack @units, frame.io
 			t0 = 0
 			if_arch x86_64
 				mov qword [rsp + 32], 0
@@ -611,6 +704,19 @@ _native_relative:
 					mov x5, 0
 					mov x8, 0x21
 					str x8, [sp]
+				end
+			elseif selected >=u 3 then
+				movi @name, 0x100080
+				t0 = 0x20
+				if selected == 4 then
+					movi @t0, 0x200020
+				end
+				if_arch x86_64
+					mov qword [rsp + 40], 0
+					mov [rsp + 64], @t0
+				elseif_arch aarch64
+					mov x5, 0
+					str @t0, [sp]
 				end
 			end
 			addr @t0, iat_NtCreateFile
@@ -658,11 +764,21 @@ _native_relative:
 	end
 native_info:
 	do
-		let handle @ abi.arg0, out @ abi.arg1, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, locals(info: u8[52]), outargs 32, align 16
-			let saved @ abi.s0
+		let info @ abi.arg2
+		frame save abi.lr, locals(data: w32.ByHandleFileInformation), outargs 32, align 16
+			addr_stack @info, frame.data
+			invoke _handle_info
+		end
+		ret
+	end
+_handle_info:
+	do
+		let out @ abi.arg1, data @ abi.arg2, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, outargs 32, align 16
+			let saved @ abi.s0, info @ abi.s1
 			saved := out
-			addr_stack @out, frame.info
+			info := data
+			out := data
 			addr @t0, iat_GetFileInformationByHandle
 			t0 = mem64[t0]
 			invoke_ind @t0 // advise:contract iat_GetFileInformationByHandle
@@ -670,27 +786,548 @@ native_info:
 				invoke _error
 				goto .done
 			end
-			t0 = mem32[stack + frame.info]
+			t0 = mem32[info + w32.ByHandleFileInformation.file_attributes]
 			t1 = w32.FILE_ATTRIBUTE_DIRECTORY
 			t0 &= t1
 			t1 = 1
 			if t0 ~= 0 then
 				t1 = 2
 			end
-			mem64[saved] = t1
-			t0 = mem32[stack + frame.info + 32]
+			mem64[saved + meta.FileMetadata.kind] = t1
+			t0 = mem32[info + w32.ByHandleFileInformation.file_size_high]
 			t0 <<= 32
-			t1 = mem32[stack + frame.info + 36]
+			t1 = mem32[info + w32.ByHandleFileInformation.file_size_low]
 			t0 |= t1
-			mem64[saved + 8] = t0
-			t0 = mem32[stack + frame.info + 28]
-			mem64[saved + 16] = t0
-			t0 = mem32[stack + frame.info + 44]
+			mem64[saved + meta.FileMetadata.size] = t0
+			t0 = mem32[info + w32.ByHandleFileInformation.vol_serial_num]
+			mem64[saved + meta.FileMetadata.device] = t0
+			t0 = mem32[info + w32.ByHandleFileInformation.file_index_high]
 			t0 <<= 32
-			t1 = mem32[stack + frame.info + 48]
+			t1 = mem32[info + w32.ByHandleFileInformation.file_index_low]
 			t0 |= t1
-			mem64[saved + 24] = t0
+			mem64[saved + meta.FileMetadata.inode] = t0
 			result = 0
+			.done:
+		end
+		ret
+	end
+// Return the number of UTF-16 units excluding the terminator.
+_wide:
+	do
+		let name @ abi.arg0, dest @ abi.arg1, units @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, outargs 48, align 16
+			if_arch x86_64
+				mov [rsp + 32], @dest
+				mov [rsp + 40], @units
+			elseif_arch aarch64
+				mov x4, @dest
+				mov x5, @units
+			end
+			units := name
+			// Existing native_open modes use the ANSI code page, like CreateFileA.
+			if a3 <u 3 then
+				name = 0
+				dest = 0
+			else
+				name = w32.CP_UTF8
+				dest = w32.MB_ERR_INVALID_CHARS
+			end
+			a3 = -1
+			addr @t0, iat_MultiByteToWideChar
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_MultiByteToWideChar
+			if result == 0 then
+				invoke _error
+			else
+				result -= 1
+			end
+		end
+		ret
+	end
+_open_path:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let parent @ abi.s0, name @ abi.s1, options @ abi.s2, wide @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(short_name: u16[192]), outargs 64, align 16
+			parent := a0
+			name := a1
+			options := a2
+			addr_stack @wide, frame.short_name
+			a0 := name
+			a1 := wide
+			a2 = 192
+			a3 := options
+			invoke _wide
+			t0 = -3
+			if result == t0 then
+				a0 = 0
+				movi @a1, _PATH_UNITS * 2
+				addr @t0, iat_LocalAlloc
+				t0 = mem64[t0]
+				invoke_ind @t0 // advise:contract iat_LocalAlloc
+				if result == 0 then
+					result = -1000
+					goto .done
+				end
+				wide := result
+				a0 := name
+				a1 := wide
+				a2 = _PATH_UNITS
+				a3 := options
+				invoke _wide
+			end
+			if result <s 0 then
+				goto .release
+			elseif result == 0 then
+				result = -2
+				goto .release
+			end
+			t0 = -100
+			if parent ~= t0 then
+				a3 := result
+				a0 := parent
+				a1 := wide
+				a2 := options
+				t0 := wide
+				t1 = mem16[t0]
+				while t1 ~= 0 do
+					if t1 == '/' then
+						t1 = 92
+						mem16[t0] = t1
+					end
+					t0 += 2
+					t1 = mem16[t0]
+				end
+				invoke _relative_wide
+			else
+				a0 := wide
+				a1 = w32.FILE_READ_ATTRIBUTES
+				a2 = 7
+				a3 = 0
+				movi @t0, w32.FILE_FLAG_BACKUP_SEMANTICS
+				if options == 4 then
+					movi @t0, w32.FILE_FLAG_BACKUP_SEMANTICS | w32.FILE_FLAG_OPEN_REPARSE_POINT
+				end
+				if_arch x86_64
+					mov qword [rsp + 32], w32.OPEN_EXISTING
+					mov [rsp + 40], @t0
+					mov qword [rsp + 48], 0
+				elseif_arch aarch64
+					mov x4, w32.OPEN_EXISTING
+					mov x5, @t0
+					mov x6, 0
+				end
+				addr @t0, iat_CreateFileW
+				t0 = mem64[t0]
+				invoke_ind @t0 // advise:contract iat_CreateFileW
+				t0 = -1
+				if result == t0 then
+					invoke _error
+				end
+			end
+			.release:
+			addr_stack @t0, frame.short_name
+			if wide ~= t0 then
+				name := result
+				a0 := wide
+				addr @t0, iat_LocalFree
+				t0 = mem64[t0]
+				invoke_ind @t0 // advise:contract iat_LocalFree
+				result := name
+			end
+			.done:
+		end
+		ret
+	end
+// Convert before subtracting the epoch so even pre-1970 fractions stay positive.
+_unix_time:
+	if_arch x86_64
+		mov r8, rdx
+		mov rax, rcx
+		xor edx, edx
+		mov ecx, 10000000
+		div rcx
+		mov rcx, 11644473600
+		sub rax, rcx
+		imul rdx, rdx, 100
+		mov [r8], rax
+		mov [r8 + 8], rdx
+		ret
+	elseif_arch aarch64
+		movi x2, 10000000
+		udiv x3, x0, x2
+		msub x0, x3, x2, x0
+		movi x2, 11644473600
+		sub x3, x3, x2
+		mov x2, 100
+		mul x0, x0, x2
+		stp x3, x0, [x1]
+		ret
+	end
+native_fstat:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let handle @ abi.s0, out @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(basic: w32.FileBasicInfo, info: w32.ByHandleFileInformation, tag: w32.FileAttributeTagInfo), outargs 32, align 16
+			handle := a0
+			out := a1
+			addr_stack @a2, frame.info
+			invoke _handle_info
+			if result ~= 0 then
+				goto .done
+			end
+			a0 := handle
+			a1 = w32.FILE_BASIC_INFO
+			addr_stack @a2, frame.basic
+			a3 = w32.FileBasicInfo.SIZE
+			addr @t0, iat_GetFileInformationByHandleEx
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_GetFileInformationByHandleEx
+			if result == 0 then
+				invoke _error
+				goto .done
+			end
+			t0 = mem32[stack + frame.basic + w32.FileBasicInfo.attributes]
+			t0 &= _FILE_ATTRIBUTE_REPARSE_POINT
+			if t0 ~= 0 then
+				a0 := handle
+				a1 = w32.FILE_ATTRIBUTE_TAG_INFO
+				addr_stack @a2, frame.tag
+				a3 = w32.FileAttributeTagInfo.SIZE
+				addr @t0, iat_GetFileInformationByHandleEx
+				t0 = mem64[t0]
+				invoke_ind @t0 // advise:contract iat_GetFileInformationByHandleEx
+				if result == 0 then
+					invoke _error
+					goto .done
+				end
+				t0 = mem32[stack + frame.tag + w32.FileAttributeTagInfo.tag]
+				movi @t1, w32.IO_REPARSE_TAG_SYMLINK
+				if t0 ~= t1 then
+					movi @t1, w32.IO_REPARSE_TAG_MOUNT_POINT
+				end
+				if t0 == t1 then
+					t0 = 3
+					mem64[out + meta.FileMetadata.kind] = t0
+				end
+			end
+			// Windows supplies no Unix ownership. Synthesize type and rwx from attributes.
+			t0 = mem64[out + meta.FileMetadata.kind]
+			movi @t1, 0x81b6
+			if t0 == 2 then
+				movi @t1, 0x41ff
+			elseif t0 == 3 then
+				movi @t1, 0xa1ff
+			end
+			t0 = mem32[stack + frame.basic + w32.FileBasicInfo.attributes]
+			t0 &= w32.FILE_ATTRIBUTE_READONLY
+			if t0 ~= 0 then
+				t1 -= 0x92
+			end
+			mem64[out + meta.FileMetadata.mode] = t1
+			t0 = mem32[stack + frame.info + w32.ByHandleFileInformation.num_links]
+			mem64[out + meta.FileMetadata.nlink] = t0
+			t0 = 0
+			mem64[out + meta.FileMetadata.uid] = t0
+			mem64[out + meta.FileMetadata.gid] = t0
+			a0 = mem64[stack + frame.basic + w32.FileBasicInfo.last_access_time]
+			a1 := out
+			a1 += meta.FileMetadata.atime
+			invoke _unix_time
+			a0 = mem64[stack + frame.basic + w32.FileBasicInfo.last_write_time]
+			a1 := out
+			a1 += meta.FileMetadata.mtime
+			invoke _unix_time
+			a0 = mem64[stack + frame.basic + w32.FileBasicInfo.change_time]
+			a1 := out
+			a1 += meta.FileMetadata.ctime
+			invoke _unix_time
+			result = 0
+			.done:
+		end
+		ret
+	end
+native_stat_at:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, handle @ abi.s0, saved @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, outargs 32, align 16
+			saved := a3
+			a2 += 3
+			invoke _open_path
+			if result >=s 0 then
+				handle := result
+				a0 := handle
+				a1 := saved
+				invoke native_fstat
+				saved := result
+				a0 := handle
+				invoke close
+				result := saved
+			end
+		end
+		ret
+	end
+native_readlink_at:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let handle @ abi.s0, data @ abi.s1, dest @ abi.s2, capacity @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(received: u32), outargs 64, align 16
+			dest := a2
+			capacity := a3
+			a2 = 4
+			invoke _open_path
+			if result <s 0 then
+				goto .done
+			end
+			handle := result
+			a0 = 0
+			a1 = w32.MAXIMUM_REPARSE_DATA_BUFFER_SIZE
+			addr @t0, iat_LocalAlloc
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_LocalAlloc
+			if result == 0 then
+				result = -1000
+				goto .close
+			end
+			data := result
+			a0 := handle
+			movi @a1, w32.FSCTL_GET_REPARSE_POINT
+			a2 = 0
+			a3 = 0
+			addr_stack @t0, frame.received
+			if_arch x86_64
+				mov [rsp + 32], @data
+				mov qword [rsp + 40], w32.MAXIMUM_REPARSE_DATA_BUFFER_SIZE
+				mov [rsp + 48], @t0
+				mov qword [rsp + 56], 0
+			elseif_arch aarch64
+				mov x4, @data
+				mov x5, w32.MAXIMUM_REPARSE_DATA_BUFFER_SIZE
+				mov x6, @t0
+				mov x7, 0
+			end
+			addr @t0, iat_DeviceIoControl
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_DeviceIoControl
+			if result == 0 then
+				invoke _error
+				goto .release
+			end
+			// Bound both the declared payload and the selected UTF-16 slice.
+			a0 = mem32[stack + frame.received]
+			if a0 <u w32.ReparseNames.SIZE then
+				goto .invalid
+			end
+			a1 = mem16[data + w32.ReparseNames.data_length]
+			a1 += w32.ReparseNames.substitute_offset
+			if a1 >u a0 then
+				goto .invalid
+			end
+			t0 = mem32[data + w32.ReparseNames.tag]
+			movi @t1, w32.IO_REPARSE_TAG_SYMLINK
+			a2 = w32.ReparseNames.SIZE
+			if t0 == t1 then
+				a2 += 4
+			else
+				movi @t1, w32.IO_REPARSE_TAG_MOUNT_POINT
+				if t0 ~= t1 then
+					goto .invalid
+				end
+			end
+			a3 = mem16[data + w32.ReparseNames.print_length]
+			t0 = mem16[data + w32.ReparseNames.print_offset]
+			if a3 == 0 then
+				a3 = mem16[data + w32.ReparseNames.substitute_length]
+				t0 = mem16[data + w32.ReparseNames.substitute_offset]
+				if a3 == 0 then
+					goto .invalid
+				end
+			end
+			t1 := t0
+			t1 |= a3
+			t1 &= 1
+			if t1 ~= 0 then
+				goto .invalid
+			end
+			a2 += t0
+			t1 := a2
+			t1 += a3
+			if t1 >u a1 then
+				goto .invalid
+			end
+			a2 += data
+			a3 >>= 1
+			// Reserve one byte without writing a NUL. Clamp before narrowing to int.
+			if capacity <=u 1 then
+				result = -3
+				goto .release
+			end
+			capacity -= 1
+			t0 := a3
+			t0 <<= 1
+			t0 += a3
+			if capacity >u t0 then
+				capacity := t0
+			end
+			a0 = w32.CP_UTF8
+			a1 = w32.WC_ERR_INVALID_CHARS
+			if_arch x86_64
+				mov [rsp + 32], @dest
+				mov [rsp + 40], @capacity
+				mov qword [rsp + 48], 0
+				mov qword [rsp + 56], 0
+			elseif_arch aarch64
+				mov x4, @dest
+				mov x5, @capacity
+				mov x6, 0
+				mov x7, 0
+			end
+			addr @t0, iat_WideCharToMultiByte
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_WideCharToMultiByte
+			if result == 0 then
+				invoke _error
+			end
+			goto .release
+			.invalid:
+			result = -4
+			.release:
+			dest := result
+			a0 := data
+			addr @t0, iat_LocalFree
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_LocalFree
+			result := dest
+			.close:
+			dest := result
+			a0 := handle
+			invoke close
+			result := dest
+			.done:
+		end
+		ret
+	end
+native_symlink_at:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let target_path @ abi.s0, parent @ abi.s1, name @ abi.s2, options @ abi.s3, wide @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs 32, align 16
+			target_path := a0
+			parent := a1
+			name := a2
+			options := a3
+			a0 = 0
+			movi @a1, _PATH_UNITS * 4
+			addr @t0, iat_LocalAlloc
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_LocalAlloc
+			if result == 0 then
+				result = -1000
+				goto .done
+			end
+			wide := result
+			a0 := target_path
+			movi @t0, _PATH_UNITS * 2
+			target_path := wide
+			target_path += t0
+			a1 := target_path
+			a2 = _PATH_UNITS
+			a3 = 3
+			invoke _wide
+			if result <s 0 then
+				goto .release
+			elseif result == 0 then
+				result = -4
+				goto .release
+			end
+			// CreateSymbolicLinkW takes a path, not a root handle. Never change process CWD.
+			t0 = -100
+			if parent ~= t0 then
+				a0 := parent
+				a1 := wide
+				a2 = _PATH_UNITS
+				a3 = 0
+				addr @t0, iat_GetFinalPathNameByHandleW
+				t0 = mem64[t0]
+				invoke_ind @t0 // advise:contract iat_GetFinalPathNameByHandleW
+				if result == 0 then
+					invoke _error
+					goto .release
+				end
+				t0 = _PATH_UNITS
+				if result >=u t0 then
+					result = -3
+					goto .release
+				end
+				a2 := t0
+				a2 -= result
+				parent := result
+				parent <<= 1
+				parent += wide
+				parent -= 2
+				t0 = mem16[parent]
+				parent += 2
+				if t0 ~= 92 then
+					t0 = 92
+					mem16[parent] = t0
+					parent += 2
+					a2 -= 1
+					if a2 == 0 then
+						result = -3
+						goto .release
+					end
+				end
+			else
+				parent := wide
+				a2 = _PATH_UNITS
+			end
+			a0 := name
+			a1 := parent
+			a3 = 3
+			invoke _wide
+			if result <s 0 then
+				goto .release
+			elseif result == 0 then
+				result = -2
+				goto .release
+			end
+			t0 = mem16[parent]
+			while t0 ~= 0 do
+				if t0 == '/' then
+					t0 = 92
+					mem16[parent] = t0
+				end
+				parent += 2
+				t0 = mem16[parent]
+			end
+			options |= w32.SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
+			.create:
+			a0 := wide
+			a1 := target_path
+			a2 := options
+			addr @t0, iat_CreateSymbolicLinkW
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_CreateSymbolicLinkW
+			result &= 255
+			if result == 0 then
+				invoke _error
+				t0 = -4
+				if result == t0 then
+					if options >=u w32.SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE then
+						options -= w32.SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
+						goto .create
+					end
+				end
+			else
+				result = 0
+			end
+			.release:
+			name := result
+			a0 := wide
+			addr @t0, iat_LocalFree
+			t0 = mem64[t0]
+			invoke_ind @t0 // advise:contract iat_LocalFree
+			result := name
 			.done:
 		end
 		ret
@@ -761,6 +1398,7 @@ _error:
 			addr @t0, iat_GetLastError
 			t0 = mem64[t0]
 			invoke_ind @t0 // advise:contract iat_GetLastError
+			t0 = 4390 // ERROR_NOT_A_REPARSE_POINT
 			if result == w32.ERROR_FILE_NOT_FOUND then
 				result = -2
 			elseif result == w32.ERROR_PATH_NOT_FOUND then
@@ -771,6 +1409,22 @@ _error:
 				result = -17
 			elseif result == w32.ERROR_ACCESS_DENIED then
 				result = -13
+			elseif result == 1314 then // ERROR_PRIVILEGE_NOT_HELD
+				result = -13
+			elseif result == w32.ERROR_INVALID_HANDLE then
+				result = -9
+			elseif result == t0 then
+				result = -4
+			elseif result == w32.ERROR_INVALID_PARAMETER then
+				result = -4
+			elseif result == 1113 then // ERROR_NO_UNICODE_TRANSLATION
+				result = -4
+			elseif result == w32.ERROR_INSUFFICIENT_BUFFER then
+				result = -3
+			elseif result == 206 then // ERROR_FILENAME_EXCED_RANGE
+				result = -3
+			elseif result == 50 then
+				result = -95
 			else
 				result = -1000
 			end
@@ -3161,6 +3815,14 @@ dll_import wfs, "KERNEL32.dll"
 	UnlockFileEx
 	GetFileSizeEx
 	GetFileInformationByHandle
+	GetFileInformationByHandleEx
+	CreateFileW
+	CreateSymbolicLinkW
+	GetFinalPathNameByHandleW
+	DeviceIoControl
+	LocalAlloc
+	LocalFree
+	WideCharToMultiByte
 	MultiByteToWideChar
 	CreateFileMappingA
 	MapViewOfFile
