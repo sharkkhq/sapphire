@@ -181,6 +181,7 @@ WIN_CFG_ALLOW_LEGACY = 1 << 3
 WIN_CFG_NO_ESC_QUIT  = 1 << 4
 WIN_CFG_POPUP        = 1 << 5   // (borderless floating popup window)
 WIN_CFG_MAXIMIZED    = 1 << 6   // Request initial maximized state before first surface commit
+WIN_CFG_LOGICAL_SIZE = 1 << 7   // Initial width/height in logical points, not backing pixels
 
 // ---- Present Flags (win_present flags arg) ----
 WIN_PRESENT_DEFAULT  = 0
@@ -253,8 +254,8 @@ assert DamageRect.SIZE == 16
 struct WinConfig, layout=c
 	size:          u32          // +0  must be WinConfig.SIZE (48)
 	flags:         u32          // +4  WIN_CFG_*
-	width:         u32          // +8  initial client width in pixels (> 0)
-	height:        u32          // +12 initial client height in pixels (> 0)
+	width:         u32          // +8  initial width (> 0); points with WIN_CFG_LOGICAL_SIZE or AppKit
+	height:        u32          // +12 initial height (> 0); same units as width
 	title_utf8_z:  u64          // +16 NUL-terminated UTF-8 title (nullable)
 	app_id_utf8_z: u64          // +24 NUL-terminated UTF-8 app_id / class (nullable)
 	platform_ctx:  u64          // +32 Linux: envp; Win32: Win32CsdProcs*; macOS: DarwinProcs*
