@@ -22,6 +22,7 @@ export const WAYLAND: u32 = 1
 export const X11: u32 = 2
 export const WIN32: u32 = 3
 export const MACOS: u32 = 4
+export const LOGICAL_SIZE: u32 = abiwin.WIN_CFG_LOGICAL_SIZE
 
 export type Window = abiwin.Window
 export type Config = abiwin.WinConfig
@@ -102,6 +103,10 @@ end
 
 export function open(win: *Window, config: *const Config, queue: *Queue): i64
 	return native.open(win, config, queue)
+end
+
+export function backing_scale(win: *const Window): u32
+	return native.backing_scale(win)
 end
 
 export function close(win: *Window): i64

@@ -1995,4 +1995,13 @@ else
 	fi
 fi
 
-echo "=== ALL WINDOWS & MACOS DPI TESTS PASSED ==="
+source "$ROOT/tests/test_common.sh"
+for target in sysv_x64 aapcs64; do
+	"$KY" build --prune --target "$target" "$ROOT/tests/wayland_scale.hydro" -o "$TMP/scale-$target"
+	chmod +x "$TMP/scale-$target"
+	if [[ $target == sysv_x64 ]]; then run_x64 "$TMP/scale-$target"; else
+		if [[ $HOST_ARCH != aarch64 && -z $A64_QEMU ]]; then echo 'SKIP: aapcs64 runtime (no qemu-aarch64)'; continue; fi
+		run_a64 "$TMP/scale-$target"
+	fi
+	echo "PASS: $target Wayland viewport, input and WSLg output transitions"
+done

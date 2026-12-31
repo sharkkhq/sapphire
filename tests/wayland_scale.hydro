@@ -1,0 +1,62 @@
+import "std/os/wayland_scale.hydro" as dpi
+import "std/abi/wayland.asm" as wl
+import "std/mem.hydro" as mem
+
+region text
+export function main(): i64
+	local s: dpi.State
+	local input: wl.LinuxInput
+	local tx: [16]u32
+	mem.zero(&s as *u8, sizeof(dpi.State))
+	mem.zero(&input as *u8, sizeof(wl.LinuxInput))
+	s.logical = 1
+	if not dpi.bind_output(&s, 7, 10) or not dpi.bind_output(&s, 9, 11) then return 1 end
+	// Same resolution, different origins, and reordered Windows and Weston indices.
+	s.outputs[0].width = 1920; s.outputs[0].height = 1080; s.outputs[0].x = 1920
+	s.outputs[1].width = 1920; s.outputs[1].height = 1080
+	local log: dpi.Layout
+	log.phase = 0
+	dpi.record(&s, &log, "[12:00:00.000] disp_monitor_sanity_check_layout:---INPUT---")
+	dpi.record(&s, &log, "rdpMonitor[0]: x:0, y:0, width:1920, height:1080, is_primary:1")
+	dpi.record(&s, &log, "rdpMonitor[0]: desktopScaleFactor:150, deviceScaleFactor:140")
+	dpi.record(&s, &log, "rdpMonitor[1]: x:-1920, y:0, width:1920, height:1080, is_primary:0")
+	dpi.record(&s, &log, "rdpMonitor[1]: desktopScaleFactor:100, deviceScaleFactor:100")
+	dpi.record(&s, &log, "disp_monitor_validate_and_compute_layout:---OUTPUT---")
+	dpi.record(&s, &log, "rdpMonitor[0]: x:-1920, y:0, width:1920, height:1080, is_primary:0")
+	dpi.record(&s, &log, "rdpMonitor[0]: weston x:0, y:0, width:1920, height:1080")
+	dpi.record(&s, &log, "rdpMonitor[1]: x:0, y:0, width:1920, height:1080, is_primary:1")
+	dpi.record(&s, &log, "rdpMonitor[1]: weston x:1920, y:0, width:1920, height:1080")
+	dpi.record(&s, &log, "rdpMonitor[1]: desktopScaleFactor:0, deviceScaleFactor:140")
+	dpi.record(&s, &log, "disp_monitor_sanity_check_layout:---INPUT---")
+	if dpi.choose(&s, 256) ~= 384 or s.units ~= 120 then return 2 end
+	if dpi.initial(&s, 1180, 760, 384) ~= ((1140 << 32) | 1770) then return 3 end
+	s.viewport = 20
+	if dpi.resized(&s, 1770, 1140, &tx[0]) ~= 16 or tx[2] ~= 1770 or tx[3] ~= 1140 then return 4 end
+	local enter: [3]u32
+	enter[0] = wl.WL_ID_SURFACE; enter[1] = 0; enter[2] = 11
+	dpi.output_event(&s, &enter[0], 12)
+	if dpi.sync(&s, &input, 384, 0) ~= 256 or input.client_w ~= 1180 or input.client_h ~= 760 then return 5 end
+	dpi.resized(&s, 1180, 760, &tx[0])
+	enter[2] = 10
+	dpi.output_event(&s, &enter[0], 12)
+	if dpi.sync(&s, &input, 256, wl.WIN_STATE_MAXIMIZED) ~= 384 or input.client_w ~= 1180 then return 6 end
+	// Fractional Wayland uses a logical viewport, unlike unscaled WSLg.
+	s.preferred = 150
+	s.dirty = 1
+	local pos: [2]i32
+	pos[0] = 100 * 256; pos[1] = 40 * 256
+	if dpi.coordinates(&pos[0], &s) ~= ((50 << 32) | 125) then return 14 end
+	if dpi.sync(&s, &input, 384, 0) ~= 320 or input.client_w ~= 1475 or input.client_h ~= 950 then return 7 end
+	if dpi.resized(&s, 1475, 950, &tx[0]) ~= 16 or tx[2] ~= 1180 or tx[3] ~= 760 then return 8 end
+	if dpi.pointer(100 * 256, s.units) ~= 125 or dpi.pointer(-1, s.units) ~= -1 then return 9 end
+	s.preferred = 240
+	s.viewport = 0
+	if dpi.sync(&s, &input, 320, 0) ~= 512 or input.client_w ~= 2360 then return 10 end
+	if dpi.resized(&s, 2360, 1520, &tx[0]) ~= 12 or tx[2] ~= 2 then return 11 end
+	input.client_w = 701; input.client_h = 499; s.configured = 1
+	if dpi.sync(&s, &input, 512, 0) ~= 512 or input.client_w ~= 1402 or input.client_h ~= 998 then return 12 end
+	s.logical = 0
+	if dpi.initial(&s, 800, 600, 512) ~= ((600 << 32) | 800) then return 13 end
+	return 0
+end
+end

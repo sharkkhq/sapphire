@@ -47,7 +47,7 @@ if_abi linux
 		title_h:     u32
 		cursor_mode: u32
 		clip_len:    u32
-		_pad0:       u32
+		reported_scale: u32
 		clip_buf:    u8[4096]
 		ime_rect:    wabi.DamageRect
 	end
@@ -1564,6 +1564,11 @@ else
 						t1 = wabi.WIN_BACKEND_X11
 					end
 					mem32[win + wabi.Window.backend_id] = t1:32
+					a0 = win
+					invoke backing_scale
+					movi @t0, LinuxWinAdapter.reported_scale
+					t0 += adp
+					mem32[t0] = r0:32
 					a0 = adp
 					a0 += LinuxWinAdapter.lw
 					invoke lwin.state
@@ -1994,6 +1999,22 @@ else
 					movi @a2, 16384
 					movi @a3, 16384
 					invoke lwin.check_resize
+					if r0 <s 0 then
+						goto .wp_done
+					end
+					if r0 == 0 then
+						a0 = win
+						invoke backing_scale
+						movi @t0, LinuxWinAdapter.reported_scale
+						t0 += adp
+						t1 = mem32[t0]
+						if r0:32 == t1:32 then
+							r0 = 0
+						elseif t1:32 == 0 then
+							mem32[t0] = r0:32
+							r0 = 0
+						end
+					end
 					if r0 >s 0 then
 						t0:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.width]
 						mem32[win + wabi.Window.client_w] = t0:32
@@ -2013,6 +2034,12 @@ else
 						a0 = mem64[win + wabi.Window.queue_ptr]
 						addr_stack @a1, frame.ev
 						invoke evq_push
+						if r0 ~= 0 then
+							movi @t0, LinuxWinAdapter.reported_scale
+							t0 += adp
+							t1 = mem32[stack + frame.ev + wabi.InputEvent.c]
+							mem32[t0] = t1:32
+						end
 					end
 
 					// Sync compositor-driven MAXIMIZED / FULLSCREEN / CSD bits (clear-and-set) into Window.state
@@ -3308,6 +3335,10 @@ else
 					test rax, rax
 					js .w64o_fail
 					mov [rbx + wabi.Window.blur_active], eax
+					mov eax, [r12 + wcsd.Win32CsdState.width]
+					mov [rbx + wabi.Window.client_w], eax
+					mov eax, [r12 + wcsd.Win32CsdState.height]
+					mov [rbx + wabi.Window.client_h], eax
 					xor eax, eax
 					jmp .w64o_done
 				.w64o_fail:
@@ -3381,6 +3412,10 @@ else
 					bl wcsd.open
 					tbnz x0, 63, .wa64o_fail
 					str w0, [x19, wabi.Window.blur_active]
+					ldr w9, [x22, wcsd.Win32CsdState.width]
+					str w9, [x19, wabi.Window.client_w]
+					ldr w9, [x22, wcsd.Win32CsdState.height]
+					str w9, [x19, wabi.Window.client_h]
 					mov x0, 0
 					b .wa64o_done
 				.wa64o_fail:

@@ -13,11 +13,12 @@ import "../abi/wayland.asm" as wl
 import "../abi/window.asm" as wabi
 import "../mem.hydro" as mem
 import "linux.asm" as linux
+import "wayland_scale.hydro" as dpi
 
 WL_RX_BUF_CAP = 8192
 WL_RX_FD_CAP  = 8
 
-// Caller-owned Wayland window state (10032 bytes <= 16480B LinuxWindow union budget)
+// Caller-owned Wayland window state (within the LinuxWindow union budget)
 struct WlWindow
 	fd:               i32           // +0   Wayland AF_UNIX socket fd (-1 if closed)
 	shm_fd:           i32           // +4   memfd_create fd (-1 if closed)
@@ -104,6 +105,7 @@ struct WlWindow
 	repeat_start: u64
 	repeat_time: u32 // original compositor timestamp in milliseconds
 	repeat_code: u32
+	scaling: dpi.State
 end
 assert WlWindow.SIZE <= 16480
 assert WlWindow.app_id_ptr == 168
@@ -468,6 +470,8 @@ end
 // ============================================================================
 
 region text, align=16
+	emit dpi.text
+	emit dpi.rodata
 
 // env_lookup(arg0=char** envp, arg1=key_with_eq_cstr) -> ret0=val_cstr or 0
 align 16
@@ -800,7 +804,7 @@ dispatch_one:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let win @ abi.s0, msg @ abi.s1, u2 @ abi.s2, u3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tx: u32[8]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tx: u32[9]), align 16
 			win = a0
 			msg = a1
 			t0 = mem32[msg + 0]            // obj_id
@@ -832,6 +836,9 @@ dispatch_one:
 					end
 
 				when wl.WL_ID_REGISTRY then
+					if t1:32 == 1 then
+						goto .output_event
+					end
 					// 1. wl_registry.global(name, interface_str, version)
 					if t1:32 == 0 then
 						if a2:32 >=u 20 then
@@ -846,6 +853,24 @@ dispatch_one:
 								a3:32 += 4
 								if a3:32 <=u a2:32 then
 									u3 = mem32[msg + t0]   // version
+									if t1:32 <=u 14 then
+										movi @a0, WlWindow.scaling
+										a0 += win
+										a1 = msg
+										a2 = win
+										a2 += WlWindow.next_id
+										addr_stack @a3, frame.tx
+										invoke dpi.registry
+										if rv ~= 0 then
+											a2 = rv
+											a0 = mem32[win + WlWindow.fd]
+											addr_stack @a1, frame.tx
+											a3 = -1
+											invoke send_raw
+											goto .done
+										end
+										t1 = mem32[msg + 12]
+									end
 									match t1
 										when 14 then
 											a0 = msg
@@ -855,8 +880,8 @@ dispatch_one:
 											invoke mem.eq
 											if rv ~= 0 then
 												mem32[win + WlWindow.comp_name] = u2:32
-												if u3:32 >u 4 then
-													u3 = 4
+												if u3:32 >u 6 then
+													u3 = 6
 												end
 												mem32[win + WlWindow.comp_ver] = u3:32
 												t0 = mem32[win + WlWindow.flags]
@@ -1009,20 +1034,12 @@ dispatch_one:
 					end
 
 				when wl.WL_ID_SURFACE then
-					// wl_surface.preferred_buffer_scale(factor) [opcode 2, size 12]
-					if t1:32 == 2 then
-						if a2:32 >=u 12 then
-							a3 = mem32[win + WlWindow.frac_obj_id]
-							if a3:32 == 0 then
-								a3 = mem32[msg + 8]
-								if a3:32 >u 0 then
-									if a3:32 <=u 16 then
-										a3:32 <<= 8
-										mem32[win + WlWindow.scale_q8] = a3:32
-									end
-								end
-							end
-						end
+					if t1:32 <u 2 then
+						goto .output_event
+					end
+					a3 = mem32[win + WlWindow.frac_obj_id]
+					if a3:32 == 0 then
+						goto .output_event
 					end
 
 				when wl.WL_ID_SYNC_CB then
@@ -1149,6 +1166,9 @@ dispatch_one:
 									if t1:32 ~= 0 then
 										mem32[win + WlWindow.pending_w] = t0:32
 										mem32[win + WlWindow.pending_h] = t1:32
+										a0 = 1
+										mem32[win + WlWindow.scaling + dpi.State.configured] = a0:32
+										mem32[win + WlWindow.scaling + dpi.State.dirty] = a0:32
 										a3 = mem64[win + WlWindow.input_ptr]
 										if a3 ~= 0 then
 											mem32[a3 + wl.LinuxInput.client_w] = t0:32
@@ -1542,10 +1562,14 @@ dispatch_one:
 							match t1
 								when wl.WL_POINTER_EV_MOTION then
 									if a2:32 >=u 20 then
-										t0 = mem32[msg + 12]
-										t0:32 >>>= 8
-										t1 = mem32[msg + 16]
-										t1:32 >>>= 8
+										a0 = msg
+										a0 += 12
+										movi @a1, WlWindow.scaling
+										a1 += win
+										invoke dpi.coordinates
+										t0:32 = rv:32
+										t1 = rv
+										t1 >>= 32
 										a3 = mem64[win + WlWindow.input_ptr]
 										if a3 ~= 0 then
 											mem32[a3 + wl.LinuxInput.mouse_x] = t0:32
@@ -1571,10 +1595,14 @@ dispatch_one:
 									if a2:32 >=u 24 then
 										u2 = mem32[msg + 8]         // serial
 										mem32[win + WlWindow.ptr_enter_ser] = u2:32
-										t0 = mem32[msg + 16]
-										t0:32 >>>= 8
-										t1 = mem32[msg + 20]
-										t1:32 >>>= 8
+										a0 = msg
+										a0 += 16
+										movi @a1, WlWindow.scaling
+										a1 += win
+										invoke dpi.coordinates
+										t0:32 = rv:32
+										t1 = rv
+										t1 >>= 32
 										a3 = mem64[win + WlWindow.input_ptr]
 										if a3 ~= 0 then
 											mem32[a3 + wl.LinuxInput.mouse_x] = t0:32
@@ -1752,15 +1780,14 @@ dispatch_one:
 							if t1:32 == 0 then
 								if a2:32 >=u 12 then
 									a0 = mem32[msg + 8]
-									if a0:32 >u 0 then
-										movi @a1, 2185
-										a0 *= a1
-										a0 += 512
-										a0 >>= 10
-										if a0:32 == 0 then
-											a0 = 256
-										end
-										mem32[win + WlWindow.scale_q8] = a0:32
+									if a0:32 <u 120 then
+										rv = 0
+										goto .done
+									end
+									if a0:32 <=u 1920 then
+										mem32[win + WlWindow.scaling + dpi.State.preferred] = a0:32
+										a0 = 1
+										mem32[win + WlWindow.scaling + dpi.State.dirty] = a0:32
 									end
 								end
 							end
@@ -1797,6 +1824,19 @@ dispatch_one:
 							rv = 0
 							goto .done
 						end
+					end
+
+					if t1:32 == 2 then
+						goto .output_event
+					end
+					if a2:32 >u 8 then
+						.output_event:
+						movi @a0, WlWindow.scaling
+						a0 += win
+						a1 = msg
+						invoke dpi.output_event
+						rv = 0
+						goto .done
 					end
 
 					// 9. wl_buffer.release() [opcode 0, size 8] -> clear SHM buf_busy[0..2] & tracked_busy[0..3]
@@ -1843,7 +1883,7 @@ dispatch_one:
 align 16
 poll:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let win @ abi.s0, u1 @ abi.s1, u2 @ abi.s2, u3 @ abi.s3, u4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pfd: sys.PollFd, iov: sys.Iovec, msg: sys.Msghdr, cbuf: u8[128]), align 16
@@ -2087,6 +2127,19 @@ poll:
 			end
 			rv = -sys.EPIPE
 			.done:
+			if rv == 0 then
+				t0 = mem32[win + WlWindow.scaling + dpi.State.dirty]
+				if t0:32 ~= 0 then
+					movi @a0, WlWindow.scaling
+					a0 += win
+					a1 = mem64[win + WlWindow.input_ptr]
+					a2 = mem32[win + WlWindow.scale_q8]
+					a3 = mem32[win + WlWindow.win_state]
+					invoke dpi.sync
+					mem32[win + WlWindow.scale_q8] = rv:32
+					rv = 0
+				end
+			end
 		end
 		ret
 	end
@@ -2145,7 +2198,17 @@ open_fd:
 			t0 = mem64[stack + frame.app_id]
 			mem64[win + WlWindow.app_id_ptr] = t0
 			t0 = mem32[stack + frame.cfg]
+			t1:32 = t0:32
+			t1:32 >>= 31
+			mem32[win + WlWindow.scaling + dpi.State.wslg] = t1:32
+			movi @t1, 0x7fffffff
+			t0:32 &= t1:32
 			mem32[win + WlWindow.cfg_flags] = t0:32
+			t1:32 = t0:32
+			t1:32 &= wl.WIN_CFG_LOGICAL_SIZE
+			mem32[win + WlWindow.scaling + dpi.State.logical] = t1:32
+			t1 = 256
+			mem32[win + WlWindow.scale_q8] = t1:32
 			t0:32 &= wl.WIN_CFG_ALPHA
 			if t0:32 ~= 0 then
 				t1 = mem32[win + WlWindow.win_state]
@@ -2157,8 +2220,6 @@ open_fd:
 			mem32[win + WlWindow.shm_fd] = t0:32
 			mem32[win + WlWindow.keymap_fd] = t0:32
 			mem32[win + WlWindow.cur_shm_fd] = t0:32
-			t0 = wl.WL_ID_TOPLEVEL + 1
-			mem32[win + WlWindow.next_id] = t0:32
 			mem64[win + WlWindow.input_ptr] = inp
 			mem32[win + WlWindow.width] = w:32
 			mem32[win + WlWindow.height] = h:32
@@ -2319,6 +2380,29 @@ open_fd:
 				goto .fail_close
 			end
 
+			// Dynamic object IDs must not precede fixed objects 4..9 on the wire.
+			t0 = wl.WL_ID_TOPLEVEL + 1
+			mem32[win + WlWindow.next_id] = t0:32
+			while win == win do
+				movi @a0, WlWindow.scaling
+				a0 += win
+				a1 = win
+				a1 += WlWindow.next_id
+				addr_stack @a2, frame.tx
+				invoke dpi.next_output
+				if rv == 0 then
+					break
+				end
+				a2 = rv
+				a0 = mem32[win + WlWindow.fd]
+				addr_stack @a1, frame.tx
+				a3 = -1
+				invoke send_raw
+				if rv ~= 0 then
+					goto .fail_close
+				end
+			end
+
 			// 4. Optional zxdg_decoration_manager_v1 (SSD default, CSD if WIN_CFG_CSD)
 			t0 = mem32[win + WlWindow.flags]
 			t0:32 &= WL_F_HAS_DECOR
@@ -2421,9 +2505,30 @@ open_fd:
 				end
 			end
 
-			// Initialize HiDPI scale default (256 = 1.0x)
-			t0 = 256
-			mem32[win + WlWindow.scale_q8] = t0:32
+			// The viewport maps the entire buffer (SHM or DMA-BUF) to surface units.
+			movi @a0, WlWindow.scaling
+			a0 += win
+			a1 = win
+			a1 += WlWindow.next_id
+			addr_stack @a2, frame.tx
+			invoke dpi.viewport
+			if rv ~= 0 then
+				a2 = rv
+				a0 = mem32[win + WlWindow.fd]
+				addr_stack @a1, frame.tx
+				a3 = -1
+				invoke send_raw
+				if rv ~= 0 then
+					goto .fail_close
+				end
+			else
+				t0 = mem32[win + WlWindow.scaling + dpi.State.logical]
+				if t0:32 ~= 0 then
+					t0 = mem32[win + WlWindow.flags]
+					t0:32 &= ~WL_F_HAS_FRAC
+					mem32[win + WlWindow.flags] = t0:32
+				end
+			end
 
 			// Optional wp_fractional_scale_manager_v1 (bind + get_fractional_scale)
 			t0 = mem32[win + WlWindow.flags]
@@ -2783,6 +2888,15 @@ open_fd:
 				mem32[t0 + wl.LinuxInput.resized] = t1:32
 			end
 
+			movi @a0, WlWindow.scaling
+			a0 += win
+			a1:32 = w:32
+			a2:32 = h:32
+			a3 = mem32[win + WlWindow.scale_q8]
+			invoke dpi.initial
+			w:32 = rv:32
+			h = rv
+			h >>= 32
 			a0 = win
 			a1:32 = w:32
 			a2:32 = h:32
@@ -2952,6 +3066,15 @@ open:
 				goto .done
 			end
 
+			// Private open_fd handoff bit; stripped before storing the public flags.
+			addr_stack @a0, frame.sa
+			a0 += sys.SockAddrUn.sun_path
+			invoke dpi.wslg_socket
+			if rv ~= 0 then
+				t0 = mem32[win + WlWindow.cfg_flags]
+				t0:32 |= 0x80000000
+				mem32[win + WlWindow.cfg_flags] = t0:32
+			end
 			// 3. Hand off to open_fd(win, sock_fd, w, h, title, input_ptr)
 			a0 = win
 			a1:32 = envp:32
@@ -3194,6 +3317,25 @@ resize:
 				goto .done
 			end
 
+			// From here on the protocol uses surface units, not buffer pixels.
+			movi @a0, WlWindow.scaling
+			a0 += win
+			a1 = w
+			a2 = h
+			addr_stack @a3, frame.tx
+			invoke dpi.resized
+			if rv ~= 0 then
+				a2 = rv
+				a0 = mem32[win + WlWindow.fd]
+				addr_stack @a1, frame.tx
+				a3 = -1
+				invoke send_raw
+				if rv ~= 0 then
+					goto .done
+				end
+			end
+			w = mem32[win + WlWindow.scaling + dpi.State.surface_w]
+			h = mem32[win + WlWindow.scaling + dpi.State.surface_h]
 			// Opaque region (null if ALPHA, full rect if opaque) + set_window_geometry + optional ack_configure
 			t0 = mem32[win + WlWindow.win_state]
 			t0:32 &= wl.WIN_STATE_ALPHA

@@ -1,0 +1,450 @@
+// Wayland surface units, backing pixels and desktop scale are distinct. In
+// particular, WSLg can expose a 1:1 surface on a 150% Windows desktop.
+module_version 1, 0, 0
+import "std/abi/linux.asm" as sys
+import "std/abi/wayland.asm" as wl
+
+// Fits the existing LinuxWindow storage, including streaming scratch space.
+const OUTPUTS: usize = 64
+export struct Output
+	name: u32
+	id: u32
+	x: i32
+	y: i32
+	width: u32
+	height: u32
+	factor: u32
+	host: u32
+	entered: bool
+	primary: bool
+end
+export struct Monitor
+	x: i32
+	y: i32
+	width: u32
+	height: u32
+	percent: u32
+	primary: bool
+end
+export struct State
+	viewport_name: u32
+	viewport: u32
+	preferred: u32
+	units: u32
+	logical: u32
+	dirty: u32
+	wslg: u32
+	refresh: u32
+	configured: u32
+	surface_w: u32
+	surface_h: u32
+	outputs: [OUTPUTS]Output
+	monitors: [OUTPUTS]Monitor
+	chunk: [1536]u8
+	line: [256]u8
+end
+
+region text
+// Only trust compositor metadata for the actual WSLg socket, including the
+// usual symlink from XDG_RUNTIME_DIR. A nested compositor is independent.
+function socket_info(path: *const u8, info: *sys.LinuxStat): bool
+	local rc: i64
+	asm portable (in(dir = -100 @ abi.arg0, name = path @ abi.arg1, dest = info @ abi.arg2, opts = 0 @ abi.arg3), out(status = rc @ abi.ret0), clobber(abi.volatile_gp, flags)) [=[
+		if_arch x86_64
+			xor r10d, r10d
+		else
+			nop
+		end
+		sys_trap sys.SYS_NEWFSTATAT
+	]=]
+	return rc == 0
+end
+export function wslg_socket(path: *const u8): bool
+	local host: sys.LinuxStat
+	local active: sys.LinuxStat
+	return socket_info("/mnt/wslg/runtime-dir/wayland-0", &host) and socket_info(path, &active) and host.st_dev == active.st_dev and host.st_ino == active.st_ino
+end
+
+function take(p: **const u8, key: *const u8): bool
+	local s = p[0]
+	local i: usize = 0
+	while key[i] ~= 0 do
+		if s[i] ~= key[i] then return false end
+		i += 1
+	end
+	p[0] = &s[i]
+	return true
+end
+function number(p: **const u8): i32
+	local s = p[0]
+	local i: usize = 0
+	local negative = s[0] == 45
+	if negative then i = 1 end
+	if s[i] < 48 or s[i] > 57 then return -2147483648 end
+	local n: i32 = 0
+	while s[i] >= 48 and s[i] <= 57 do
+		if n > 214748363 then return -2147483648 end
+		n = n * 10 + (s[i] as i32) - 48
+		i += 1
+	end
+	p[0] = &s[i]
+	if negative then return -n end
+	return n
+end
+function geometry(p: **const u8, m: *Monitor): bool
+	m.x = number(p)
+	if not take(p, ", y:") then return false end
+	m.y = number(p)
+	if not take(p, ", width:") then return false end
+	m.width = number(p) as u32
+	if not take(p, ", height:") then return false end
+	m.height = number(p) as u32
+	return m.width > 0 and m.width <= 65535 and m.height > 0 and m.height <= 65535
+end
+
+// The OUTPUT block can reorder the monitors and zero desktopScaleFactor.
+// Join Windows geometry in INPUT to the corresponding Weston geometry in
+// OUTPUT. Ignore stale layouts, incomplete records and resampled outputs.
+export struct Layout
+	phase: u32
+	index: u32
+	current: Monitor
+end
+export function record(s: *State, layout: *Layout, line: *const u8)
+	local p = line
+	if p[0] == 91 then
+		while p[0] ~= 0 and p[0] ~= 93 do p = &p[1] end
+		if p[0] == 0 then return end
+		p = &p[1]
+	end
+	while p[0] == 32 or p[0] == 9 do p = &p[1] end
+	if take(&p, "disp_monitor_sanity_check_layout:---INPUT---") then
+		layout.phase = 1
+		layout.index = OUTPUTS as u32
+		local j: usize = 0
+		while j < OUTPUTS do
+			s.monitors[j].percent = 0
+			j += 1
+		end
+		return
+	end
+	if layout.phase == 1 and take(&p, "disp_monitor_validate_and_compute_layout:---OUTPUT---") then
+		layout.phase = 2
+		layout.index = OUTPUTS as u32
+		local j: usize = 0
+		while j < OUTPUTS do
+			s.outputs[j].host = 0
+			s.outputs[j].primary = false
+			j += 1
+		end
+		return
+	end
+	if layout.phase == 0 or not take(&p, "rdpMonitor[") then return end
+	local i = number(&p) as u32
+	if i >= (OUTPUTS as u32) or not take(&p, "]: ") then return end
+	if take(&p, "x:") then
+		layout.index = OUTPUTS as u32
+		if not geometry(&p, &layout.current) or not take(&p, ", is_primary:") then return end
+		layout.current.primary = number(&p) == 1
+		layout.current.percent = 0
+		layout.index = i
+		if layout.phase == 1 then s.monitors[i] = layout.current end
+	elseif layout.index == i and layout.phase == 1 and take(&p, "desktopScaleFactor:") then
+		local percent = number(&p)
+		if percent >= 100 and percent <= 500 and take(&p, ", deviceScaleFactor:") then s.monitors[i].percent = percent as u32 end
+	elseif layout.index == i and layout.phase == 2 and take(&p, "weston x:") then
+		local dest: Monitor
+		if not geometry(&p, &dest) then return end
+		local src = &layout.current
+		if src.width ~= dest.width or src.height ~= dest.height then return end
+		local j: usize = 0
+		while j < OUTPUTS do
+			local m = &s.monitors[j]
+			if m.percent ~= 0 and m.x == src.x and m.y == src.y and m.width == src.width and m.height == src.height and m.primary == src.primary then
+				src.percent = m.percent
+				break
+			end
+			j += 1
+		end
+		if src.percent == 0 then return end
+		j = 0
+		while j < OUTPUTS do
+			local o = &s.outputs[j]
+			if o.id ~= 0 and o.x == dest.x and o.y == dest.y and o.width == dest.width and o.height == dest.height then
+				o.host = (src.percent * 256 + 50) / 100
+				o.primary = src.primary
+			end
+			j += 1
+		end
+	end
+end
+
+function read_layout(s: *State)
+	local path: *const u8 = "/mnt/wslg/weston.log"
+	local fd: i64
+	asm portable (in(dir = -100 @ abi.arg0, name = path @ abi.arg1, mode = (sys.O_CLOEXEC | sys.O_NOFOLLOW | sys.O_NONBLOCK) @ abi.arg2), out(file = fd @ abi.ret0), clobber(abi.volatile_gp, flags)) [=[
+		sys_trap sys.SYS_OPENAT
+	]=]
+	if fd < 0 then return end
+	local layout: Layout
+	layout.phase = 0
+	local n: usize = 0
+	while true do
+		local count: i64
+		asm portable (in(file = fd @ abi.arg0, data = &s.chunk[0] @ abi.arg1, amount = sizeof([1536]u8) @ abi.arg2), out(value = count @ abi.ret0), clobber(abi.volatile_gp, flags)) [=[
+			sys_trap sys.SYS_READ
+		]=]
+		if count == -4 then continue end
+		if count <= 0 then break end
+		local i: usize = 0
+		while i < (count as usize) do
+			local c = s.chunk[i]
+			if c == 10 then
+				if n < sizeof([256]u8) then
+					s.line[n] = 0
+					record(s, &layout, &s.line[0])
+				end
+				n = 0
+			elseif n < sizeof([256]u8) then
+				s.line[n] = c
+				n += 1
+			end
+			i += 1
+		end
+	end
+	asm portable (in(file = fd @ abi.arg0), clobber(abi.volatile_gp, flags)) [=[
+		sys_trap sys.SYS_CLOSE
+	]=]
+end
+
+export function bind_output(s: *State, name: u32, id: u32): bool
+	local i: usize = 0
+	while i < OUTPUTS do
+		local o = &s.outputs[i]
+		if o.name == 0 then
+			o.id = id
+			o.name = name
+			o.factor = 1
+			o.entered = false
+			o.primary = false
+			o.host = 0
+			o.width = 0
+			o.height = 0
+			return true
+		end
+		i += 1
+	end
+	return false
+end
+function bind(tx: *u32, name: u32, id: u32, iface: *const u8, len: u32, version: u32): u32
+	local words = 4 + ((len + 3) >> 2)
+	tx[0] = wl.WL_ID_REGISTRY
+	tx[1] = ((words + 2) << 18) | wl.WL_REGISTRY_REQ_BIND
+	tx[2] = name
+	tx[3] = len
+	local dest = &tx[4] as *u8
+	local i: u32 = 0
+	while i < len do dest[i] = iface[i]; i += 1 end
+	while (i & 3) ~= 0 do dest[i] = 0; i += 1 end
+	tx[words] = version
+	tx[words + 1] = id
+	return (words + 2) * 4
+end
+export function registry(s: *State, msg: *const u32, next_id: *u32, tx: *u32): u32
+	local name = &msg[4] as *const u8
+	if msg[3] == 10 and msg[7] >= 2 and take(&name, "wl_output") and name[0] == 0 then
+		if bind_output(s, msg[2], next_id[0]) and next_id[0] ~= 0 then
+			next_id[0] += 1
+			return bind(tx, msg[2], next_id[0] - 1, "wl_output", 10, 2)
+		end
+	elseif msg[3] == 14 and msg[8] >= 1 and take(&name, "wp_viewporter") and name[0] == 0 then
+		s.viewport_name = msg[2]
+	end
+	return 0
+end
+export function next_output(s: *State, next_id: *u32, tx: *u32): u32
+	local i: usize = 0
+	while i < OUTPUTS do
+		local o = &s.outputs[i]
+		if o.name ~= 0 and o.id == 0 then
+			o.id = next_id[0]
+			next_id[0] += 1
+			return bind(tx, o.name, o.id, "wl_output", 10, 2)
+		end
+		i += 1
+	end
+	return 0
+end
+export function viewport(s: *State, next_id: *u32, tx: *u32): u32
+	if s.logical == 0 or s.viewport_name == 0 then return 0 end
+	local id = next_id[0]
+	next_id[0] += 2
+	s.viewport = id + 1
+	local bytes = bind(tx, s.viewport_name, id, "wp_viewporter", 14, 1)
+	local request = &tx[bytes >> 2]
+	request[0] = id
+	request[1] = (16 << 16) | 1
+	request[2] = s.viewport
+	request[3] = wl.WL_ID_SURFACE
+	return bytes + 16
+end
+export function output_event(s: *State, msg: *const u32, bytes: u32)
+	local id = msg[0]
+	local op = msg[1] & 65535
+	if id == wl.WL_ID_SURFACE and op == 2 and bytes == 12 and msg[2] >= 1 and msg[2] <= 16 then
+		s.preferred = msg[2] * 120
+		s.dirty = 1
+		return
+	end
+	local i: usize = 0
+	while i < OUTPUTS do
+		local o = &s.outputs[i]
+		i += 1
+		if o.name == 0 then continue end
+		if id == wl.WL_ID_REGISTRY then
+			if bytes == 12 and op == 1 and o.name == msg[2] then
+				o.id = 0
+				o.name = 0
+				s.dirty = 1
+				return
+			end
+		elseif id == wl.WL_ID_SURFACE then
+			if bytes == 12 and op < 2 and o.id == msg[2] then
+				o.entered = op == 0
+				s.dirty = 1
+				return
+			end
+		elseif o.id == id then
+			if op == 0 and bytes >= 32 then
+				o.x = msg[2] as i32
+				o.y = msg[3] as i32
+			elseif op == 1 and bytes == 24 and (msg[2] & 1) ~= 0 then
+				o.width = msg[3]
+				o.height = msg[4]
+			elseif op == 3 and bytes == 12 and msg[2] >= 1 and msg[2] <= 16 then
+				o.factor = msg[2]
+			elseif op == 2 then
+				s.refresh = s.wslg
+				s.dirty = 1
+			end
+			return
+		end
+	end
+end
+
+// Native Wayland has precedence. Use the largest intersecting output on
+// pre-v6 compositors. Before the first enter only a primary hint is useful.
+function selection(s: *State): (u32, u32)
+	local units = s.preferred
+	local host: u32 = 0
+	if units == 0 then
+		local i: usize = 0
+		local primary: *Output = nil
+		while i < OUTPUTS do
+			local o = &s.outputs[i]
+			if o.id ~= 0 then
+				if o.primary then primary = o end
+				if o.entered then
+					if o.factor * 120 > units then units = o.factor * 120 end
+					if o.host > host then host = o.host end
+				end
+			end
+			i += 1
+		end
+		if units == 0 then
+			if s.units ~= 0 or primary == nil then return 0, 0 end
+			units = primary.factor * 120
+			host = primary.host
+		end
+	end
+	return units, host
+end
+export function choose(s: *State, previous: u32): u32
+	s.dirty = 0
+	if s.refresh ~= 0 and s.preferred == 0 then read_layout(s) end
+	s.refresh = 0
+	local units, host = selection(s)
+	if units == 0 then return previous end
+	if s.logical ~= 0 then s.units = units end
+	if units == 120 and host ~= 0 then return host end
+	return (units * 256 + 60) / 120
+end
+
+export function pixels(points: u32, units: u32): u32
+	if units == 0 then return points end
+	return (((points as u64) * (units as u64) + 60) / 120) as u32
+end
+export function surface(pixels_in: u32, units: u32): u32
+	if units == 0 then return pixels_in end
+	return (pixels_in * 120 + units / 2) / units
+end
+export function initial(s: *State, width: u32, height: u32, scale: u32): u64
+	if s.logical ~= 0 then
+		if s.configured ~= 0 or s.units > 120 then
+			width = pixels(width, s.units)
+			height = pixels(height, s.units)
+		else
+			width = (((width as u64) * (scale as u64) + 128) >> 8) as u32
+			height = (((height as u64) * (scale as u64) + 128) >> 8) as u32
+		end
+	end
+	s.configured = 0
+	return (width as u64) | ((height as u64) << 32)
+end
+export function resized(s: *State, width: u32, height: u32, tx: *u32): u32
+	s.surface_w = surface(width, s.units)
+	s.surface_h = surface(height, s.units)
+	if s.viewport ~= 0 then
+		tx[0] = s.viewport
+		tx[1] = (16 << 16) | 2 // wp_viewport.set_destination
+		tx[2] = s.surface_w
+		tx[3] = s.surface_h
+		return 16
+	elseif s.units ~= 0 then
+		tx[0] = wl.WL_ID_SURFACE
+		tx[1] = (12 << 16) | 8 // wl_surface.set_buffer_scale
+		tx[2] = s.units / 120
+		return 12
+	end
+	return 0
+end
+export function sync(s: *State, inp: *wl.LinuxInput, old: u32, flags: u32): u32
+	local before = s.units
+	local scale = choose(s, old)
+	if inp == nil or s.logical == 0 or s.surface_w == 0 then return scale end
+	if s.configured ~= 0 then
+		inp.client_w = pixels(inp.client_w, s.units)
+		inp.client_h = pixels(inp.client_h, s.units)
+		s.configured = 0
+	elseif before ~= s.units or scale ~= old then
+		// The compositor owns the surface extent. On WSLg only the desktop
+		// scale can change, so preserve the point size of a floating window.
+		if before <= 120 and s.units <= 120 and old ~= 0 and (flags & (wl.WIN_STATE_MAXIMIZED | wl.WIN_STATE_FULLSCREEN | wl.WIN_STATE_RESIZING | wl.WIN_STATE_TILED_L | wl.WIN_STATE_TILED_R | wl.WIN_STATE_TILED_T | wl.WIN_STATE_TILED_B)) == 0 then
+			inp.client_w = (s.surface_w * scale + old / 2) / old
+			inp.client_h = (s.surface_h * scale + old / 2) / old
+		else
+			inp.client_w = pixels(s.surface_w, s.units)
+			inp.client_h = pixels(s.surface_h, s.units)
+		end
+		inp.resized = 1
+	end
+	return scale
+end
+export function pointer(fixed: i32, units: u32): i32
+	if units == 0 then units = 120 end
+	local v = (fixed as i64) * (units as i64)
+	if v < 0 then v -= 30719 end
+	return (v / 30720) as i32
+end
+export function coordinates(pos: *const i32, s: *State): u64
+	local units = s.units
+	// Scale and motion can arrive in one dispatch before the resize is applied.
+	if s.logical ~= 0 and s.dirty ~= 0 then
+		local pending, _ = selection(s)
+		if pending ~= 0 then units = pending end
+	end
+	local x = pointer(pos[0], units) as u32
+	local y = pointer(pos[1], units) as u32
+	return (x as u64) | ((y as u64) << 32)
+end
+end

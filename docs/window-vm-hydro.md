@@ -26,6 +26,14 @@ Negative window errors are `INVALID=-1`, `UNSUPPORTED=-2`, `CLOSED=-3`, and
 OS descriptors return `-9`. Descriptor hangup without readable input returns
 `CLOSED`; readable data plus hangup is still readiness.
 
+## Display scale
+
+Set `WIN_CFG_LOGICAL_SIZE` (`window.LOGICAL_SIZE` in Hydro) to request an initial client size in points. Without it, the existing pixel request is unchanged on Linux and Windows. AppKit always uses points. `backing_scale(win)` returns the window's current Q24.8 scale (256 = 1x, 384 = 1.5x). Check after opening and after pumping; a scale-only move can produce `EV_RESIZE` with unchanged dimensions. The scale is also in `event.c`. Repaint at native resolution; don't scale an existing bitmap.
+
+On Win32 and Linux `client_w`, `client_h` and absolute pointer positions are pixels. AppKit reports points; multiply by the backing scale once to obtain pixels. Convert pixels to layout points using the effective UI scale (including independent zoom). Keep application assets and style metrics in logical units.
+
+Wayland uses the surface's fractional preference with a viewport, then the preferred buffer scale or the largest entered output. Window geometry stays in surface coordinates. Only on the actual WSLg socket, when Windows and Weston report matching unscaled output geometry, Sapphire can recover a hidden Windows desktop percentage from `/mnt/wslg/weston.log`. The Windows primary is a startup hint until the first surface enter. Missing or unmatched information leaves the compositor authoritative. X11 uses the screen's `Xft.dpi` resource at open, not guessed physical DPI; X11 cannot infer independent monitor preferences from that global property. Native Win32 procedure tables should supply per-monitor DPI and an HWND callback forwarding synchronous `WM_DPICHANGED` to `wnd_proc_msg`. AppKit polls the backing factor even when the point extent is unchanged.
+
 ## JIT lifetimes (`std/os/vm.hydro`)
 
 Importing emits zero bytes. Emit `vm.text`; on Windows also emit `vm.iat`,
