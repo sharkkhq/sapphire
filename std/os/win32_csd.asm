@@ -65,7 +65,7 @@ struct Win32CsdToolkitProcs, layout=c
 	destroy_icon:                  u64 // +64  BOOL (*)(HICON)
 	reg_get_value_w:               u64 // +72  LSTATUS (*)(HKEY, LPCWSTR, LPCWSTR, DWORD, LPDWORD, PVOID, LPDWORD)
 	dwm_get_colorization_color:    u64 // +80  HRESULT (*)(DWORD*, BOOL*)
-	_reserved:                     u64 // +88
+	wnd_proc:                      u64 // +88  LRESULT (*)(HWND, UINT, WPARAM, LPARAM) [optional host WndProc]
 end
 assert Win32CsdToolkitProcs.SIZE == 96
 
@@ -162,11 +162,27 @@ if_abi win64
 							stack_net 0
 						end
 
+						contract dpi_to_scale_q8
+							inputs    abi.arg0
+							outputs   abi.ret0
+							clobbers  abi.volatile, flags
+							stack_max 0
+							stack_net 0
+						end
+
+						contract apply_dpi_rect
+							inputs    abi.arg0, abi.arg1
+							outputs   none
+							clobbers  abi.volatile, abi.lr, flags
+							stack_max 80
+							stack_net 0
+						end
+
 						contract translate_msg
 							inputs    abi.arg0, abi.arg1, abi.arg2
 							outputs   none
 							clobbers  abi.volatile, abi.lr, flags
-							stack_max 192
+							stack_max 240
 							stack_net 0
 						end
 
@@ -200,6 +216,14 @@ if_abi win64
 							outputs   abi.ret0
 							clobbers  abi.volatile, abi.lr, flags
 							stack_max 256
+							stack_net 0
+						end
+
+						contract wnd_proc_msg
+							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+							outputs   abi.ret0
+							clobbers  abi.volatile, abi.lr, flags
+							stack_max 240
 							stack_net 0
 						end
 
@@ -382,13 +406,98 @@ if_abi win64
 								ret
 							end
 
+							// dpi_to_scale_q8(arg0=dpi) -> ret0=Q24.8 scale ((dpi * 256 + 48) / 96)
+						dpi_to_scale_q8:
+							if_arch x86_64
+								mov eax, ecx
+								shl eax, 8
+								add eax, 48
+								xor edx, edx
+								mov r8d, 96
+								div r8d
+								ret
+							elseif_arch aarch64
+								lsl w0, w0, 8
+								add w0, w0, 48
+								mov w9, 96
+								udiv w0, w0, w9
+								ret
+							end
+
+							// apply_dpi_rect(arg0=Win32CsdState*, arg1=const RECT*)
+							// Syncs full-client CSD size from Windows's WM_DPICHANGED suggested RECT
+							// and applies it via SetWindowPos(SWP_NOZORDER | SWP_NOACTIVATE).
+						apply_dpi_rect:
+							if_arch x86_64
+								frame outargs 64, align 16
+									test rcx, rcx
+									jz .adr_done_x64
+									test rdx, rdx
+									jz .adr_done_x64
+									mov r8d, [rdx + 0]              // left
+									mov r9d, [rdx + 4]              // top
+									mov eax, [rdx + 8]              // right
+									sub eax, r8d                    // cx = right - left
+									jle .adr_done_x64
+									mov edx, [rdx + 12]             // bottom
+									sub edx, r9d                    // cy = bottom - top
+									jle .adr_done_x64
+									mov [rcx + Win32CsdState.width], eax
+									mov [rcx + Win32CsdState.height], edx
+									mov r10, [rcx + Win32CsdState.hwnd]
+									test r10, r10
+									jz .adr_done_x64
+									mov r11, [rcx + Win32CsdState.ext_procs]
+									test r11, r11
+									jz .adr_done_x64
+									mov r11, [r11 + Win32CsdExtProcs.set_window_pos]
+									test r11, r11
+									jz .adr_done_x64
+									mov [rsp + 32], rax             // cx
+									mov [rsp + 40], rdx             // cy
+									mov qword [rsp + 48], 0x0014    // SWP_NOZORDER | SWP_NOACTIVATE
+									mov rcx, r10                    // hwnd
+									xor edx, edx                    // hWndInsertAfter = NULL
+									call r11                        // advise:contract cb_w32_4
+								.adr_done_x64:
+								end
+								ret
+							elseif_arch aarch64
+								frame save x30, align 16
+									cbz x0, .adr_done_a64
+									cbz x1, .adr_done_a64
+									ldr w2, [x1, 0]                 // left
+									ldr w3, [x1, 4]                 // top
+									ldr w4, [x1, 8]                 // right
+									subs w4, w4, w2                 // cx = right - left
+									b.le .adr_done_a64
+									ldr w5, [x1, 12]                // bottom
+									subs w5, w5, w3                 // cy = bottom - top
+									b.le .adr_done_a64
+									str w4, [x0, Win32CsdState.width]
+									str w5, [x0, Win32CsdState.height]
+									ldr x9, [x0, Win32CsdState.hwnd]
+									cbz x9, .adr_done_a64
+									ldr x10, [x0, Win32CsdState.ext_procs]
+									cbz x10, .adr_done_a64
+									ldr x11, [x10, Win32CsdExtProcs.set_window_pos]
+									cbz x11, .adr_done_a64
+									mov x0, x9                      // hwnd
+									mov x1, 0                       // hWndInsertAfter = NULL
+									mov w6, 0x0014                  // SWP_NOZORDER | SWP_NOACTIVATE
+									blr x11                         // advise:contract cb_w32_4
+								.adr_done_a64:
+								end
+								ret
+							end
+
 							// translate_msg(arg0=Win32CsdState*, arg1=WinEventQueue*, arg2=const w32.Msg*)
 							// Portable translation of Win32 MSG into canonical wabi.InputEvent (EV_KEY, EV_TEXT w/ UTF-16 surrogates,
 							// EV_POINTER_MOTION w/ EVF_RELATIVE, EV_POINTER_BUTTON 1..5, EV_POINTER_AXIS, EV_FOCUS, EV_RESIZE, EV_CLOSE).
 						translate_msg:
 							do
 								let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-								let t0 @ abi.t0, t1 @ abi.t1
+								let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 								let csd @ abi.s0, evq @ abi.s1, msgp @ abi.s2, wp @ abi.s3, lp @ abi.s4
 								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ev: wabi.InputEvent, tme: w32.TrackMouseEvent), outargs 32, align 16
 									csd = a0
@@ -675,18 +784,23 @@ if_abi win64
 											t0 &= 0xFFFF
 											if t0:32 >=u 48 then
 												if t0:32 <=u 960 then
-													movi @t1, 683
-													t0 *= t1
-													t0 += 128
-													t0 >>= 8
+													a0 := t0
+													invoke dpi_to_scale_q8
+													t0 := r0
 													mem32[csd + Win32CsdState.backing_scale_q8] = t0:32
+													if lp ~= 0 then
+														a0 = csd
+														a1 = lp
+														invoke apply_dpi_rect
+													end
 													a0 = wabi.EV_RESIZE
 													mem32[stack + frame.ev + wabi.InputEvent.kind] = a0:32
 													a1:32 = mem32[csd + Win32CsdState.width]
 													mem32[stack + frame.ev + wabi.InputEvent.a] = a1:32
 													a1:32 = mem32[csd + Win32CsdState.height]
 													mem32[stack + frame.ev + wabi.InputEvent.b] = a1:32
-													mem32[stack + frame.ev + wabi.InputEvent.c] = t0:32
+													a1:32 = mem32[csd + Win32CsdState.backing_scale_q8]
+													mem32[stack + frame.ev + wabi.InputEvent.c] = a1:32
 													goto .tm_push
 												end
 											end
@@ -728,6 +842,7 @@ if_abi win64
 									mov rax, [r12 + 0]              // csd = CREATESTRUCTA.lpCreateParams
 									test rax, rax
 									jz .wp_nccreate_ok_x64
+									mov [rax + Win32CsdState.hwnd], rbx
 									mov r13, [rax + Win32CsdState.ext_procs]
 									test r13, r13
 									jz .wp_nccreate_ok_x64
@@ -770,6 +885,7 @@ if_abi win64
 									cbz x22, .wp_nccreate_ok_a64
 									ldr x9, [x22, 0]                // csd = CREATESTRUCTA.lpCreateParams
 									cbz x9, .wp_nccreate_ok_a64
+									str x19, [x9, Win32CsdState.hwnd]
 									ldr x23, [x9, Win32CsdState.ext_procs]
 									cbz x23, .wp_nccreate_ok_a64
 									ldr x10, [x23, Win32CsdExtProcs.set_window_long_ptr_a]
@@ -800,9 +916,117 @@ if_abi win64
 								ret
 							end
 
-							// open(arg0=Win32CsdState*, arg1=const WinConfig*, arg2=WinEventQueue*) -> ret0=blur_active (0|1) or negative err
-							// Enables PerMonitorV2 DPI awareness, auto-creates HWND when hwnd == 0 and create_window_ex_a is provided,
-							// queries GetDpiForWindow -> backing_scale_q8, and enables DWM CSD + blur.
+							// wnd_proc_msg(arg0=Win32CsdState*, arg1=UINT msg, arg2=WPARAM, arg3=LPARAM) -> ret0=LRESULT
+							// Handles direct Win32 WndProc messages once the host resolves csd via GWLP_USERDATA.
+							// Handles WM_NCHITTEST, WM_NCCALCSIZE (returns 0 -> full-client CSD), WM_DPICHANGED, and WM_SIZE.
+						wnd_proc_msg:
+							do
+								let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+								let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+								let csd @ abi.s0, msg @ abi.s1, wp @ abi.s2, lp @ abi.s3
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ev: wabi.InputEvent), outargs 32, align 16
+									csd := a0
+									msg := a1
+									wp := a2
+									lp := a3
+									if msg:32 == w32.WM_NCHITTEST then
+										r0 = w32.HTCLIENT
+										goto .wpm_done
+									end
+									if csd == 0 then
+										r0 = 0
+										goto .wpm_done
+									end
+									if msg:32 == WM_DPICHANGED then
+										t0 = wp
+										t0 &= 0xFFFF
+										if t0:32 >=u 48 then
+											if t0:32 <=u 960 then
+												a0 := t0
+												invoke dpi_to_scale_q8
+												mem32[csd + Win32CsdState.backing_scale_q8] = r0:32
+												if lp ~= 0 then
+													a0 := csd
+													a1 := lp
+													invoke apply_dpi_rect
+												end
+												t1 = mem64[csd + Win32CsdState.queue_ptr]
+												if t1 ~= 0 then
+													a0 = wabi.EV_RESIZE
+													mem32[stack + frame.ev + wabi.InputEvent.kind] = a0:32
+													a0 = 0
+													mem32[stack + frame.ev + wabi.InputEvent.flags] = a0:32
+													a0:32 = mem32[csd + Win32CsdState.width]
+													mem32[stack + frame.ev + wabi.InputEvent.a] = a0:32
+													a0:32 = mem32[csd + Win32CsdState.height]
+													mem32[stack + frame.ev + wabi.InputEvent.b] = a0:32
+													a0:32 = mem32[csd + Win32CsdState.backing_scale_q8]
+													mem32[stack + frame.ev + wabi.InputEvent.c] = a0:32
+													a0 = 0
+													mem32[stack + frame.ev + wabi.InputEvent.d] = a0:32
+													mem64[stack + frame.ev + wabi.InputEvent.time_ms] = a0
+													a0 := t1
+													addr_stack @a1, frame.ev
+													invoke evq_push
+												end
+											end
+										end
+										r0 = 0
+										goto .wpm_done
+									end
+									if msg:32 == w32.WM_SIZE then
+										t0 = lp
+										t0 &= 0xFFFF
+										t1 = lp
+										t1 >>= 16
+										t1 &= 0xFFFF
+										if t0:32 >u 0 then
+											if t1:32 >u 0 then
+												a0:32 = mem32[csd + Win32CsdState.width]
+												a1:32 = mem32[csd + Win32CsdState.height]
+												if t0:32 ~= a0:32 then
+													goto .wpm_size_chg
+												end
+												if t1:32 == a1:32 then
+													r0 = 0
+													goto .wpm_done
+												end
+												.wpm_size_chg:
+												mem32[csd + Win32CsdState.width] = t0:32
+												mem32[csd + Win32CsdState.height] = t1:32
+												a0 = mem64[csd + Win32CsdState.queue_ptr]
+												if a0 ~= 0 then
+													a1 = wabi.EV_RESIZE
+													mem32[stack + frame.ev + wabi.InputEvent.kind] = a1:32
+													a1 = 0
+													mem32[stack + frame.ev + wabi.InputEvent.flags] = a1:32
+													mem32[stack + frame.ev + wabi.InputEvent.a] = t0:32
+													mem32[stack + frame.ev + wabi.InputEvent.b] = t1:32
+													a1:32 = mem32[csd + Win32CsdState.backing_scale_q8]
+													if a1:32 == 0 then
+														a1 = wabi.WIN_SCALE_1X
+													end
+													mem32[stack + frame.ev + wabi.InputEvent.c] = a1:32
+													a1 = 0
+													mem32[stack + frame.ev + wabi.InputEvent.d] = a1:32
+													mem64[stack + frame.ev + wabi.InputEvent.time_ms] = a1
+													addr_stack @a1, frame.ev
+													invoke evq_push
+												end
+											end
+										end
+										r0 = 0
+										goto .wpm_done
+									end
+									r0 = 0
+									.wpm_done:
+								end
+								ret
+							end
+
+						// open(arg0=Win32CsdState*, arg1=const WinConfig*, arg2=WinEventQueue*) -> ret0=blur_active (0|1) or negative err
+						// Enables PerMonitorV2 DPI awareness, auto-creates HWND when hwnd == 0 and create_window_ex_a is provided,
+						// queries GetDpiForWindow -> backing_scale_q8, and enables DWM CSD + blur.
 						open:
 							if_arch x86_64
 								frame save rbx, rsi, rdi, r12, r13, locals(wc: w32.WndClassExA), outargs 96, align 16
@@ -818,6 +1042,19 @@ if_abi win64
 									test rdi, rdi
 									jz .wo_done_x64
 									mov [rbx + Win32CsdState.queue_ptr], r12
+									mov eax, [rsi + wabi.WinConfig.flags]
+									mov [rbx + Win32CsdState.cfg_flags], eax
+									mov eax, [rsi + wabi.WinConfig.backdrop]
+									mov [rbx + Win32CsdState.backdrop], eax
+									mov eax, [rsi + wabi.WinConfig.width]
+									test eax, eax
+									jz .wo_init_s_x64
+									mov ecx, [rsi + wabi.WinConfig.height]
+									test ecx, ecx
+									jz .wo_init_s_x64
+									mov [rbx + Win32CsdState.width], eax
+									mov [rbx + Win32CsdState.height], ecx
+								.wo_init_s_x64:
 									mov dword [rbx + Win32CsdState.backing_scale_q8], wabi.WIN_SCALE_1X
 									mov dword [rbx + Win32CsdState.cursor_mode], 0
 									mov dword [rbx + Win32CsdState.high_surrogate], 0
@@ -864,6 +1101,14 @@ if_abi win64
 									mov dword [rsp + frame.wc + w32.WndClassExA.cb_size], w32.WndClassExA.SIZE
 									mov dword [rsp + frame.wc + w32.WndClassExA.style], w32.CS_HREDRAW | w32.CS_VREDRAW
 									lea rcx, [rel wnd_proc]
+									mov rdx, [rbx + Win32CsdState.toolkit_procs]
+									test rdx, rdx
+									jz .wo_wp_ok_x64
+									mov rdx, [rdx + Win32CsdToolkitProcs.wnd_proc]
+									test rdx, rdx
+									jz .wo_wp_ok_x64
+									mov rcx, rdx
+								.wo_wp_ok_x64:
 									mov [rsp + frame.wc + w32.WndClassExA.lpfn_wnd_proc], rcx
 									mov rcx, [rbx + Win32CsdState.hinst]
 									mov [rsp + frame.wc + w32.WndClassExA.h_instance], rcx
@@ -906,23 +1151,80 @@ if_abi win64
 									jmp .wo_done_x64
 
 								.wo_dpi_x64:
+									mov r12d, 96                    // default DPI = 96 (1.0x)
+									cmp qword [rbx + Win32CsdState.hwnd], 0
+									je .wo_lsize_x64
+									test r13, r13
+									jz .wo_lsize_x64
+									mov rax, [r13 + Win32CsdExtProcs.get_dpi_for_window]
+									test rax, rax
+									jz .wo_lsize_x64
+									mov rcx, [rbx + Win32CsdState.hwnd]
+									call rax                        // advise:contract cb_w32_1
+									cmp eax, 48
+									jb .wo_lsize_x64
+									cmp eax, 960
+									ja .wo_lsize_x64
+									mov r12d, eax
+									mov ecx, eax
+									call dpi_to_scale_q8
+									mov [rbx + Win32CsdState.backing_scale_q8], eax
+
+								.wo_lsize_x64:
+									// With WIN_CFG_LOGICAL_SIZE, scale point width/height to physical client pixels
+									// at the window's actual DPI. Full-client CSD uses client size directly (no NC frame inflation).
+									test dword [rsi + wabi.WinConfig.flags], wabi.WIN_CFG_LOGICAL_SIZE
+									jz .wo_dwm_x64
+									mov eax, [rsi + wabi.WinConfig.width]
+									test eax, eax
+									jz .wo_dwm_x64
+									mov ecx, [rsi + wabi.WinConfig.height]
+									test ecx, ecx
+									jz .wo_dwm_x64
+									imul rax, r12
+									add rax, 48
+									xor edx, edx
+									mov r8d, 96
+									div r8
+									test eax, eax
+									jnz .wo_pw_ok_x64
+									mov eax, 1
+								.wo_pw_ok_x64:
+									mov [rbx + Win32CsdState.width], eax
+									mov eax, [rsi + wabi.WinConfig.height]
+									imul rax, r12
+									add rax, 48
+									xor edx, edx
+									mov r8d, 96
+									div r8
+									test eax, eax
+									jnz .wo_ph_ok_x64
+									mov eax, 1
+								.wo_ph_ok_x64:
+									mov [rbx + Win32CsdState.height], eax
+
 									cmp qword [rbx + Win32CsdState.hwnd], 0
 									je .wo_dwm_x64
 									test r13, r13
 									jz .wo_dwm_x64
-									mov rax, [r13 + Win32CsdExtProcs.get_dpi_for_window]
+									mov rax, [r13 + Win32CsdExtProcs.set_window_pos]
 									test rax, rax
 									jz .wo_dwm_x64
+									mov ecx, [rbx + Win32CsdState.width]
+									mov edx, [rbx + Win32CsdState.height]
+									cmp ecx, [rsi + wabi.WinConfig.width]
+									jne .wo_swp_go_x64
+									cmp edx, [rsi + wabi.WinConfig.height]
+									je .wo_dwm_x64
+								.wo_swp_go_x64:
+									mov [rsp + 32], rcx             // cx = phys_w
+									mov [rsp + 40], rdx             // cy = phys_h
+									mov qword [rsp + 48], 0x0016    // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
 									mov rcx, [rbx + Win32CsdState.hwnd]
-									call rax                        // advise:contract cb_w32_1
-									cmp eax, 48
-									jb .wo_dwm_x64
-									cmp eax, 960
-									ja .wo_dwm_x64
-									imul eax, eax, 683
-									add eax, 128
-									shr eax, 8
-									mov [rbx + Win32CsdState.backing_scale_q8], eax
+									xor edx, edx
+									xor r8d, r8d
+									xor r9d, r9d
+									call rax                        // advise:contract cb_w32_4
 
 								.wo_dwm_x64:
 									mov rcx, rbx
@@ -943,6 +1245,17 @@ if_abi win64
 									ldr x21, [x19, Win32CsdState.procs]
 									cbz x21, .wo_done_a64
 									str x22, [x19, Win32CsdState.queue_ptr]
+									ldr w9, [x20, wabi.WinConfig.flags]
+									str w9, [x19, Win32CsdState.cfg_flags]
+									ldr w9, [x20, wabi.WinConfig.backdrop]
+									str w9, [x19, Win32CsdState.backdrop]
+									ldr w9, [x20, wabi.WinConfig.width]
+									cbz w9, .wo_init_s_a64
+									ldr w10, [x20, wabi.WinConfig.height]
+									cbz w10, .wo_init_s_a64
+									str w9, [x19, Win32CsdState.width]
+									str w10, [x19, Win32CsdState.height]
+								.wo_init_s_a64:
 									mov w9, wabi.WIN_SCALE_1X
 									str w9, [x19, Win32CsdState.backing_scale_q8]
 									str wzr, [x19, Win32CsdState.cursor_mode]
@@ -984,6 +1297,12 @@ if_abi win64
 									mov w10, w32.CS_HREDRAW | w32.CS_VREDRAW
 									str w10, [sp, frame.wc + w32.WndClassExA.style]
 									adr x10, wnd_proc
+									ldr x11, [x19, Win32CsdState.toolkit_procs]
+									cbz x11, .wo_wp_ok_a64
+									ldr x11, [x11, Win32CsdToolkitProcs.wnd_proc]
+									cbz x11, .wo_wp_ok_a64
+									mov x10, x11
+								.wo_wp_ok_a64:
 									str x10, [sp, frame.wc + w32.WndClassExA.lpfn_wnd_proc]
 									ldr x10, [x19, Win32CsdState.hinst]
 									str x10, [sp, frame.wc + w32.WndClassExA.h_instance]
@@ -1021,21 +1340,64 @@ if_abi win64
 									b .wo_done_a64
 
 								.wo_dpi_a64:
+									mov w22, 96                     // default DPI = 96 (1.0x)
+									ldr x0, [x19, Win32CsdState.hwnd]
+									cbz x0, .wo_lsize_a64
+									cbz x23, .wo_lsize_a64
+									ldr x9, [x23, Win32CsdExtProcs.get_dpi_for_window]
+									cbz x9, .wo_lsize_a64
+									blr x9                          // advise:contract cb_w32_1
+									cmp w0, 48
+									b.lo .wo_lsize_a64
+									cmp w0, 960
+									b.hi .wo_lsize_a64
+									mov w22, w0
+									bl dpi_to_scale_q8
+									str w0, [x19, Win32CsdState.backing_scale_q8]
+
+								.wo_lsize_a64:
+									ldr w9, [x20, wabi.WinConfig.flags]
+									tst w9, wabi.WIN_CFG_LOGICAL_SIZE
+									b.eq .wo_dwm_a64
+									ldr w9, [x20, wabi.WinConfig.width]
+									cbz w9, .wo_dwm_a64
+									ldr w10, [x20, wabi.WinConfig.height]
+									cbz w10, .wo_dwm_a64
+									mov x11, 96
+									mul x9, x9, x22
+									add x9, x9, 48
+									udiv x9, x9, x11
+									cbnz w9, .wo_pw_ok_a64
+									mov w9, 1
+								.wo_pw_ok_a64:
+									str w9, [x19, Win32CsdState.width]
+									mul x10, x10, x22
+									add x10, x10, 48
+									udiv x10, x10, x11
+									cbnz w10, .wo_ph_ok_a64
+									mov w10, 1
+								.wo_ph_ok_a64:
+									str w10, [x19, Win32CsdState.height]
+
 									ldr x0, [x19, Win32CsdState.hwnd]
 									cbz x0, .wo_dwm_a64
 									cbz x23, .wo_dwm_a64
-									ldr x9, [x23, Win32CsdExtProcs.get_dpi_for_window]
-									cbz x9, .wo_dwm_a64
-									blr x9                          // advise:contract cb_w32_1
-									cmp w0, 48
-									b.lo .wo_dwm_a64
-									cmp w0, 960
-									b.hi .wo_dwm_a64
-									mov w9, 683
-									mul w0, w0, w9
-									add w0, w0, 128
-									lsr w0, w0, 8
-									str w0, [x19, Win32CsdState.backing_scale_q8]
+									ldr x11, [x23, Win32CsdExtProcs.set_window_pos]
+									cbz x11, .wo_dwm_a64
+									ldr w4, [x19, Win32CsdState.width]
+									ldr w5, [x19, Win32CsdState.height]
+									ldr w9, [x20, wabi.WinConfig.width]
+									cmp w4, w9
+									b.ne .wo_swp_go_a64
+									ldr w9, [x20, wabi.WinConfig.height]
+									cmp w5, w9
+									b.eq .wo_dwm_a64
+								.wo_swp_go_a64:
+									mov x1, 0
+									mov w2, 0
+									mov w3, 0
+									mov w6, 0x0016                  // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+									blr x11                         // advise:contract cb_w32_4
 
 								.wo_dwm_a64:
 									mov x0, x19
@@ -2460,6 +2822,39 @@ if_abi win64
 									dec r12d
 									jnz .pmp_lp_x64
 								.pmp_ok_x64:
+									// Poll GetDpiForWindow as fallback when host does not route WndProc WM_DPICHANGED
+									test r13, r13
+									jz .pmp_ret_ok_x64
+									mov rax, [rbx + Win32CsdState.ext_procs]
+									test rax, rax
+									jz .pmp_ret_ok_x64
+									mov rax, [rax + Win32CsdExtProcs.get_dpi_for_window]
+									test rax, rax
+									jz .pmp_ret_ok_x64
+									mov rcx, [rbx + Win32CsdState.hwnd]
+									call rax                                // advise:contract cb_w32_1
+									cmp eax, 48
+									jb .pmp_ret_ok_x64
+									cmp eax, 960
+									ja .pmp_ret_ok_x64
+									mov ecx, eax
+									call dpi_to_scale_q8
+									cmp eax, [rbx + Win32CsdState.backing_scale_q8]
+									je .pmp_ret_ok_x64
+									mov [rbx + Win32CsdState.backing_scale_q8], eax
+									mov dword [rsp + frame.msg + wabi.InputEvent.kind], wabi.EV_RESIZE
+									mov dword [rsp + frame.msg + wabi.InputEvent.flags], 0
+									mov ecx, [rbx + Win32CsdState.width]
+									mov [rsp + frame.msg + wabi.InputEvent.a], ecx
+									mov ecx, [rbx + Win32CsdState.height]
+									mov [rsp + frame.msg + wabi.InputEvent.b], ecx
+									mov [rsp + frame.msg + wabi.InputEvent.c], eax
+									mov dword [rsp + frame.msg + wabi.InputEvent.d], 0
+									mov qword [rsp + frame.msg + wabi.InputEvent.time_ms], 0
+									mov rcx, r13
+									lea rdx, [rsp + frame.msg]
+									call evq_push
+								.pmp_ret_ok_x64:
 									xor eax, eax
 									jmp .pmp_done_x64
 								.pmp_closed_x64:
@@ -2509,6 +2904,37 @@ if_abi win64
 									subs w21, w21, 1
 									b.ne .pmp_lp_a64
 								.pmp_ok_a64:
+									// Poll GetDpiForWindow as fallback when host does not route WndProc WM_DPICHANGED
+									cbz x22, .pmp_ret_ok_a64
+									ldr x9, [x19, Win32CsdState.ext_procs]
+									cbz x9, .pmp_ret_ok_a64
+									ldr x9, [x9, Win32CsdExtProcs.get_dpi_for_window]
+									cbz x9, .pmp_ret_ok_a64
+									ldr x0, [x19, Win32CsdState.hwnd]
+									blr x9                                  // advise:contract cb_w32_1
+									cmp w0, 48
+									b.lo .pmp_ret_ok_a64
+									cmp w0, 960
+									b.hi .pmp_ret_ok_a64
+									bl dpi_to_scale_q8
+									ldr w9, [x19, Win32CsdState.backing_scale_q8]
+									cmp w0, w9
+									b.eq .pmp_ret_ok_a64
+									str w0, [x19, Win32CsdState.backing_scale_q8]
+									mov w9, wabi.EV_RESIZE
+									str w9, [sp, frame.msg + wabi.InputEvent.kind]
+									str wzr, [sp, frame.msg + wabi.InputEvent.flags]
+									ldr w9, [x19, Win32CsdState.width]
+									str w9, [sp, frame.msg + wabi.InputEvent.a]
+									ldr w9, [x19, Win32CsdState.height]
+									str w9, [sp, frame.msg + wabi.InputEvent.b]
+									str w0, [sp, frame.msg + wabi.InputEvent.c]
+									str wzr, [sp, frame.msg + wabi.InputEvent.d]
+									str xzr, [sp, frame.msg + wabi.InputEvent.time_ms]
+									mov x0, x22
+									add x1, sp, frame.msg
+									bl evq_push
+								.pmp_ret_ok_a64:
 									mov x0, 0
 									b .pmp_done_a64
 								.pmp_closed_a64:

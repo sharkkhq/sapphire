@@ -671,15 +671,26 @@ if_abi darwin
 											mov rsi, rax
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_2
+											movsd [rsp + frame.rect], xmm0
 											mov eax, 256
 											cvtsi2sd xmm1, rax
 											mulsd xmm0, xmm1
-											cvttsd2si eax, xmm0
+											cvtsd2si eax, xmm0
 											cmp eax, 64
 											jb .mo_sc_def_x64
 											cmp eax, 2048
 											ja .mo_sc_def_x64
 											mov [rbx + MacWindowState.backing_scale_q8], eax
+											cmp qword [rbx + MacWindowState.content_layer], 0
+											je .mo_sc_def_x64
+											lea rdi, [rel mac_sel_set_cscale]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, [rbx + MacWindowState.content_layer]
+											mov rsi, rax
+											movsd xmm0, [rsp + frame.rect]
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
 										.mo_sc_def_x64:
 											xor eax, eax
 											jmp .mo_pop_x64
@@ -1095,15 +1106,26 @@ if_abi darwin
 											mov x0, x23
 											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
 											blr x9                                          // advise:contract cb_dar_2
+											str d0, [sp, frame.rect]
 											mov w9, 256
 											ucvtf d1, w9
 											fmul d0, d0, d1
-											fcvtzu w9, d0
+											fcvtnu w9, d0
 											cmp w9, 64
 											b.lo .mo_sc_def_a64
 											cmp w9, 2048
 											b.hi .mo_sc_def_a64
 											str w9, [x19, MacWindowState.backing_scale_q8]
+											ldr x9, [x19, MacWindowState.content_layer]
+											cbz x9, .mo_sc_def_a64
+											adr x0, mac_sel_set_cscale
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											ldr x0, [x19, MacWindowState.content_layer]
+											ldr d0, [sp, frame.rect]
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
 										.mo_sc_def_a64:
 											mov x22, 0
 											b .mo_pop_a64
@@ -1656,11 +1678,12 @@ if_abi darwin
 										.mp_after_lp_x64:
 											test r12, r12
 											jz .mp_ok_x64
-											// Issue #124: Poll live [content_view bounds] via objc_msgSend_stret (if available)
+											xor r14d, r14d                                  // resized / scale-changed flag
+											// Poll live [content_view bounds] in AppKit points via objc_msgSend_stret (if available)
 											cmp qword [rbx + MacWindowState.content_view], 0
-											je .mp_chk_focus_x64
+											je .mp_chk_scale_x64
 											cmp qword [r13 + dar.DarwinProcs.objc_msg_send_stret], 0
-											je .mp_chk_focus_x64
+											je .mp_chk_scale_x64
 											lea rdi, [rel mac_sel_bounds]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
@@ -1674,17 +1697,20 @@ if_abi darwin
 											movsd xmm1, [rsp + frame.rect + dar.CGRect.height]
 											cvttsd2si ecx, xmm1
 											test eax, eax
-											jle .mp_chk_focus_x64
+											jle .mp_chk_scale_x64
 											test ecx, ecx
-											jle .mp_chk_focus_x64
+											jle .mp_chk_scale_x64
 											cmp eax, [rbx + MacWindowState.width]
-											jne .mp_do_res_x64
+											jne .mp_upd_sz_x64
 											cmp ecx, [rbx + MacWindowState.height]
-											je .mp_chk_focus_x64
-										.mp_do_res_x64:
+											je .mp_chk_scale_x64
+										.mp_upd_sz_x64:
 											mov [rbx + MacWindowState.width], eax
 											mov [rbx + MacWindowState.height], ecx
-											// Refresh [ns_win backingScaleFactor]
+											mov r14d, 1
+
+										.mp_chk_scale_x64:
+											// Always poll [ns_win backingScaleFactor] so scale-only display moves emit EV_RESIZE
 											lea rdi, [rel mac_sel_backing_scale]
 											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
 											call rax                                        // advise:contract cb_dar_1
@@ -1692,16 +1718,33 @@ if_abi darwin
 											mov rsi, rax
 											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
 											call rax                                        // advise:contract cb_dar_2
+											movsd [rsp + frame.rect], xmm0
 											mov eax, 256
 											cvtsi2sd xmm1, rax
 											mulsd xmm0, xmm1
-											cvttsd2si eax, xmm0
+											cvtsd2si eax, xmm0
 											cmp eax, 64
-											jb .mp_res_push_x64
+											jb .mp_chk_emit_res_x64
 											cmp eax, 2048
-											ja .mp_res_push_x64
+											ja .mp_chk_emit_res_x64
+											cmp eax, [rbx + MacWindowState.backing_scale_q8]
+											je .mp_chk_emit_res_x64
 											mov [rbx + MacWindowState.backing_scale_q8], eax
-										.mp_res_push_x64:
+											mov r14d, 1
+											cmp qword [rbx + MacWindowState.content_layer], 0
+											je .mp_chk_emit_res_x64
+											lea rdi, [rel mac_sel_set_cscale]
+											mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+											call rax                                        // advise:contract cb_dar_1
+											mov rdi, [rbx + MacWindowState.content_layer]
+											mov rsi, rax
+											movsd xmm0, [rsp + frame.rect]
+											mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+											call rax                                        // advise:contract cb_dar_2
+
+										.mp_chk_emit_res_x64:
+											test r14d, r14d
+											jz .mp_chk_focus_x64
 											mov dword [rsp + frame.ev + wabi.InputEvent.kind], wabi.EV_RESIZE
 											mov dword [rsp + frame.ev + wabi.InputEvent.flags], 0
 											mov eax, [rbx + MacWindowState.width]
@@ -1787,7 +1830,7 @@ if_abi darwin
 										end
 										ret
 									elseif_arch aarch64
-										frame save x30, x19, x20, x21, x22, x23, x24, locals(pool: u64, ev_type: u32, ev: u8[32]), align 16
+										frame save x30, x19, x20, x21, x22, x23, x24, locals(pool: u64, ev_type: u32, ev: u8[32], scale_f64: u64), align 16
 											mov x19, x0                                     // mac_win
 											mov x20, x1                                     // evq
 											mov x0, wabi.WIN_EINVAL
@@ -2246,9 +2289,10 @@ if_abi darwin
 
 										.mp_after_lp_a64:
 											cbz x20, .mp_ok_a64
-											// Issue #124: Poll live [content_view bounds] -> HFA CGRect in d0..d3 (d2=w, d3=h)
+											mov w23, 0                                      // resized / scale-changed flag
+											// Poll live [content_view bounds] in AppKit points -> HFA CGRect in d0..d3 (d2=w, d3=h)
 											ldr x9, [x19, MacWindowState.content_view]
-											cbz x9, .mp_chk_focus_a64
+											cbz x9, .mp_chk_scale_a64
 											adr x0, mac_sel_bounds
 											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
 											blr x9                                          // advise:contract cb_dar_1
@@ -2259,18 +2303,22 @@ if_abi darwin
 											fcvtzs w9, d2
 											fcvtzs w10, d3
 											cmp w9, 0
-											b.le .mp_chk_focus_a64
+											b.le .mp_chk_scale_a64
 											cmp w10, 0
-											b.le .mp_chk_focus_a64
+											b.le .mp_chk_scale_a64
 											ldr w11, [x19, MacWindowState.width]
 											cmp w9, w11
-											b.ne .mp_do_res_a64
+											b.ne .mp_upd_sz_a64
 											ldr w11, [x19, MacWindowState.height]
 											cmp w10, w11
-											b.eq .mp_chk_focus_a64
-										.mp_do_res_a64:
+											b.eq .mp_chk_scale_a64
+										.mp_upd_sz_a64:
 											str w9, [x19, MacWindowState.width]
 											str w10, [x19, MacWindowState.height]
+											mov w23, 1
+
+										.mp_chk_scale_a64:
+											// Always poll [ns_win backingScaleFactor] so scale-only display moves emit EV_RESIZE
 											adr x0, mac_sel_backing_scale
 											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
 											blr x9                                          // advise:contract cb_dar_1
@@ -2278,16 +2326,33 @@ if_abi darwin
 											ldr x0, [x19, MacWindowState.ns_win]
 											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
 											blr x9                                          // advise:contract cb_dar_2
+											str d0, [sp, frame.scale_f64]
 											mov w9, 256
 											ucvtf d1, w9
 											fmul d0, d0, d1
-											fcvtzu w9, d0
+											fcvtnu w9, d0
 											cmp w9, 64
-											b.lo .mp_res_push_a64
+											b.lo .mp_chk_emit_res_a64
 											cmp w9, 2048
-											b.hi .mp_res_push_a64
+											b.hi .mp_chk_emit_res_a64
+											ldr w10, [x19, MacWindowState.backing_scale_q8]
+											cmp w9, w10
+											b.eq .mp_chk_emit_res_a64
 											str w9, [x19, MacWindowState.backing_scale_q8]
-										.mp_res_push_a64:
+											mov w23, 1
+											ldr x9, [x19, MacWindowState.content_layer]
+											cbz x9, .mp_chk_emit_res_a64
+											adr x0, mac_sel_set_cscale
+											ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+											blr x9                                          // advise:contract cb_dar_1
+											mov x1, x0
+											ldr x0, [x19, MacWindowState.content_layer]
+											ldr d0, [sp, frame.scale_f64]
+											ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+											blr x9                                          // advise:contract cb_dar_2
+
+										.mp_chk_emit_res_a64:
+											cbz w23, .mp_chk_focus_a64
 											mov w9, wabi.EV_RESIZE
 											str w9, [sp, frame.ev + wabi.InputEvent.kind]
 											str wzr, [sp, frame.ev + wabi.InputEvent.flags]
@@ -4834,6 +4899,7 @@ if_abi darwin
 								mac_sel_set:           byte "set", 0
 								mac_sel_bounds:        byte "bounds", 0
 								mac_sel_backing_scale: byte "backingScaleFactor", 0
+								mac_sel_set_cscale:    byte "setContentsScale:", 0
 								mac_sel_loc_in_win:    byte "locationInWindow", 0
 								mac_sel_btn_num:       byte "buttonNumber", 0
 								mac_sel_delta_x:       byte "deltaX", 0
