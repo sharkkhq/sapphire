@@ -418,12 +418,12 @@ contract cb_export_dmabuf
 		end
 
 	// sync_window(sc: arg0, win: arg1) -> 1 if resized, 0 if unchanged, < 0 on error
-	// Syncs Swapchain dimensions to (win.client_w, max(1, win.client_h - sc.chrome_h)).
+	// Swapchain and chrome_h are backing pixels; AppKit reports client dimensions in points.
 	sync_window:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, align 16
+			frame save abi.lr, abi.s0, abi.s1, align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -432,8 +432,26 @@ contract cb_export_dmabuf
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				t0:32 = mem32[a1 + wabi.Window.client_w]
-				t1:32 = mem32[a1 + wabi.Window.client_h]
+				let chain @ abi.s0, window @ abi.s1
+				chain := a0
+				window := a1
+				t0:32 = mem32[window + wabi.Window.backend_id]
+				if t0:32 == wabi.WIN_BACKEND_MACOS then
+					a0 := window
+					invoke oswin.backing_scale
+					t0:32 = mem32[window + wabi.Window.client_w]
+					t1:32 = mem32[window + wabi.Window.client_h]
+					t0 *= r0
+					t1 *= r0
+					t0 += 128
+					t1 += 128
+					t0 >>= 8
+					t1 >>= 8
+					a0 := chain
+				else
+					t0:32 = mem32[window + wabi.Window.client_w]
+					t1:32 = mem32[window + wabi.Window.client_h]
+				end
 				if t0:32 == 0 then
 					r0 = 0
 					goto .done

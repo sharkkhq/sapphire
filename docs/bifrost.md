@@ -28,6 +28,8 @@ The middle column names usable Bifrost paths, including opt-in modules. The last
 
 Start with [the scene demo](../examples/gpu/bifrost_three_demo.hydro). `RendererSetup` borrows the supplied window, storage and programs. Keep it at a stable address through `:close()`. The host emits `ergo_setup.runtime`. Offscreen rendering needs no window or presenter.
 
+`window_present.sync_window` tracks backing pixels, including Retina scale-only moves. `chrome_h` is also in backing pixels. Resync after pumping the window and before acquiring a new frame; do not multiply Linux or Win32 client dimensions by the [display scale](window-vm-hydro.md#display-scale) again.
+
 ### Authoring a material
 
 Declare `export shader vertex` and `export shader fragment` with a shared varying type. See [basic_vs/basic_fs](../std/bifrost/shaders.hydro) for the minimal pair and [the shader specification](portable-gpu-shaders.md) for target metadata. Compile the Hydro module with `./hydro compile --reproducible my.hydro -o my.asm`. Emitting a stage is explicit; importing the module alone emits no code.
