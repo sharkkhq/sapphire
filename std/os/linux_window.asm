@@ -7,6 +7,7 @@
 // Exposes both legacy framebuffer/DMA-BUF APIs and the unified desktop facade (config, state,
 // ordered InputEvent FIFO, EWMH/xdg-shell ops, ARGB32 transparency, blur, keymap fd).
 // Caller-owned LinuxWindow & wl.LinuxInput (288B, layout-compatible with WinInput).
+// Initial width/height reflect backend backing dimensions, including opted-in X11 Xft.dpi scaling.
 // All routines are contract-verified by sapphire check/advise --contracts on both sysv_x64 and aapcs64.
 
 module_version 1, 0, 0
@@ -505,6 +506,10 @@ open_backend:
 			if rv == 0 then
 				t0 = LINUX_WIN_X11
 				mem32[win + LinuxWindow.backend] = t0:32
+				t0 = mem32[win + LinuxWindow.storage + x11c.X11Window.width]
+				mem32[win + LinuxWindow.width] = t0:32
+				t0 = mem32[win + LinuxWindow.storage + x11c.X11Window.height]
+				mem32[win + LinuxWindow.height] = t0:32
 				rv = 0
 			end
 
@@ -608,6 +613,10 @@ open_fd:
 					if rv == 0 then
 						t0 = LINUX_WIN_X11
 						mem32[win + LinuxWindow.backend] = t0:32
+						t0 = mem32[win + LinuxWindow.storage + x11c.X11Window.width]
+						mem32[win + LinuxWindow.width] = t0:32
+						t0 = mem32[win + LinuxWindow.storage + x11c.X11Window.height]
+						mem32[win + LinuxWindow.height] = t0:32
 						rv = 0
 					end
 				else

@@ -148,6 +148,30 @@ _start:
     je test_x11
     cmp al, 'a'
     je test_xauth
+    cmp al, 'd'
+    je test_x11_size
+    cmp al, 'p'
+    je test_x11_size
+    cmp al, 'n'
+    je test_x11_size
+    cmp al, 'e'
+    je test_x11_size
+    cmp al, 'b'
+    je test_x11_size
+    cmp al, 'f'
+    je test_x11_size
+    cmp al, 's'
+    je test_x11_size
+    cmp al, 'z'
+    je test_x11_size
+    cmp al, 'v'
+    je test_x11_size
+    cmp al, 'q'
+    je test_x11_size
+    cmp al, 'o'
+    je test_x11_size
+    cmp al, 'j'
+    je test_x11_size
     mov edi, 3
     call die
 
@@ -637,6 +661,91 @@ test_x11:
     xor edi, edi
     call die
 
+// ---- Focused X11 host DPI and logical initial dimensions ----
+test_x11_size:
+    movzx eax, byte [r14]
+    mov dword [rel g_size_mode], eax
+    mov esi, wl.WIN_CFG_LOGICAL_SIZE
+    cmp al, 'p'
+    jne .size_cfg
+    xor esi, esi
+.size_cfg:
+    lea rdi, [rel g_win]
+    call lwin.set_config
+    lea r10, [rel g_inp]
+    sub rsp, 8
+    push r10
+    lea rdi, [rel g_win]
+    mov esi, lwin.LINUX_WIN_X11
+    mov edx, 3
+    mov ecx, 320
+    mov r8d, 240
+    lea r9, [rel s_x11_title]
+    call lwin.open_fd
+    add rsp, 16
+    test rax, rax
+    jnz .size_bad
+    lea rdi, [rel g_win + lwin.LinuxWindow.storage]
+    call x11c.scale_q8
+    mov edx, 256
+    mov ecx, 320
+    mov r8d, 240
+    mov r9d, dword [rel g_size_mode]
+    cmp r9d, 'd'
+    je .size_144
+    cmp r9d, 'p'
+    je .size_144
+    cmp r9d, 'e'
+    je .size_120
+    cmp r9d, 'z'
+    je .size_120
+    cmp r9d, 'j'
+    je .size_120
+    cmp r9d, 'f'
+    je .size_fraction
+    cmp r9d, 's'
+    jne .size_expect
+    mov edx, 321
+    mov ecx, 401
+    mov r8d, 301
+    jmp .size_expect
+.size_fraction:
+    mov edx, 386
+    mov ecx, 483
+    mov r8d, 362
+    jmp .size_expect
+.size_120:
+    mov edx, 320
+    mov ecx, 400
+    mov r8d, 300
+    jmp .size_expect
+.size_144:
+    mov edx, 384
+    cmp r9d, 'p'
+    je .size_expect
+    mov ecx, 480
+    mov r8d, 360
+.size_expect:
+    cmp eax, edx
+    jne .size_bad
+    cmp dword [rel g_win + lwin.LinuxWindow.width], ecx
+    jne .size_bad
+    cmp dword [rel g_win + lwin.LinuxWindow.height], r8d
+    jne .size_bad
+    cmp dword [rel g_win + lwin.LinuxWindow.storage + x11c.X11Window.width], ecx
+    jne .size_bad
+    cmp dword [rel g_win + lwin.LinuxWindow.storage + x11c.X11Window.height], r8d
+    jne .size_bad
+    cmp dword [rel g_inp + wl.LinuxInput.client_w], ecx
+    jne .size_bad
+    cmp dword [rel g_inp + wl.LinuxInput.client_h], r8d
+    jne .size_bad
+    xor edi, edi
+    call die
+.size_bad:
+    mov edi, 51
+    call die
+
 // ---- Xauthority > 8 KiB Streaming Test ----
 test_xauth:
     mov rdi, r13                    // envp
@@ -713,6 +822,30 @@ _start:
     b.eq test_x11
     cmp w0, 'a'
     b.eq test_xauth
+    cmp w0, 'd'
+    b.eq test_x11_size
+    cmp w0, 'p'
+    b.eq test_x11_size
+    cmp w0, 'n'
+    b.eq test_x11_size
+    cmp w0, 'e'
+    b.eq test_x11_size
+    cmp w0, 'b'
+    b.eq test_x11_size
+    cmp w0, 'f'
+    b.eq test_x11_size
+    cmp w0, 's'
+    b.eq test_x11_size
+    cmp w0, 'z'
+    b.eq test_x11_size
+    cmp w0, 'v'
+    b.eq test_x11_size
+    cmp w0, 'q'
+    b.eq test_x11_size
+    cmp w0, 'o'
+    b.eq test_x11_size
+    cmp w0, 'j'
+    b.eq test_x11_size
     mov w0, 3
     b die
 
@@ -1206,6 +1339,98 @@ test_x11:
     mov w0, 0
     b die
 
+// ---- Focused X11 host DPI and logical initial dimensions ----
+test_x11_size:
+    ldrb w0, [x20]
+    addr x9, g_size_mode
+    str w0, [x9]
+    mov w1, wl.WIN_CFG_LOGICAL_SIZE
+    cmp w0, 'p'
+    b.ne .size_cfg
+    mov w1, 0
+.size_cfg:
+    addr x0, g_win
+    bl lwin.set_config
+    addr x0, g_win
+    mov w1, lwin.LINUX_WIN_X11
+    mov w2, 3
+    mov w3, 320
+    mov w4, 240
+    addr x5, s_x11_title
+    addr x6, g_inp
+    bl lwin.open_fd
+    cbnz x0, .size_bad
+    addr x0, g_win
+    add x0, x0, lwin.LinuxWindow.storage
+    bl x11c.scale_q8
+    mov w2, 256
+    mov w3, 320
+    mov w4, 240
+    addr x9, g_size_mode
+    ldr w5, [x9]
+    cmp w5, 'd'
+    b.eq .size_144
+    cmp w5, 'p'
+    b.eq .size_144
+    cmp w5, 'e'
+    b.eq .size_120
+    cmp w5, 'z'
+    b.eq .size_120
+    cmp w5, 'j'
+    b.eq .size_120
+    cmp w5, 'f'
+    b.eq .size_fraction
+    cmp w5, 's'
+    b.ne .size_expect
+    mov w2, 321
+    mov w3, 401
+    mov w4, 301
+    b .size_expect
+.size_fraction:
+    mov w2, 386
+    mov w3, 483
+    mov w4, 362
+    b .size_expect
+.size_120:
+    mov w2, 320
+    mov w3, 400
+    mov w4, 300
+    b .size_expect
+.size_144:
+    mov w2, 384
+    cmp w5, 'p'
+    b.eq .size_expect
+    mov w3, 480
+    mov w4, 360
+.size_expect:
+    cmp w0, w2
+    b.ne .size_bad
+    addr x9, g_win
+    ldr w10, [x9, lwin.LinuxWindow.width]
+    cmp w10, w3
+    b.ne .size_bad
+    ldr w10, [x9, lwin.LinuxWindow.height]
+    cmp w10, w4
+    b.ne .size_bad
+    ldr w10, [x9, lwin.LinuxWindow.storage + x11c.X11Window.width]
+    cmp w10, w3
+    b.ne .size_bad
+    ldr w10, [x9, lwin.LinuxWindow.storage + x11c.X11Window.height]
+    cmp w10, w4
+    b.ne .size_bad
+    addr x9, g_inp
+    ldr w10, [x9, wl.LinuxInput.client_w]
+    cmp w10, w3
+    b.ne .size_bad
+    ldr w10, [x9, wl.LinuxInput.client_h]
+    cmp w10, w4
+    b.ne .size_bad
+    mov w0, 0
+    b die
+.size_bad:
+    mov w0, 51
+    b die
+
 // ---- Xauthority > 8 KiB Streaming Test ----
 test_xauth:
     mov x0, x21                     // envp
@@ -1239,6 +1464,7 @@ region bss, address=rw_start
     g_km_sz:   reserve u64, align=8
     g_km_buf:  reserve u8[32], align=8
     g_cookie:  reserve u8[32], align=8
+    g_size_mode: reserve u32, align=8
     g_pixels:  reserve u8[640 * 480 * 4], align=16
     mem_end:
 end
@@ -1589,6 +1815,77 @@ def build_x11_setup_reply():
     hdr = struct.pack("<BBHHH", 1, 0, 11, 0, len(body) // 4)
     return hdr + body
 
+def x11_property_reply(seq, value, after=0, fmt=8, typ=31):
+    if value is None:
+        return struct.pack("<BBHIIII12x", 1, 0, seq, 0, 0, 0, 0)
+    padded = (len(value) + 3) & ~3
+    items = len(value) if fmt == 8 else (padded // (fmt // 8))
+    return struct.pack("<BBHIIII12x", 1, fmt, seq, padded // 4, typ, after, items) + value + b"\0" * (padded - len(value))
+
+def x11_read_property(srv, seq, payload, value, after=0, fmt=8, typ=31, events=False):
+    window, prop, req_type, offset, length = struct.unpack_from("<IIIII", payload)
+    assert (window, prop, req_type, length) == (0x100, 23, 31, 3072), (window, prop, req_type, length)
+    if events:
+        srv.sendall(bytes([12]) + bytes(31) + bytes([0x80 | 28]) + bytes(31))
+    reply = x11_property_reply(seq, value, after, fmt, typ)
+    srv.sendall(reply[:7])
+    srv.sendall(reply[7:32])
+    if len(reply) > 32:
+        srv.sendall(reply[32:35])
+        srv.sendall(reply[35:])
+    return offset
+
+def x11_chunk(prefix, suffix):
+    return prefix + b"!" + b"x" * (12288 - len(prefix) - len(suffix) - 2) + b"\n" + suffix
+
+def run_x11_size_test(label, cmd, mode):
+    values = {"d": b"! Xft.dpi: 96\nXft.dpi: 96\n  Xft.dpi:\t 144\n", "p": b"Xft.dpi: 144", "n": None, "e": b"Xft.dpi: 120\n", "b": b"Xft.dpi: 144junk\nXft.dpi: 0\nXft.dpi: 999999999\n", "f": b"Xft.dpi: 144.75\0", "s": [x11_chunk(b"Xft.dpi: 96\n", b"Xft"), x11_chunk(b".dpi:\t 144.75\n", b"Xft.dpi: 120."), b"5\0"], "z": b"Xft.dpi: 120\0", "v": b"Xft.dpi: 144\n", "q": b"Xft.dpi: 144\n", "o": b"Xft.dpi: 144\n" + b"!" + b"x" * 12320, "j": b"Xft.dpi: +120.\0Xft.dpi: 144junk\nXft.dpi: 960.00001\nXft.dpi: 47.9\n"}
+    dims = {"d": (480, 360), "p": (320, 240), "n": (320, 240), "e": (400, 300), "b": (320, 240), "f": (483, 362), "s": (401, 301), "z": (400, 300), "v": (320, 240), "q": (320, 240), "o": (320, 240), "j": (400, 300)}
+    srv, cli = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    proc = spawn_with_fd3(cmd + [mode], cli)
+    cli.close()
+    try:
+        assert recv_exact(srv, 12)[0:1] == b"l"
+        srv.sendall(build_x11_setup_reply())
+        seq, atoms, got_property, got_size = 0, {}, False, False
+        chunks = values[mode] if mode == "s" else [values[mode]]
+        chunk = 0
+        while True:
+            try:
+                op, data1, dwords = struct.unpack("<BBH", recv_exact(srv, 4))
+            except AssertionError:
+                raise AssertionError((label, mode, chunk, proc.poll()))
+            payload = recv_exact(srv, dwords * 4 - 4)
+            seq += 1
+            if op == 20:
+                assert not got_size and chunk < len(chunks), (label, mode, chunk)
+                after = sum(map(len, chunks[chunk+1:]))
+                fmt, typ = (32, 31) if mode == "v" else ((8, 4) if mode in ("q", "o") else (8, 31))
+                offset = x11_read_property(srv, seq, payload, chunks[chunk], after, fmt, typ, events=(mode in ("d", "s")))
+                assert offset == (3072 * chunk), (label, mode, offset, chunk)
+                chunk += 1
+                got_property = chunk == len(chunks)
+            elif op == 1:
+                assert got_property
+                assert struct.unpack_from("<HH", payload, 12) == dims[mode], (label, mode, payload)
+                got_size = True
+            elif op == 16:
+                nlen = struct.unpack_from("<H", payload)[0]
+                name = payload[4:4+nlen]
+                atom = atoms.setdefault(name, 100 + len(atoms))
+                srv.sendall(struct.pack("<BBHII20x", 1, 0, seq, 0, atom))
+            elif op == 8:
+                break
+        assert got_property and got_size, (label, mode, chunk)
+        rc = proc.wait(timeout=5)
+        assert rc == 0, f"{label}: X11 DPI mode {mode} exited {rc}"
+        print(f"PASS [{label}]: X11 DPI mode {mode}.")
+    finally:
+        srv.close()
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
 def run_x11_test(label, cmd):
     srv, cli = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
     proc = spawn_with_fd3(cmd + ["x11"], cli)
@@ -1616,6 +1913,8 @@ def run_x11_test(label, cmd):
                 cid, win, vis = struct.unpack_from("<III", payload, 0)
                 assert data1 == 0 and win == 0x100 and vis == 0x42, f"{label}: bad CreateColormap"
                 saw_cmap = True
+            elif op == 20:  # GetProperty RESOURCE_MANAGER
+                x11_read_property(srv, seq, payload, None)
             elif op == 1:  # CreateWindow
                 wid, parent = struct.unpack_from("<II", payload, 0)
                 vis, vmask = struct.unpack_from("<II", payload, 20)
@@ -1748,20 +2047,24 @@ ran_any = False
 if arch in ("aarch64", "arm64"):
     run_wayland_test("aapcs64-native", [BIN_A64])
     run_x11_test("aapcs64-native", [BIN_A64])
+    for mode in "dpnebfszvqoj": run_x11_size_test("aapcs64-native", [BIN_A64], mode)
     run_xauth_test("aapcs64-native", [BIN_A64])
     ran_any = True
     if QEMU_X64 and os.path.exists(QEMU_X64):
         run_wayland_test("sysv_x64-qemu", [QEMU_X64, BIN_X64])
         run_x11_test("sysv_x64-qemu", [QEMU_X64, BIN_X64])
+        for mode in "dpnebfszvqoj": run_x11_size_test("sysv_x64-qemu", [QEMU_X64, BIN_X64], mode)
         run_xauth_test("sysv_x64-qemu", [QEMU_X64, BIN_X64])
 elif arch in ("x86_64", "amd64"):
     run_wayland_test("sysv_x64-native", [BIN_X64])
     run_x11_test("sysv_x64-native", [BIN_X64])
+    for mode in "dpnebfszvqoj": run_x11_size_test("sysv_x64-native", [BIN_X64], mode)
     run_xauth_test("sysv_x64-native", [BIN_X64])
     ran_any = True
     if QEMU_A64 and os.path.exists(QEMU_A64):
         run_wayland_test("aapcs64-qemu", [QEMU_A64, BIN_A64])
         run_x11_test("aapcs64-qemu", [QEMU_A64, BIN_A64])
+        for mode in "dpnebfszvqoj": run_x11_size_test("aapcs64-qemu", [QEMU_A64, BIN_A64], mode)
         run_xauth_test("aapcs64-qemu", [QEMU_A64, BIN_A64])
     else:
         print("INFO: qemu-aarch64 not installed; aapcs64 verified via dual-arch build + contract proofs.")

@@ -5,6 +5,7 @@
 // Speaks raw AF_UNIX X11 binary wire protocol (/tmp/.X11-unix/X<N> + streaming MIT-MAGIC-COOKIE-1 .Xauthority),
 // 32-bit TrueColor ARGB visual discovery + CreateColormap, CreateWindow, CreateGC, WM_NAME/WM_CLASS/WM_DELETE_WINDOW,
 // EWMH/Motif/KDE desktop ops (CSD, blur, move/resize/minimize/maximize/fullscreen), GetKeyboardMapping,
+// root RESOURCE_MANAGER Xft.dpi detection (96 DPI = 1x) and opt-in logical initial sizing,
 // tiled PutImage ZPixmap (XRGB32/ARGB32/RGBA32 at any width), and ordered 64-entry InputEvent FIFO.
 // All routines are contract-verified by sapphire check/advise --contracts on both sysv_x64 and aapcs64.
 
@@ -30,8 +31,8 @@ struct X11Window
 	wm_proto:                u32            // +24  WM_PROTOCOLS atom
 	wm_delete:               u32            // +28  WM_DELETE_WINDOW atom
 	input_ptr:               u64            // +32  pointer to caller-owned wl.LinuxInput (nullable)
-	width:                   u32            // +40
-	height:                  u32            // +44
+	width:                   u32            // +40  backing pixels (scaled at open only when opted in)
+	height:                  u32            // +44  backing pixels (same units as width)
 	seq:                     u32            // +48  request sequence counter
 	rx_len:                  u32            // +52  buffered unread event bytes (0..31)
 	app_id_ptr:              u64            // +56  optional cstr WM_CLASS (set via set_app_id before open; default "sapphire")
@@ -199,6 +200,22 @@ contract load_xauth
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 2432
+	stack_net 0
+end
+
+contract _x11_parse_dpi
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 32
+	stack_net 0
+end
+
+contract _x11_resource_dpi
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
 	stack_net 0
 end
 
@@ -1314,6 +1331,405 @@ load_xauth:
 		ret
 	end
 
+// Streaming parser state: phase (0 key, 1 colon, 2 value, 3 integer, 4 fraction, 5 skip, 6 trailing space),
+// key index, integer, fraction, fraction digits, extra, scale.
+struct _X11DpiState
+	phase: u32
+	key: u32
+	value: u32
+	frac: u32
+	digits: u32
+	extra: u32
+	scale: u32
+end
+
+// _x11_parse_dpi(arg0=bytes, arg1=len, arg2=state) -> ret0=Q24.8 scale (256 default)
+// Xft.dpi is decimal DPI (96 = 1x); accept 48..960 and retain the last valid line.
+align 16
+_x11_parse_dpi:
+	do
+		let src @ abi.arg0, len @ abi.arg1, state @ abi.arg2, key @ abi.arg3
+		let phase @ abi.arg4, val @ abi.arg5, c @ abi.t0, tmp @ abi.t1, rv @ abi.ret0
+		let saved @ abi.s0, pos @ abi.s1, buf @ abi.s2
+		frame save abi.s0, abi.s1, abi.s2, align 16
+			saved = state
+			buf = src
+			pos = 0
+			phase = mem32[saved + _X11DpiState.phase]
+			key = mem32[saved + _X11DpiState.key]
+			val = mem32[saved + _X11DpiState.value]
+			while pos <u len do
+				c = mem8[buf + pos]
+				pos += 1
+				if c:32 == 10 then
+					goto .end_line
+				end
+				if c:32 == 13 then
+					goto .end_line
+				end
+				if c:32 == 0 then
+					goto .end_line
+				end
+				if phase:32 == 5 then
+					goto .next
+				end
+				if c:32 == '!' then
+					goto .comment
+				end
+				if c:32 == '#' then
+					goto .comment
+				end
+				if c:32 == ' ' then
+					goto .space
+				end
+				if c:32 == 9 then
+					goto .space
+				end
+				if phase:32 == 6 then
+					goto .skip
+				end
+				if phase:32 == 0 then
+					addr.near @tmp, _x11_s_xft_dpi
+					tmp = mem8[tmp + key]
+					if c:32 ~= tmp:32 then
+						goto .skip
+					end
+					key += 1
+					if key:32 == 7 then
+						phase = 1
+					end
+					goto .next
+				end
+				if phase:32 == 1 then
+					if c:32 ~= ':' then
+						goto .skip
+					end
+					phase = 2
+					goto .next
+				end
+				if phase:32 == 2 then
+					// Key index 8 marks a leading plus; only one is allowed.
+					if c:32 == '+' then
+						if key:32 ~= 7 then
+							goto .skip
+						end
+						key = 8
+						goto .next
+					end
+					if c:32 <u '0' then
+						goto .skip
+					end
+					if c:32 >u '9' then
+						goto .skip
+					end
+					phase = 3
+				end
+				if phase:32 == 3 then
+					if c:32 == '.' then
+						phase = 4
+						goto .next
+					end
+				end
+				if c:32 <u '0' then
+					goto .skip
+				end
+				if c:32 >u '9' then
+					goto .skip
+				end
+				c:32 -= '0'
+				if phase:32 == 3 then
+					if val:32 >u 96 then
+						goto .skip
+					end
+					tmp = val
+					tmp:32 <<= 3
+					val:32 <<= 1
+					val:32 += tmp:32
+					val:32 += c:32
+					if val:32 >u 960 then
+						goto .skip
+					end
+				else
+					tmp = mem32[saved + _X11DpiState.digits]
+					if tmp:32 <u 4 then
+						tmp += 1
+						mem32[saved + _X11DpiState.digits] = tmp:32
+						tmp = mem32[saved + _X11DpiState.frac]
+						key = tmp
+						key:32 <<= 3
+						tmp:32 <<= 1
+						tmp:32 += key:32
+						tmp:32 += c:32
+						mem32[saved + _X11DpiState.frac] = tmp:32
+						key = 7
+					else
+						if c:32 ~= 0 then
+							mem32[saved + _X11DpiState.extra] = c:32
+						end
+					end
+				end
+				goto .next
+				.space:
+				if phase:32 == 0 then
+					if key:32 ~= 0 then
+						goto .skip
+					end
+					goto .next
+				end
+				if phase:32 == 2 then
+					if key:32 == 8 then
+						goto .skip
+					end
+				end
+				if phase:32 == 3 then
+					phase = 6
+					goto .next
+				end
+				if phase:32 == 4 then
+					phase = 6
+				end
+				goto .next
+				.comment:
+				goto .end_value
+				.end_line:
+				if phase:32 == 5 then
+					goto .reset
+				end
+				.end_value:
+				if phase:32 <u 3 then
+					goto .skip
+				end
+				if val:32 <u 48 then
+					goto .skip
+				end
+				if val:32 == 960 then
+					tmp = mem32[saved + _X11DpiState.frac]
+					if tmp:32 ~= 0 then
+						goto .skip
+					end
+					tmp = mem32[saved + _X11DpiState.extra]
+					if tmp:32 ~= 0 then
+						goto .skip
+					end
+				end
+				// value * 8/3, rounded to Q24.8; four fractional decimal digits suffice.
+				rv = val
+				key = 10000
+				rv:32 *= key:32
+				tmp = mem32[saved + _X11DpiState.frac]
+				key = mem32[saved + _X11DpiState.digits]
+				while key:32 <u 4 do
+					if key:32 == 0 then
+						break
+					end
+					phase = tmp
+					phase:32 <<= 3
+					tmp:32 <<= 1
+					tmp:32 += phase:32
+					key += 1
+				end
+				rv:32 += tmp:32
+				rv:32 <<= 3
+				key = 15000
+				rv:32 += key:32
+				if_arch x86_64
+					xor edx, edx
+					mov @tmp, 30000
+					div @tmp:32
+				elseif_arch aarch64
+					mov @tmp, 30000
+					udiv @rv:32, @rv:32, @tmp:32
+				end
+				mem32[saved + _X11DpiState.scale] = rv:32
+				key = 7
+				if c:32 == '!' then
+					goto .skip
+				end
+				if c:32 == '#' then
+					goto .skip
+				end
+				goto .reset
+				.skip:
+				phase = 5
+				if c:32 == 10 then
+					goto .reset
+				end
+				if c:32 == 13 then
+					goto .reset
+				end
+				if c:32 == 0 then
+					goto .reset
+				end
+				goto .next
+				.reset:
+				phase = 0
+				key = 0
+				val = 0
+				tmp = 0
+				mem32[saved + _X11DpiState.frac] = tmp:32
+				mem32[saved + _X11DpiState.digits] = tmp:32
+				mem32[saved + _X11DpiState.extra] = tmp:32
+				.next:
+			end
+			mem32[saved + _X11DpiState.phase] = phase:32
+			mem32[saved + _X11DpiState.key] = key:32
+			mem32[saved + _X11DpiState.value] = val:32
+			rv = mem32[saved + _X11DpiState.scale]
+		end
+		ret
+	end
+
+// _x11_resource_dpi(arg0=fd, arg1=root_window, arg2=strip_buf) -> ret0=Q24.8 scale
+// GetProperty RESOURCE_MANAGER (predefined atom 23), STRING, in 12288-byte chunks.
+// The setup reply is no longer needed and strip_buf can safely hold the property.
+align 16
+_x11_resource_dpi:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let fd_s @ abi.s0, buf @ abi.s1, nbytes @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(req: u8[24], rx: u8[32], state: _X11DpiState, offset: u32, after: u32, items: u32, valid: u32, remaining: u32), align 16
+			fd_s:32 = a0:32
+			buf = a2
+			mem32[stack + frame.req + 4] = a1:32
+			addr_stack @a0, frame.state
+			a1 = _X11DpiState.SIZE
+			invoke mem.zero
+			t0 = 256
+			mem32[stack + frame.state + _X11DpiState.scale] = t0:32
+			t0 = 0
+			mem32[stack + frame.offset] = t0:32
+			t0 = 20
+			mem8[stack + frame.req] = t0:32
+			t0 = 0
+			mem8[stack + frame.req + 1] = t0:32
+			t0 = 6
+			mem16[stack + frame.req + 2] = t0:32
+			t0 = 23
+			mem32[stack + frame.req + 8] = t0:32
+			t0 = x11p.X11_ATOM_STRING
+			mem32[stack + frame.req + 12] = t0:32
+			t0 = 3072
+			mem32[stack + frame.req + 20] = t0:32
+			.request:
+			t0 = mem32[stack + frame.offset]
+			mem32[stack + frame.req + 16] = t0:32
+			a0:32 = fd_s:32
+			addr_stack @a1, frame.req
+			a2 = 24
+			invoke linux.write_all
+			if rv <s 0 then
+				goto .default
+			end
+			.reply:
+			a0:32 = fd_s:32
+			addr_stack @a1, frame.rx
+			a2 = 32
+			invoke read_exact
+			if rv ~= 0 then
+				goto .default
+			end
+			t0 = mem8[stack + frame.rx]
+			if t0:32 == 0 then
+				goto .default
+			end
+			if t0:32 ~= 1 then
+				goto .reply
+			end
+			t0 = 0
+			mem32[stack + frame.valid] = t0:32
+			t0 = mem8[stack + frame.rx + 1]
+			if t0:32 == 8 then
+				t0 = mem32[stack + frame.rx + 8]
+				if t0:32 == x11p.X11_ATOM_STRING then
+					t0 = 1
+					mem32[stack + frame.valid] = t0:32
+				end
+			end
+			nbytes = mem32[stack + frame.rx + 4]
+			t0 = mem32[stack + frame.rx + 12]
+			mem32[stack + frame.after] = t0:32
+			t0 = mem32[stack + frame.rx + 16]
+			mem32[stack + frame.items] = t0:32
+			if nbytes:32 >u 3072 then
+				nbytes = 3072
+			end
+			t0 = nbytes
+			t0:32 <<= 2
+			a0:32 = fd_s:32
+			a1 = buf
+			a2 = t0
+			if a2 ~= 0 then
+				invoke read_exact
+				if rv ~= 0 then
+					goto .default
+				end
+			end
+			// Drain even unexpected payloads before returning to the shared socket.
+			t0 = mem32[stack + frame.rx + 4]
+			if t0:32 >u nbytes:32 then
+				t0:32 -= nbytes:32
+				mem32[stack + frame.remaining] = t0:32
+				t1 = 0
+				mem32[stack + frame.after] = t1:32
+				while t0:32 ~= 0 do
+					if t0:32 >u 8 then
+						t1 = 8
+					else
+						t1 = t0
+					end
+					t0:32 -= t1:32
+					mem32[stack + frame.remaining] = t0:32
+					t1:32 <<= 2
+					a0:32 = fd_s:32
+					addr_stack @a1, frame.rx
+					a2 = t1
+					invoke read_exact
+					if rv ~= 0 then
+						goto .default
+					end
+					t0 = mem32[stack + frame.remaining]
+				end
+			end
+			t0 = mem32[stack + frame.valid]
+			if t0:32 == 0 then
+				goto .default
+			end
+			t0 = nbytes
+			t0:32 <<= 2
+			a1 = mem32[stack + frame.items]
+			if a1:32 >u t0:32 then
+				a1 = t0
+			end
+			a0 = buf
+			addr_stack @a2, frame.state
+			invoke _x11_parse_dpi
+			t0 = mem32[stack + frame.after]
+			if t0:32 == 0 then
+				goto .finish
+			end
+			if nbytes:32 == 0 then
+				goto .default
+			end
+			t0 = mem32[stack + frame.offset]
+			t0:32 += nbytes:32
+			mem32[stack + frame.offset] = t0:32
+			goto .request
+			.finish:
+			t0 = 0
+			mem8[buf] = t0:32
+			a0 = buf
+			a1 = 1
+			addr_stack @a2, frame.state
+			invoke _x11_parse_dpi
+			goto .done
+			.default:
+			rv = mem32[stack + frame.state + _X11DpiState.scale]
+			.done:
+		end
+		ret
+	end
+
 // _x11_handshake(arg0=X11Window*, arg1=title_cstr, arg2=cookie_ptr, arg3=cookie_len) -> ret0=0 ok / -err
 // Runs full X11 setup handshake, 32-bit visual scan, CreateColormap/CreateWindow/CreateGC,
 // WM_CLASS/WM_NAME, EWMH/Motif/KDE atoms, CSD/Blur properties, WM_PROTOCOLS, and MapWindow.
@@ -1508,6 +1924,55 @@ _x11_handshake:
 			end
 
 			.create_win:
+			// Host DPI is optional; default to 1x and never resize non-opted clients.
+			a0 = mem32[win + X11Window.fd]
+			a1 = mem32[win + X11Window.root_win]
+			a2 = setup
+			invoke _x11_resource_dpi
+			mem32[win + X11Window.scale_q8] = rv:32
+			t0 = mem32[win + X11Window.cfg_flags]
+			t0:32 &= wl.WIN_CFG_LOGICAL_SIZE
+			if t0:32 ~= 0 then
+				t0 = mem32[win + X11Window.scale_q8]
+				t1 = 16384
+				if w:32 >u t1:32 then
+					w = t1
+				end
+				if h:32 >u t1:32 then
+					h = t1
+				end
+				if_arch x86_64
+					imul @w, @t0
+					imul @h, @t0
+				else
+					mul @w, @w, @t0
+					mul @h, @h, @t0
+				end
+				w += 128
+				w >>= 8
+				h += 128
+				h >>= 8
+				if w >u t1 then
+					w = t1
+				end
+				if h >u t1 then
+					h = t1
+				end
+				if w == 0 then
+					w = 1
+				end
+				if h == 0 then
+					h = 1
+				end
+				mem32[win + X11Window.width] = w:32
+				mem32[win + X11Window.height] = h:32
+				t0 = mem64[win + X11Window.input_ptr]
+				if t0 ~= 0 then
+					mem32[t0 + wl.LinuxInput.client_w] = w:32
+					mem32[t0 + wl.LinuxInput.client_h] = h:32
+				end
+			end
+
 			// 4. CreateColormap (if alpha) + CreateWindow + CreateGC
 			t0 = mem32[win + X11Window.win_state]
 			t0:32 &= wl.WIN_STATE_ALPHA
@@ -3712,6 +4177,7 @@ _x11_s_net_fs:    byte "_NET_WM_STATE_FULLSCREEN", 0
 _x11_s_wm_chg:    byte "WM_CHANGE_STATE", 0
 _x11_s_motif:     byte "_MOTIF_WM_HINTS", 0
 _x11_s_kde_blur:  byte "_KDE_NET_WM_BLUR_BEHIND_REGION", 0
+_x11_s_xft_dpi:   byte "Xft.dpi", 0
 _x11_s_env_disp:  byte "DISPLAY=", 0
 _x11_s_x11_pfx:   byte "/tmp/.X11-unix/X"
 
