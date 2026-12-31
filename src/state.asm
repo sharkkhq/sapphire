@@ -1466,8 +1466,9 @@ struct RegRec
 	link_end:    u64
 	link_emits:  u64
 	gc_owner:    u64  // outer flat region index + 1 for nested emits
+	import_table: u64 // PE loader writes one slot per import lookup entry
 end
-assert RegRec.SIZE == 264
+assert RegRec.SIZE == 272
 
 RG_MOD       = RegRec.mod_idx
 RG_NAME      = RegRec.name
@@ -1502,6 +1503,7 @@ RG_LINK_START = RegRec.link_start
 RG_LINK_END = RegRec.link_end
 RG_LINK_EMITS = RegRec.link_emits
 RG_GC_OWNER = RegRec.gc_owner
+RG_IMPORT_TABLE = RegRec.import_table
 RG_SIZE      = RegRec.SIZE
 
 struct RegionParam

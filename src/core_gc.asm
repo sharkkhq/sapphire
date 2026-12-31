@@ -1067,10 +1067,16 @@ partition_stream:
 								a0 = t0
 								invoke core.sym_ptr
 								t0 = mem64[r0 + sapphire.SM_KIND]
+								t1 = 0
 								if t0 == 0 then
-									t1 = 1
-								else
-									t1 = 0
+									// An imported PE address table is one array, not
+									// independently removable labeled data objects.
+									a0 = mem64[r0 + sapphire.SM_REG_IDX]
+									if a0 >=s 0 then
+										invoke core.reg_ptr
+										t1 = mem64[r0 + sapphire.RG_IMPORT_TABLE]
+									end
+									t1 ^= 1
 								end
 							end
 						end

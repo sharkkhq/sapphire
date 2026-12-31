@@ -2959,6 +2959,9 @@ parse_dll_import:
 			a2 -= a1                    // buf_len
 			a0 = mem64[args + DIA_FILE]
 			invoke lexer.lex_source
+			// The first generated region is the IAT. Its slots must stay in
+			// lockstep with the lookup table, even for unused functions.
+			idx = mem64[state + sapphire.ST_REG_LEN]
 			// Parse generated tokens into current module with is_import=1
 			a3 = r1                     // ntoks (saved before overwriting a2)
 			a2 = r0                     // toks
@@ -2967,6 +2970,13 @@ parse_dll_import:
 			a4 = 0                      // is_root = 0
 			a5 = 1                      // is_import = 1
 			invoke core.parse_file_tokens
+			t0 = mem64[state + sapphire.ST_REG_LEN]
+			if idx <u t0 then
+				a0 = idx
+				invoke core.reg_ptr
+				t0 = 1
+				mem64[r0 + sapphire.RG_IMPORT_TABLE] = t0
+			end
 			// Annotate win32_x86 SYM_EXTERN __imp__<fn> symbols in DIA_MOD with stdcall bytes + 1
 			t0 = mem64[state + sapphire.ST_ABI]
 			if t0 ~= sapphire.ABI_WIN32_X86 then
