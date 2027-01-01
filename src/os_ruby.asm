@@ -58,6 +58,19 @@ chmod_exec:
 		ret
 	end
 
+contract chmod_nonexec
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.ret0
+	stack_net 0
+end
+chmod_nonexec:
+	do
+		let result @ abi.ret0
+		result = -1
+		ret
+	end
+
 contract spawn_wait
 	inputs abi.arg0, abi.arg1
 	outputs abi.ret0

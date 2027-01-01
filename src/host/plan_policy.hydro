@@ -420,4 +420,45 @@ export function resolve_target_policy(cli_explicit: u64, cli_abi: *const u8, has
 	return host_abi, ORIGIN_BUILTIN
 end
 
+// ---- Native POSIX Executable Header Detection ----
+
+// Returns 1 iff `buf[0..len)` begins with a native POSIX executable header
+// (ELF32/ELF64 little-endian ET_EXEC or ET_DYN, or Mach-O 64-bit MH_EXECUTE).
+// Relocatable objects (ET_REL / MH_OBJECT), raw flat binaries, PE, and truncated headers return 0.
+export function is_native_executable(buf: *const u8, len: u64): u64
+	if (buf == nil) or (len < 32) then
+		return 0
+	end
+	if (buf[0] == 0x7f) and (buf[1] == 0x45) and (buf[2] == 0x4c) and (buf[3] == 0x46) then
+		local ei_class: u8 = buf[4]
+		local ei_data: u8 = buf[5]
+		if ei_data ~= 1 then
+			return 0
+		end
+		if ei_class == 2 then
+			if len < 64 then
+				return 0
+			end
+		elseif ei_class == 1 then
+			if len < 52 then
+				return 0
+			end
+		else
+			return 0
+		end
+		local e_type: u64 = (buf[16] as u64) | ((buf[17] as u64) << 8)
+		if (e_type == 2) or (e_type == 3) then
+			return 1
+		end
+		return 0
+	end
+	if (buf[0] == 0xcf) and (buf[1] == 0xfa) and (buf[2] == 0xed) and (buf[3] == 0xfe) then
+		if (buf[12] == 2) and (buf[13] == 0) and (buf[14] == 0) and (buf[15] == 0) then
+			return 1
+		end
+		return 0
+	end
+	return 0
+end
+
 end

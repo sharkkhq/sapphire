@@ -4012,6 +4012,9 @@ discover_and_load:
 								t1 += a0
 								t0 = sapphire.PM_ST_NEW
 								mem64[t1 + sapphire.PM_STATE] = t0
+								t0 = 0
+								mem64[state + sapphire.ST_CONFIG_PATH] = t0
+								mem64[state + sapphire.ST_PROJ_MANIFEST] = t0
 							else
 								t0 = mem64[stack + frame.root_m]
 								t1 = sapphire.PM_SIZE

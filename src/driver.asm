@@ -130,7 +130,10 @@ host_main:
 						t1 = cli.VERB_EXPORT >> 16
 						t1 <<= 16
 						if verb ~= t1 then
-							goto .bad_verb
+							movi @t1, cli.VERB_PLAN
+							if verb ~= t1 then
+								goto .bad_verb
+							end
 						end
 				end
 			end
@@ -274,6 +277,30 @@ host_main:
 					goto .exit_err
 				end
 				invoke toml.discover_std
+				a0 = verb
+				a1 = mem64[stack + frame.cfg]
+				invoke cli.should_build_all_bins
+				if r0 == 2 then
+					goto .exit_usage
+				end
+				if r0 == 1 then
+					a0 = 1
+					a1 = mem64[stack + frame.cfg]
+					t1 = mem64[a1 + cli.CFG_FLAGS]
+					t1 &= cli.CFGF_JSON
+					if t1 ~= 0 then
+						invoke plan.print_multi_plan_json
+					else
+						invoke plan.print_multi_plan_human
+					end
+					if r0 == 2 then
+						goto .exit_usage
+					end
+					if r0 ~= 0 then
+						goto .exit_err
+					end
+					goto .plan_report
+				end
 				a0 = plan.BP_SIZE
 				invoke sys.alloc
 				in_path = r0
@@ -297,6 +324,7 @@ host_main:
 				else
 					invoke plan.print_plan_human
 				end
+				.plan_report:
 				invoke _emit_cache_report
 				if r0 == 0 then
 					goto .exit_err
@@ -438,6 +466,20 @@ host_main:
 				goto .exit_err
 			end
 			invoke toml.discover_std
+			if verb == cli.VERB_BUILD then
+				a0 = verb
+				a1 = mem64[stack + frame.cfg]
+				invoke cli.should_build_all_bins
+				if r0 == 2 then
+					goto .exit_usage
+				end
+				if r0 == 1 then
+					a0 = mem64[stack + frame.cfg]
+					invoke _run_build_multi_bins
+					a0 := r0
+					invoke sys.exit
+				end
+			end
 			a0 = verb
 			a1 = mem64[stack + frame.cfg]
 			invoke cli.apply_toml_defaults
@@ -548,58 +590,14 @@ host_main:
 			end
 
 			.do_asm_single:
-			if verb == cli.VERB_BUILD then
-				t0 = mem64[stack + frame.cfg]
-				t0 = mem64[t0 + cli.CFG_FLAGS]
-				t0 &= cli.CFGF_SIGN_MACHO
-				if t0 == 0 then
-					t0 = mem64[state + st.ST_OUT_BUF]
-					if t0 ~= 0 then
-						a0 = in_path
-						invoke cache.try_load_image
-						if r0 ~= 0 then
-							goto .do_build_out
-						end
-					end
-				end
-			end
-			a0 = in_path
-			invoke core_emit.assemble_file
+			a0 = verb
+			a1 = mem64[stack + frame.cfg]
+			a2 = in_path
+			invoke _assemble_input
 			if r0 == 0 then
-				t0 = mem64[state + st.ST_ADV_FLAGS]
-				movi @t1, st.ADVF_JSON
-				t0 &= t1
-				if t0 ~= 0 then
-					a0 = mem64[state + st.ST_ABI_NAME]
-					if a0 == 0 then
-						t0 = mem64[state + st.ST_ARCH]
-						if t0 == st.ARCH_AARCH64 then
-							addr.near @a0, str_aarch64
-						else
-							addr.near @a0, str_x86
-						end
-					end
-					invoke emit_json_asm_err
-					a0 = 1
-					addr.near @a1, msg_mat_nl
-					invoke sys.write_cstr
-				end
 				goto .exit_err
 			end
-
 			if verb == cli.VERB_BUILD then
-				t0 = mem64[stack + frame.cfg]
-				t0 = mem64[t0 + cli.CFG_FLAGS]
-				t0 &= cli.CFGF_SIGN_MACHO
-				if t0 == 0 then
-					t0 = mem64[state + st.ST_OUT_BUF]
-					if t0 ~= 0 then
-						a0 = in_path
-						invoke cache.store_image
-						a0 = in_path
-						invoke cache.store_artifacts
-					end
-				end
 				goto .do_build_out
 			end
 			movi @t1, cli.VERB_RUN
@@ -637,92 +635,15 @@ host_main:
 			invoke sys.exit
 
 			.do_build_out:
-			if out_path == 0 then
-				t0 = mem64[state + st.ST_OUT_FMT]
-				if t0 == st.FMT_OBJECT then
-					addr.near @out_path, str_default_obj
-				elseif t0 == st.FMT_EXE then
-					addr.near @out_path, str_default_exe
-				else
-					addr.near @out_path, str_default_out
-				end
-			end
-
-			t0 = mem64[stack + frame.cfg]
-			t0 = mem64[t0 + cli.CFG_FLAGS]
-			t0 &= cli.CFGF_SIGN_MACHO
-			if t0 ~= 0 then
-				a0 = out_path
-				invoke macho_sign.sign_out_buf
-				if r0 == 0 then
-					a0 = 2
-					addr.near @a1, msg_macho_sign_err
-					invoke sys.write_cstr
-					goto .exit_err
-				end
-			end
-
-			a0 = out_path
-			invoke linkplan.check_report_path
-			if r0 == 0 then
-				goto .exit_err
-			end
-			a0 = out_path
-			invoke _check_cache_report_path
-			if r0 == 0 then
-				goto .exit_err
-			end
-			a0 = out_path
-			invoke _ensure_parent_dir
-			a0 = out_path
-			a1 = mem64[state + st.ST_OUT_BUF]
-			a2 = mem64[state + st.ST_OUT_LEN]
-			invoke sys.write_file
-			if r0 ~= 0 then
+			a0 = mem64[stack + frame.cfg]
+			a1 = out_path
+			invoke _emit_build_output
+			if r0 == 2 then
 				goto .write_err
 			end
-
-			a0 = mem64[state + st.ST_DEFOGGER_PATH]
-			if a0 ~= 0 then
-				invoke debug_info.write_defogger_file
-				if r0 ~= 0 then
-					goto .write_err
-				end
+			if r0 ~= 0 then
+				goto .exit_err
 			end
-
-			a0 = mem64[state + st.ST_LIST_PATH]
-			if a0 ~= 0 then
-				invoke core_emit.write_list_file
-				if r0 ~= 0 then
-					goto .write_err
-				end
-			end
-
-			a0 = mem64[state + st.ST_MAP_PATH]
-			if a0 ~= 0 then
-				invoke core_emit.write_map_file
-				if r0 ~= 0 then
-					goto .write_err
-				end
-			end
-
-			a0 = mem64[state + st.ST_DEP_PATH]
-			if a0 ~= 0 then
-				a1 = out_path
-				invoke core_emit.write_depfile
-				if r0 ~= 0 then
-					goto .write_err
-				end
-			end
-
-			a0 = mem64[state + st.ST_LINK_REPORT_PATH]
-			if a0 ~= 0 then
-				invoke linkplan.write_link_report
-				if r0 ~= 0 then
-					goto .write_err
-				end
-			end
-
 			invoke _emit_cache_report
 			if r0 == 0 then
 				goto .exit_err
@@ -839,6 +760,468 @@ host_main:
 			.exit_usage:
 			a0 = 2
 			invoke sys.exit
+		end
+		ret
+	end
+
+contract _assemble_input
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+
+align 4
+_assemble_input:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let verb @ abi.s0, cfg @ abi.s1, in_path @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			verb = a0
+			cfg = a1
+			in_path = a2
+			if verb == cli.VERB_BUILD then
+				t0 = mem64[cfg + cli.CFG_FLAGS]
+				t0 &= cli.CFGF_SIGN_MACHO
+				if t0 == 0 then
+					t0 = mem64[state + st.ST_OUT_BUF]
+					if t0 ~= 0 then
+						a0 = in_path
+						invoke cache.try_load_image
+						if r0 ~= 0 then
+							goto .done
+						end
+					end
+				end
+			end
+			a0 = in_path
+			invoke core_emit.assemble_file
+			if r0 == 0 then
+				t0 = mem64[state + st.ST_ADV_FLAGS]
+				movi @t1, st.ADVF_JSON
+				t0 &= t1
+				if t0 ~= 0 then
+					a0 = mem64[state + st.ST_ABI_NAME]
+					if a0 == 0 then
+						t0 = mem64[state + st.ST_ARCH]
+						if t0 == st.ARCH_AARCH64 then
+							addr.near @a0, str_aarch64
+						else
+							addr.near @a0, str_x86
+						end
+					end
+					invoke emit_json_asm_err
+					a0 = 1
+					addr.near @a1, msg_mat_nl
+					invoke sys.write_cstr
+				end
+				r0 = 0
+				goto .done
+			end
+
+			if verb == cli.VERB_BUILD then
+				t0 = mem64[cfg + cli.CFG_FLAGS]
+				t0 &= cli.CFGF_SIGN_MACHO
+				if t0 == 0 then
+					t0 = mem64[state + st.ST_OUT_BUF]
+					if t0 ~= 0 then
+						a0 = in_path
+						invoke cache.store_image
+						a0 = in_path
+						invoke cache.store_artifacts
+					end
+				end
+			end
+			r0 = 1
+		.done:
+		end
+		ret
+	end
+
+contract _emit_build_output
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+align 4
+_emit_build_output:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, out_path @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			out_path = a1
+			if out_path == 0 then
+				t0 = mem64[state + st.ST_OUT_FMT]
+				if t0 == st.FMT_OBJECT then
+					addr.near @out_path, str_default_obj
+				elseif t0 == st.FMT_EXE then
+					addr.near @out_path, str_default_exe
+				else
+					addr.near @out_path, str_default_out
+				end
+			end
+
+			t0 = mem64[a0 + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_SIGN_MACHO
+			if t0 ~= 0 then
+				a0 = out_path
+				invoke macho_sign.sign_out_buf
+				if r0 == 0 then
+					a0 = 2
+					addr.near @a1, msg_macho_sign_err
+					invoke sys.write_cstr
+					goto .error
+				end
+			end
+
+			a0 = out_path
+			invoke linkplan.check_report_path
+			if r0 == 0 then
+				goto .error
+			end
+			a0 = out_path
+			invoke _check_cache_report_path
+			if r0 == 0 then
+				goto .error
+			end
+			a0 = out_path
+			invoke _ensure_parent_dir
+			a0 = out_path
+			a1 = mem64[state + st.ST_OUT_BUF]
+			a2 = mem64[state + st.ST_OUT_LEN]
+			invoke sys.write_file
+			if r0 ~= 0 then
+				goto .write_err
+			end
+
+			t0 = mem64[state + st.ST_OUT_FMT]
+			if t0 == st.FMT_RAW then
+				a0 = mem64[state + st.ST_OUT_BUF]
+				a1 = mem64[state + st.ST_OUT_LEN]
+				invoke plan.is_native_executable
+				if r0 ~= 0 then
+					a0 = out_path
+					invoke sys.chmod_exec
+				else
+					a0 = out_path
+					invoke sys.chmod_nonexec
+				end
+			else
+				a0 = out_path
+				invoke sys.chmod_nonexec
+			end
+
+			a0 = mem64[state + st.ST_DEFOGGER_PATH]
+			if a0 ~= 0 then
+				invoke debug_info.write_defogger_file
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
+
+			a0 = mem64[state + st.ST_LIST_PATH]
+			if a0 ~= 0 then
+				invoke core_emit.write_list_file
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
+
+			a0 = mem64[state + st.ST_MAP_PATH]
+			if a0 ~= 0 then
+				invoke core_emit.write_map_file
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
+
+			a0 = mem64[state + st.ST_DEP_PATH]
+			if a0 ~= 0 then
+				a1 = out_path
+				invoke core_emit.write_depfile
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
+
+			a0 = mem64[state + st.ST_LINK_REPORT_PATH]
+			if a0 ~= 0 then
+				invoke linkplan.write_link_report
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
+			r0 = 0
+			goto .done
+		.error:
+			r0 = 1
+			goto .done
+		.write_err:
+			r0 = 2
+		.done:
+		end
+		ret
+	end
+
+msg_multi_single_out: byte "error: single-output options (-o/--defogger/--map/--list/--deps/--link-report) cannot be used when building multiple binaries; specify a binary name\n", 0
+
+contract _validate_bin_outputs
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+align 4
+_validate_bin_outputs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let cfg @ abi.s0, plans @ abi.s1, idx @ abi.s2, cnt @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			cfg = a0
+			t0 = mem64[cfg + cli.CFG_OUT]
+			t1 = mem64[state + st.ST_DEFOGGER_PATH]
+			t0 |= t1
+			t1 = mem64[state + st.ST_MAP_PATH]
+			t0 |= t1
+			t1 = mem64[state + st.ST_LIST_PATH]
+			t0 |= t1
+			t1 = mem64[state + st.ST_DEP_PATH]
+			t0 |= t1
+			t1 = mem64[state + st.ST_LINK_REPORT_PATH]
+			t0 |= t1
+			if t0 ~= 0 then
+				a0 = 2
+				addr.near @a1, msg_multi_single_out
+				invoke sys.write_cstr
+				r0 = 2
+				goto .done
+			end
+
+			cnt = mem64[state + st.ST_BIN_LEN]
+			movi @t0, plan.BP_SIZE
+			a0 = cnt
+			a0 *= t0
+			invoke sys.alloc
+			plans = r0
+			idx = 0
+			while idx <u cnt do
+				a0 = idx
+				invoke toml.get_bin_at
+				a2 := r0
+				movi @t0, plan.BP_SIZE
+				a3 = idx
+				a3 *= t0
+				a3 += plans
+				a0 = cli.VERB_BUILD
+				a1 = cfg
+				invoke plan.resolve_build_plan_for_bin
+				if r0 ~= 0 then
+					goto .done
+				end
+				idx += 1
+			end
+			a0 = plans
+			a1 = cnt
+			invoke plan.validate_multi_plans
+		.done:
+		end
+		ret
+	end
+
+align 8
+_bin_cache_fields:
+	qword st.ST_CACHE_IMG_HIT, st.ST_CACHE_FRAG_HITS, st.ST_CACHE_FRAG_MISSES
+	qword st.ST_CACHE_LOWERED_FNS, st.ST_CACHE_ENCODED_FNS, st.ST_CACHE_REUSED_FNS, st.ST_CACHE_RELINKED_FNS
+_bin_cache_fields_end:
+BIN_CACHE_BYTES = 7 * 8
+assert _bin_cache_fields_end - _bin_cache_fields == BIN_CACHE_BYTES
+
+contract _run_build_multi_bins
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+
+align 4
+_run_build_multi_bins:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let cfg @ abi.s0, snap @ abi.s1, snap_cfg @ abi.s2, idx @ abi.s3, rc @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sv_obuf: ptr, sv_ocap: u64, sv_ommap: ptr, parent_head: ptr, parent_cur: ptr, parent_end: ptr, totals: u8[BIN_CACHE_BYTES], last_status: u64), align 16
+			cfg = a0
+			invoke _validate_bin_outputs
+			if r0 ~= 0 then
+				goto .done
+			end
+			invoke sys.getcwd
+			a0 = st.ST_SIZE
+			invoke sys.alloc
+			snap = r0
+			a0 = cli.CFG_SIZE
+			invoke sys.alloc
+			snap_cfg = r0
+			a0 = cli.CFG_SIZE
+			invoke sys.alloc
+			t0 = 0
+			while t0 <u st.ST_SIZE do
+				t1 = mem64[state + t0]
+				mem64[snap + t0] = t1
+				t0 += 8
+			end
+			t0 = 0
+			while t0 <u cli.CFG_SIZE do
+				t1 = mem64[cfg + t0]
+				mem64[snap_cfg + t0] = t1
+				t0 += 8
+			end
+			cfg = r0
+			addr_stack @a0, frame.totals
+			t0 = 0
+			t1 = 0
+			while t0 <u BIN_CACHE_BYTES do
+				mem64[a0 + t0] = t1
+				t0 += 8
+			end
+			mem64[stack + frame.last_status] = t1
+			idx = 0
+			rc = 0
+
+		.restore:
+			// A compilation may grow the output mapping or temporarily redirect its buffer.
+			t0 = mem64[state + st.ST_SLAB_HEAD]
+			mem64[stack + frame.parent_head] = t0
+			t0 = mem64[state + st.ST_ARENA_CUR]
+			mem64[stack + frame.parent_cur] = t0
+			t0 = mem64[state + st.ST_ARENA_END]
+			mem64[stack + frame.parent_end] = t0
+			t0 = mem64[state + st.ST_OUT_BUF]
+			t1 = mem64[state + st.ST_OUT_MMAP]
+			if t0 == t1 then
+				mem64[stack + frame.sv_obuf] = t0
+				t0 = mem64[state + st.ST_OUT_CAP]
+				mem64[stack + frame.sv_ocap] = t0
+			else
+				mem64[stack + frame.sv_obuf] = t1
+				t0 = 0
+				mem64[stack + frame.sv_ocap] = t0
+			end
+			mem64[stack + frame.sv_ommap] = t1
+			t0 = 0
+			while t0 <u st.ST_SIZE do
+				t1 = mem64[snap + t0]
+				mem64[state + t0] = t1
+				t0 += 8
+			end
+			t0 = mem64[stack + frame.sv_obuf]
+			mem64[state + st.ST_OUT_BUF] = t0
+			t0 = mem64[stack + frame.sv_ocap]
+			if t0 ~= 0 then
+				mem64[state + st.ST_OUT_CAP] = t0
+			end
+			t0 = mem64[stack + frame.sv_ommap]
+			mem64[state + st.ST_OUT_MMAP] = t0
+			t0 = 0
+			mem64[state + st.ST_OUT_LEN] = t0
+			// The parent makes no allocations between bins, so the final restore also
+			// recovers its arena and removes all references into released slabs.
+			if rc ~= 0 then
+				r0 = rc
+				goto .done
+			end
+			t1 = mem64[state + st.ST_BIN_LEN]
+			if idx == t1 then
+				goto .report
+			end
+			mem64[state + st.ST_SLAB_HEAD] = t0
+			mem64[state + st.ST_ARENA_CUR] = t0
+			mem64[state + st.ST_ARENA_END] = t0
+			while t0 <u cli.CFG_SIZE do
+				t1 = mem64[snap_cfg + t0]
+				mem64[cfg + t0] = t1
+				t0 += 8
+			end
+
+			a0 = idx
+			invoke toml.get_bin_at
+			a2 := r0
+			a0 = cli.VERB_BUILD
+			a1 = cfg
+			invoke cli.apply_toml_bin_defaults
+			rc = r0
+			if rc ~= 0 then
+				goto .release
+			end
+			rc = 1
+			a0 = cli.VERB_BUILD
+			a1 = cfg
+			a2 = mem64[cfg + cli.CFG_IN]
+			invoke _assemble_input
+			if r0 == 0 then
+				goto .release
+			end
+			a0 = cfg
+			a1 = mem64[cfg + cli.CFG_OUT]
+			invoke _emit_build_output
+			if r0 == 2 then
+				a0 = 2
+				addr.near @a1, msg_write_err
+				invoke sys.write_cstr
+				goto .release
+			end
+			if r0 ~= 0 then
+				goto .release
+			end
+			addr.near @a0, _bin_cache_fields
+			addr_stack @a1, frame.totals
+			t0 = 0
+			while t0 <u BIN_CACHE_BYTES do
+				t1 = mem64[a0 + t0]
+				a2 = mem64[state + t1]
+				a3 = mem64[a1 + t0]
+				a3 += a2
+				mem64[a1 + t0] = a3
+				t0 += 8
+			end
+			t0 = mem64[state + st.ST_CACHE_STATUS]
+			mem64[stack + frame.last_status] = t0
+			idx += 1
+			rc = 0
+		.release:
+			invoke storage.release_compilation
+			t0 = mem64[stack + frame.parent_head]
+			mem64[state + st.ST_SLAB_HEAD] = t0
+			t0 = mem64[stack + frame.parent_cur]
+			mem64[state + st.ST_ARENA_CUR] = t0
+			t0 = mem64[stack + frame.parent_end]
+			mem64[state + st.ST_ARENA_END] = t0
+			goto .restore
+
+		.report:
+			addr.near @a0, _bin_cache_fields
+			addr_stack @a1, frame.totals
+			t0 = 0
+			while t0 <u BIN_CACHE_BYTES do
+				t1 = mem64[a0 + t0]
+				a2 = mem64[a1 + t0]
+				mem64[state + t1] = a2
+				t0 += 8
+			end
+			t0 = mem64[stack + frame.last_status]
+			mem64[state + st.ST_CACHE_STATUS] = t0
+			invoke _emit_cache_report
+			if r0 == 0 then
+				r0 = 1
+			else
+				r0 = 0
+			end
+		.done:
 		end
 		ret
 	end
@@ -1421,7 +1804,7 @@ msg_json_asmerr_2: byte ",\"ok\":false,\"error\":\"assembly failed\"", 0
 msg_json_err_file: byte ",\"error_file\":", 0
 msg_json_err_line: byte ",\"error_line\":", 0
 msg_json_err_msg:  byte ",\"error_message\":", 0
-msg_ruby_bad_verb: byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', or 'expand')\n", 0
+msg_ruby_bad_verb: byte "error: unknown command (expected 'build', 'inspect plan', 'check', 'advise', 'disassemble'/'disasm', or 'expand')\n", 0
 msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', 'std-manifest', 'sign', 'verify', 'inspect', 'status', or 'update')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:      byte "error: cannot write output file\n", 0

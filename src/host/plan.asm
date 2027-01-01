@@ -132,11 +132,19 @@ contract _print_avail_bins
 	stack_net 0
 end
 
-contract _check_conv_entry
-	inputs    state
+contract _check_conv_file
+	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 256
+	stack_net 0
+end
+
+contract is_native_executable
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
 	stack_net 0
 end
 
@@ -201,7 +209,30 @@ contract resolve_build_plan
 	stack_net 0
 end
 
+contract resolve_build_plan_for_bin
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract _resolve_build_plan_inner
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+
 contract print_plan_human
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract _print_plan_json_obj
 	inputs    abi.arg0, abi.arg1
 	clobbers  abi.volatile_gp, flags
 	stack_max 256
@@ -211,7 +242,47 @@ end
 contract print_plan_json
 	inputs    abi.arg0, abi.arg1
 	clobbers  abi.volatile_gp, flags
+	stack_max 320
+	stack_net 0
+end
+
+contract _check_path_in_list
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract _append_defogger_ext
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_max 256
+	stack_net 0
+end
+
+contract validate_multi_plans
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract print_multi_plan_human
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+
+contract print_multi_plan_json
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
 	stack_net 0
 end
 
@@ -220,6 +291,14 @@ contract append_plan_json
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 256
+	stack_net 0
+end
+
+contract append_multi_plan_json
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
 	stack_net 0
 end
 
@@ -347,19 +426,27 @@ _print_avail_bins:
 	end
 
 align 4
-// _check_conv_entry() -> ret0=cstr path to conventional src/main.hydro if it exists, else 0
-_check_conv_entry:
+// is_native_executable(arg0=buf, arg1=len) -> ret0=0|1
+is_native_executable:
+	do
+		tail_invoke plan_policy.is_native_executable
+	end
+
+align 4
+// _check_conv_file(arg0=rel_path) -> ret0=cstr path if it exists under project root or cwd, else 0
+_check_conv_file:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-		let cand @ abi.s0
-		frame save abi.lr, abi.s0, align 16
+		let rel @ abi.s0, cand @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			rel = a0
 			a0 = mem64[state + sapphire.ST_PROJ_ROOT]
 			if a0 ~= 0 then
-				addr.near @a1, _pl_conv_entry
+				a1 = rel
 				invoke sys.path_join
 				cand = r0
 			else
-				addr.near @cand, _pl_conv_entry
+				cand = rel
 			end
 			a0 = cand
 			invoke sys.file_exists
@@ -380,18 +467,37 @@ align 4
 // resolve_build_plan(arg0=verb, arg1=cfg, arg2=plan_out) -> ret0=0(ok) | 1(err) | 2(usage)
 resolve_build_plan:
 	do
+		let a2 @ abi.arg2, a3 @ abi.arg3
+		a3 = a2
+		a2 = 0
+		tail_invoke _resolve_build_plan_inner
+	end
+
+align 4
+// resolve_build_plan_for_bin(arg0=verb, arg1=cfg, arg2=bin_ptr, arg3=plan_out) -> ret0=0(ok) | 1(err) | 2(usage)
+resolve_build_plan_for_bin:
+	do
+		tail_invoke _resolve_build_plan_inner
+	end
+
+align 4
+// _resolve_build_plan_inner(arg0=verb, arg1=cfg, arg2=forced_bin, arg3=plan_out) -> ret0=0(ok) | 1(err) | 2(usage)
+_resolve_build_plan_inner:
+	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let cfg @ abi.s0, pl @ abi.s1, bin @ abi.s2, bin_org @ abi.s3, tmp @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(verb: u64, from_conv: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(verb: u64, from_conv: u64, hydro_path: u64, asm_path: u64), align 16
 			mem64[stack + frame.verb] = a0
 			cfg = a1
-			pl = a2
-			bin = 0
+			bin = a2
+			pl = a3
 			bin_org = 0
 			t0 = 0
 			mem64[stack + frame.from_conv] = t0
+			mem64[stack + frame.hydro_path] = t0
+			mem64[stack + frame.asm_path] = t0
 
 			// Zero BuildPlan
 			t1 = 0
@@ -406,6 +512,25 @@ resolve_build_plan:
 			mem64[pl + BP_PROJ_ROOT] = t0
 
 			// 1. Entry & product selection
+			if bin ~= 0 then
+				t0 = mem64[bin + toml.BT_NAME]
+				mem64[pl + BP_BIN_NAME] = t0
+				a0 = t0
+				invoke _make_bin_origin
+				bin_org = r0
+				t0 = mem64[bin + toml.BT_ENTRY]
+				if t0 == 0 then
+					a0 = 2
+					addr.near @a1, _pl_err_no_entry
+					invoke sys.write_cstr
+					r0 = 2
+					goto .rpl_ret
+				end
+				mem64[pl + BP_ENTRY] = t0
+				mem64[pl + BP_ENTRY_ORIGIN] = bin_org
+				goto .rpl_entry_done
+			end
+
 			tmp = mem64[cfg + cli.CFG_IN]
 			if tmp ~= 0 then
 				// Explicit CLI input: file on disk (or '-') wins over [bin.<name>]
@@ -539,10 +664,31 @@ resolve_build_plan:
 				goto .rpl_ret
 			end
 
-			// No [bin.*] declared: check conventional src/main.hydro
-			invoke _check_conv_entry
-			if r0 ~= 0 then
-				mem64[pl + BP_ENTRY] = r0
+			// No [bin.*] declared: check conventional src/main.hydro and src/main.asm
+			addr.near @a0, _pl_conv_entry
+			invoke _check_conv_file
+			mem64[stack + frame.hydro_path] = r0
+			addr.near @a0, _pl_conv_asm
+			invoke _check_conv_file
+			mem64[stack + frame.asm_path] = r0
+			t0 = mem64[stack + frame.hydro_path]
+			t1 = mem64[stack + frame.asm_path]
+			if t0 ~= 0 then
+				if t1 ~= 0 then
+					a0 = 2
+					addr.near @a1, _pl_err_both_conv
+					invoke sys.write_cstr
+					r0 = 2
+					goto .rpl_ret
+				end
+				mem64[pl + BP_ENTRY] = t0
+				addr.near @t0, _pl_org_conv
+				mem64[pl + BP_ENTRY_ORIGIN] = t0
+				t0 = 1
+				mem64[stack + frame.from_conv] = t0
+				goto .rpl_entry_done
+			elseif t1 ~= 0 then
+				mem64[pl + BP_ENTRY] = t1
 				addr.near @t0, _pl_org_conv
 				mem64[pl + BP_ENTRY_ORIGIN] = t0
 				t0 = 1
@@ -567,6 +713,16 @@ resolve_build_plan:
 			movi @t1, cli.CFGF_EXP_TARGET
 			a0 &= t1
 			a1 = mem64[state + sapphire.ST_ABI_NAME]
+			if a0 ~= 0 then
+				if a1 == 0 then
+					t0 = mem64[state + sapphire.ST_ARCH]
+					if t0 == sapphire.ARCH_AARCH64 then
+						addr.near @a1, _pl_tgt_aarch64
+					else
+						addr.near @a1, _pl_tgt_x86
+					end
+				end
+			end
 			a2 = bin
 			a3 = 0
 			if bin ~= 0 then
@@ -582,6 +738,17 @@ resolve_build_plan:
 				.target_csv:
 				a0 := r0
 				invoke _first_csv_token
+				mem64[pl + BP_TARGET] = r0
+				a0 := r0
+				invoke cli.is_valid_target
+				if r0 == 0 then
+					a0 = 2
+					addr.near @a1, _pl_err_bad_tgt
+					invoke sys.write_cstr
+					r0 = 1
+					goto .rpl_ret
+				end
+				r0 = mem64[pl + BP_TARGET]
 			end
 			mem64[pl + BP_TARGET] = r0
 			a0 = tmp
@@ -1500,8 +1667,8 @@ print_plan_human:
 	end
 
 align 4
-// print_plan_json(arg0=fd, arg1=BuildPlan*)
-print_plan_json:
+// _print_plan_json_obj(arg0=fd, arg1=BuildPlan*) — emits JSON object without trailing newline
+_print_plan_json_obj:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
 		let fd @ abi.s0, pl @ abi.s1
@@ -1867,8 +2034,389 @@ print_plan_json:
 			a1 = mem64[pl + BP_SOLVER_ID]
 			invoke _write_json_str
 			a0 = fd
-			addr.near @a1, _pl_j_end
+			addr.near @a1, _pl_j_rbrace
 			invoke sys.write_cstr
+		end
+		ret
+	end
+
+align 4
+// print_plan_json(arg0=fd, arg1=BuildPlan*)
+print_plan_json:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let fd @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			fd = a0
+			invoke _print_plan_json_obj
+			a0 = fd
+			addr.near @a1, _pl_nl
+			invoke sys.write_cstr
+		end
+		ret
+	end
+
+align 4
+// _check_path_in_list(arg0=list, arg1=len, arg2=canon_path) -> ret0=0(not found)|1(found)
+_check_path_in_list:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let list @ abi.s0, len @ abi.s1, path @ abi.s2, idx @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			list = a0
+			len = a1
+			path = a2
+			idx = 0
+			while idx <u len do
+				a0 = path
+				a1 = mem64[list + idx * 8]
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = 1
+					goto .cpil_ret
+				end
+				idx += 1
+			end
+			r0 = 0
+			.cpil_ret:
+		end
+		ret
+	end
+
+align 4
+// _append_defogger_ext(arg0=path) -> ret0=newly allocated "<path>.defogger" cstr
+_append_defogger_ext:
+	do
+		let a0 @ abi.arg0, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let path @ abi.s0, slen @ abi.s1, out @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			path = a0
+			invoke sys.strlen
+			slen = r0
+			a0 = slen
+			a0 += 10
+			invoke sys.alloc
+			out = r0
+			t0 = 0
+			while t0 <u slen do
+				t1:32 = mem8[path + t0]
+				mem8[out + t0] = t1:32
+				t0 += 1
+			end
+			addr.near @a2, _pl_dot_defogger
+			t0 = 0
+			while t0 <u 10 do
+				t1:32 = mem8[a2 + t0]
+				mem8[out + slen] = t1:32
+				slen += 1
+				t0 += 1
+			end
+			r0 = out
+		end
+		ret
+	end
+
+align 4
+// validate_multi_plans(arg0=plans, arg1=cnt) -> ret0=0(ok)|2(collide)
+// Rejects colliding outputs (including generated .defogger sidecars) and outputs colliding with any bin entry.
+validate_multi_plans:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let plans @ abi.s0, cnt @ abi.s1, idx @ abi.s2, path @ abi.s3, pl @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(entries: u64, seen: u64, seen_len: u64), align 16
+			plans = a0
+			cnt = a1
+			a0 = cnt
+			a0 <<= 3
+			invoke sys.alloc
+			mem64[stack + frame.entries] = r0
+			a0 = cnt
+			a0 <<= 4
+			invoke sys.alloc
+			mem64[stack + frame.seen] = r0
+			t0 = 0
+			mem64[stack + frame.seen_len] = t0
+
+			// Pass 1: canonicalize every bin's source entry path
+			idx = 0
+			while idx <u cnt do
+				movi @t0, BP_SIZE
+				pl = idx
+				pl *= t0
+				pl += plans
+				a0 = mem64[pl + BP_ENTRY]
+				invoke sys.canon_path
+				t0 = mem64[stack + frame.entries]
+				mem64[t0 + idx * 8] = r0
+				idx += 1
+			end
+
+			// Pass 2: validate each bin's primary output and optional sidecar output
+			idx = 0
+			while idx <u cnt do
+				movi @t0, BP_SIZE
+				pl = idx
+				pl *= t0
+				pl += plans
+				a0 = mem64[pl + BP_OUT_PATH]
+				invoke sys.canon_path
+				path = r0
+				a0 = mem64[stack + frame.entries]
+				a1 = cnt
+				a2 = path
+				invoke _check_path_in_list
+				if r0 ~= 0 then
+					a0 = 2
+					addr.near @a1, _pl_err_out_entry
+					invoke sys.write_cstr
+					a0 = 2
+					a1 = path
+					invoke sys.write_cstr
+					a0 = 2
+					addr.near @a1, _pl_nl
+					invoke sys.write_cstr
+					r0 = 2
+					goto .vmp_ret
+				end
+				a0 = mem64[stack + frame.seen]
+				a1 = mem64[stack + frame.seen_len]
+				a2 = path
+				invoke _check_path_in_list
+				if r0 ~= 0 then
+					a0 = 2
+					addr.near @a1, _pl_err_collide
+					invoke sys.write_cstr
+					a0 = 2
+					a1 = path
+					invoke sys.write_cstr
+					a0 = 2
+					addr.near @a1, _pl_nl
+					invoke sys.write_cstr
+					r0 = 2
+					goto .vmp_ret
+				end
+				t0 = mem64[stack + frame.seen]
+				t1 = mem64[stack + frame.seen_len]
+				mem64[t0 + t1 * 8] = path
+				t1 += 1
+				mem64[stack + frame.seen_len] = t1
+
+				t0 = mem64[pl + BP_SIDECAR]
+				if t0 ~= 0 then
+					a0 = mem64[pl + BP_OUT_PATH]
+					invoke _append_defogger_ext
+					a0 := r0
+					invoke sys.canon_path
+					path = r0
+					a0 = mem64[stack + frame.entries]
+					a1 = cnt
+					a2 = path
+					invoke _check_path_in_list
+					if r0 ~= 0 then
+						a0 = 2
+						addr.near @a1, _pl_err_out_entry
+						invoke sys.write_cstr
+						a0 = 2
+						a1 = path
+						invoke sys.write_cstr
+						a0 = 2
+						addr.near @a1, _pl_nl
+						invoke sys.write_cstr
+						r0 = 2
+						goto .vmp_ret
+					end
+					a0 = mem64[stack + frame.seen]
+					a1 = mem64[stack + frame.seen_len]
+					a2 = path
+					invoke _check_path_in_list
+					if r0 ~= 0 then
+						a0 = 2
+						addr.near @a1, _pl_err_collide
+						invoke sys.write_cstr
+						a0 = 2
+						a1 = path
+						invoke sys.write_cstr
+						a0 = 2
+						addr.near @a1, _pl_nl
+						invoke sys.write_cstr
+						r0 = 2
+						goto .vmp_ret
+					end
+					t0 = mem64[stack + frame.seen]
+					t1 = mem64[stack + frame.seen_len]
+					mem64[t0 + t1 * 8] = path
+					t1 += 1
+					mem64[stack + frame.seen_len] = t1
+				end
+				idx += 1
+			end
+			r0 = 0
+			.vmp_ret:
+		end
+		ret
+	end
+
+align 4
+// print_multi_plan_human(arg0=fd, arg1=cfg) -> ret0=0(ok) | 1(err) | 2(usage)
+print_multi_plan_human:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let fd @ abi.s0, cfg @ abi.s1, plans @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			fd = a0
+			cfg = a1
+			t0 = mem64[cfg + cli.CFG_OUT]
+			if t0 ~= 0 then
+				a0 = 2
+				addr.near @a1, _pl_err_multi_out
+				invoke sys.write_cstr
+				r0 = 2
+				goto .pmh_ret
+			end
+			cnt = mem64[state + sapphire.ST_BIN_LEN]
+			if cnt == 0 then
+				r0 = 2
+				goto .pmh_ret
+			end
+			movi @t0, BP_SIZE
+			a0 = cnt
+			a0 *= t0
+			invoke sys.alloc
+			plans = r0
+			idx = 0
+			while idx <u cnt do
+				a0 = idx
+				invoke toml.get_bin_at
+				a2 := r0
+				movi @t0, BP_SIZE
+				a3 = idx
+				a3 *= t0
+				a3 += plans
+				movi @a0, cli.VERB_PLAN
+				a1 = cfg
+				invoke resolve_build_plan_for_bin
+				if r0 ~= 0 then
+					goto .pmh_ret
+				end
+				idx += 1
+			end
+			a0 = plans
+			a1 = cnt
+			invoke validate_multi_plans
+			if r0 ~= 0 then
+				goto .pmh_ret
+			end
+			idx = 0
+			while idx <u cnt do
+				if idx >u 0 then
+					a0 = fd
+					addr.near @a1, _pl_nl
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				movi @t0, BP_SIZE
+				a1 = idx
+				a1 *= t0
+				a1 += plans
+				invoke print_plan_human
+				idx += 1
+			end
+			r0 = 0
+			.pmh_ret:
+		end
+		ret
+	end
+
+align 4
+// print_multi_plan_json(arg0=fd, arg1=cfg) -> ret0=0(ok) | 1(err) | 2(usage)
+print_multi_plan_json:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let fd @ abi.s0, cfg @ abi.s1, plans @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			fd = a0
+			cfg = a1
+			t0 = mem64[cfg + cli.CFG_OUT]
+			if t0 ~= 0 then
+				a0 = 2
+				addr.near @a1, _pl_err_multi_out
+				invoke sys.write_cstr
+				r0 = 2
+				goto .pmj_ret
+			end
+			cnt = mem64[state + sapphire.ST_BIN_LEN]
+			if cnt == 0 then
+				r0 = 2
+				goto .pmj_ret
+			end
+			movi @t0, BP_SIZE
+			a0 = cnt
+			a0 *= t0
+			invoke sys.alloc
+			plans = r0
+			idx = 0
+			while idx <u cnt do
+				a0 = idx
+				invoke toml.get_bin_at
+				a2 := r0
+				movi @t0, BP_SIZE
+				a3 = idx
+				a3 *= t0
+				a3 += plans
+				movi @a0, cli.VERB_PLAN
+				a1 = cfg
+				invoke resolve_build_plan_for_bin
+				if r0 ~= 0 then
+					goto .pmj_ret
+				end
+				idx += 1
+			end
+			a0 = plans
+			a1 = cnt
+			invoke validate_multi_plans
+			if r0 ~= 0 then
+				goto .pmj_ret
+			end
+			a0 = fd
+			addr.near @a1, _pl_j_k_man
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[state + sapphire.ST_PROJ_MANIFEST]
+			invoke _write_json_str
+			a0 = fd
+			addr.near @a1, _pl_j_k_root
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[state + sapphire.ST_PROJ_ROOT]
+			invoke _write_json_str
+			a0 = fd
+			addr.near @a1, _pl_j_k_plans
+			invoke sys.write_cstr
+			idx = 0
+			while idx <u cnt do
+				if idx >u 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				movi @t0, BP_SIZE
+				a1 = idx
+				a1 *= t0
+				a1 += plans
+				invoke _print_plan_json_obj
+				idx += 1
+			end
+			a0 = fd
+			addr.near @a1, _pl_j_multi_end
+			invoke sys.write_cstr
+			r0 = 0
+			.pmj_ret:
 		end
 		ret
 	end
@@ -2916,6 +3464,134 @@ append_plan_json:
 		ret
 	end
 
+align 4
+// append_multi_plan_json(arg0=buf, arg1=pos, arg2=cap, arg3=cfg) -> ret0=new_pos, ret1=rc(0|1|2)
+append_multi_plan_json:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let buf @ abi.s0, pos @ abi.s1, cap @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, plans: u64), align 16
+			buf = a0
+			pos = a1
+			cap = a2
+			mem64[stack + frame.cfg] = a3
+			t0 = mem64[a3 + cli.CFG_OUT]
+			if t0 ~= 0 then
+				a0 = 2
+				addr.near @a1, _pl_err_multi_out
+				invoke sys.write_cstr
+				r0 = pos
+				r1 = 2
+				goto .ampj_ret
+			end
+			cnt = mem64[state + sapphire.ST_BIN_LEN]
+			if cnt == 0 then
+				r0 = pos
+				r1 = 2
+				goto .ampj_ret
+			end
+			movi @t0, BP_SIZE
+			a0 = cnt
+			a0 *= t0
+			invoke sys.alloc
+			mem64[stack + frame.plans] = r0
+			idx = 0
+			while idx <u cnt do
+				a0 = idx
+				invoke toml.get_bin_at
+				a2 := r0
+				movi @t0, BP_SIZE
+				a3 = idx
+				a3 *= t0
+				t0 = mem64[stack + frame.plans]
+				a3 += t0
+				movi @a0, cli.VERB_PLAN
+				a1 = mem64[stack + frame.cfg]
+				invoke resolve_build_plan_for_bin
+				if r0 ~= 0 then
+					r1 := r0
+					r0 = pos
+					goto .ampj_ret
+				end
+				idx += 1
+			end
+			a0 = mem64[stack + frame.plans]
+			a1 = cnt
+			invoke validate_multi_plans
+			if r0 ~= 0 then
+				r1 := r0
+				r0 = pos
+				goto .ampj_ret
+			end
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_man
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[state + sapphire.ST_PROJ_MANIFEST]
+			invoke _buf_append_json_str
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_root
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[state + sapphire.ST_PROJ_ROOT]
+			invoke _buf_append_json_str
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_plans
+			invoke sys.buf_append_cstr
+			pos = r0
+			idx = 0
+			while idx <u cnt do
+				if idx >u 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				movi @t0, BP_SIZE
+				a3 = idx
+				a3 *= t0
+				t0 = mem64[stack + frame.plans]
+				a3 += t0
+				invoke append_plan_json
+				pos = r0
+				idx += 1
+			end
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_multi_close
+			invoke sys.buf_append_cstr
+			if r0 >=u cap then
+				r1 = 1
+				goto .ampj_ret
+			end
+			r1 = 0
+			.ampj_ret:
+		end
+		ret
+	end
+
 // ============================================================================
 // String Tables
 // ============================================================================
@@ -2938,6 +3614,7 @@ _pl_org_conv:       byte "convention", 0
 _pl_org_default:    byte "default", 0
 _pl_org_builtin:    byte "builtin", 0
 _pl_conv_entry:     byte "src/main.hydro", 0
+_pl_conv_asm:       byte "src/main.asm", 0
 _pl_main_nm:        byte "main", 0
 _pl_indent2:        byte "  ", 0
 _pl_nl:             byte "\n", 0
@@ -2948,8 +3625,16 @@ _pl_err_no_entry:   byte "error: selected binary has no entry file\n", 0
 _pl_err_unk_bin:    byte "error: unknown binary or missing file: ", 0
 _pl_err_avail:      byte "\nAvailable binaries:\n", 0
 _pl_err_bad_def:    byte "error: [project].default references an unknown binary\n", 0
+_pl_err_bad_tgt:    byte "error: unknown target (use x86, aarch64, or an ABI from 'sapphire inspect abi')\n", 0
+_pl_tgt_x86:        byte "x86", 0
+_pl_tgt_aarch64:    byte "aarch64", 0
 _pl_err_multi_bin:  byte "error: multiple binaries declared; specify one or set [project].default:\n", 0
-_pl_err_missing:    byte "error: missing input file (specify a file, a [bin.<name>], or create src/main.hydro)\n", 0
+_pl_err_both_conv:  byte "error: both src/main.hydro and src/main.asm exist; specify an input file or declare [bin.<name>] in sapphire.toml\n", 0
+_pl_err_multi_out:  byte "error: -o cannot be used when planning multiple binaries; specify a binary name\n", 0
+_pl_err_collide:    byte "error: multiple binaries resolve to the same output path: ", 0
+_pl_err_out_entry:  byte "error: output path collides with source entry: ", 0
+_pl_dot_defogger:   byte ".defogger", 0
+_pl_err_missing:    byte "error: missing input file (specify a file, a [bin.<name>], or create src/main.hydro or src/main.asm)\n", 0
 
 _pl_h_manifest:     byte "manifest: ", 0
 _pl_h_bin:          byte "bin:      ", 0
@@ -2995,6 +3680,9 @@ _pl_j_end:          byte "}\n", 0
 _pl_j_end2:         byte "}}\n", 0
 _pl_j_rbrace:       byte "}", 0
 _pl_j_rbrace2:      byte "}}", 0
+_pl_j_k_plans:      byte ",\"plans\":[", 0
+_pl_j_multi_close:  byte "]}", 0
+_pl_j_multi_end:    byte "]}\n", 0
 
 _pl_def_cache_dir:  byte ".sapphire/cache", 0
 

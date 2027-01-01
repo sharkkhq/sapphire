@@ -6368,6 +6368,23 @@ _op_plan:
 				mem64[a2 + cli.CFG_OUT] = r0
 			end
 
+			// Optional "all" -> CFGF_ALL
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_all
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				addr_stack @a2, frame.cfg
+				t0 = mem64[a2 + cli.CFG_FLAGS]
+				movi @t1, cli.CFGF_ALL
+				t0 |= t1
+				mem64[a2 + cli.CFG_FLAGS] = t0
+			end
+
 			invoke toml.discover_and_load
 			if r0 == 0 then
 				movi @r0, -32002
@@ -6375,6 +6392,37 @@ _op_plan:
 				goto .opl_ret
 			end
 			invoke toml.discover_std
+
+			movi @a0, cli.VERB_PLAN
+			addr_stack @a1, frame.cfg
+			invoke cli.should_build_all_bins
+			if r0 == 2 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_planfail
+				goto .opl_ret
+			end
+			if r0 == 1 then
+				a2 = mem64[state + sapphire.ST_OUT_CAP]
+				if a2 <=u 1 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_planfail
+					goto .opl_ret
+				end
+				a2 -= 1
+				a0 = mem64[state + sapphire.ST_OUT_BUF]
+				a1 = mem64[state + sapphire.ST_OUT_LEN]
+				addr_stack @a3, frame.cfg
+				invoke plan.append_multi_plan_json
+				if r1 ~= 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_planfail
+					goto .opl_ret
+				end
+				mem64[state + sapphire.ST_OUT_LEN] = r0
+				r0 = 0
+				r1 = 0
+				goto .opl_ret
+			end
 
 			movi @a0, cli.VERB_PLAN
 			addr_stack @a1, frame.cfg
@@ -6386,11 +6434,24 @@ _op_plan:
 				goto .opl_ret
 			end
 
+			a2 = mem64[state + sapphire.ST_OUT_CAP]
+			if a2 <=u 1 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_planfail
+				goto .opl_ret
+			end
+			a2 -= 1
 			a0 = mem64[state + sapphire.ST_OUT_BUF]
 			a1 = mem64[state + sapphire.ST_OUT_LEN]
-			a2 = mem64[state + sapphire.ST_OUT_CAP]
 			addr_stack @a3, frame.pl
 			invoke plan.append_plan_json
+			t0 = mem64[state + sapphire.ST_OUT_CAP]
+			t0 -= 1
+			if r0 >=u t0 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_planfail
+				goto .opl_ret
+			end
 			mem64[state + sapphire.ST_OUT_LEN] = r0
 			r0 = 0
 			r1 = 0
@@ -7571,6 +7632,7 @@ srv_t_plan:      byte "sapphire_plan", 0
 srv_t_prove:     byte "sapphire_prove", 0
 srv_m_prove:     byte "prove", 0
 srv_k_bin:       byte "bin", 0
+srv_k_all:       byte "all", 0
 srv_k_prove:     byte "prove", 0
 srv_k_trans_val: byte "trans_val", 0
 srv_k_profile:   byte "profile", 0
@@ -7630,7 +7692,7 @@ srv_mcp_tools_list:
 	byte "{\"name\":\"sapphire_project_open\",\"description\":\"Open a lossless editable routine/struct projection lens with BLAKE3 hashes, byte spans, and callees.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"}},\"required\":[\"file\",\"symbol\"]}},"
 	byte "{\"name\":\"sapphire_project_apply\",\"description\":\"Optimistic-locked, proof-gated splice of an edited routine/struct projection back into its canonical .asm file.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"expected_file_hash\":{\"type\":\"string\"},\"view\":{\"type\":\"string\"},\"contract\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"auto_fix\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"require_proof\":{\"type\":\"boolean\"},\"write\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}},\"required\":[\"file\",\"symbol\"]}},"
 	byte "{\"name\":\"sapphire_scaffold\",\"description\":\"Generate contract-ready single-tab Sapphire boilerplate (routine, struct, module, or contract).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"routine\",\"struct\",\"module\",\"contract\"]},\"name\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"in\":{\"type\":[\"integer\",\"string\"]},\"out\":{\"type\":[\"integer\",\"string\"]},\"save\":{\"type\":[\"integer\",\"string\"]},\"locals\":{\"type\":\"string\"},\"hydro\":{\"type\":\"string\"},\"fields\":{\"type\":\"string\"},\"layout\":{\"type\":\"string\"},\"layer\":{\"type\":\"string\"},\"regions\":{\"type\":\"string\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"}},\"required\":[\"kind\"]}},"
-	byte "{\"name\":\"sapphire_plan\",\"description\":\"Resolve the active project build plan and setting origins (same plan as sapphire inspect plan --json).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"bin\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"out\":{\"type\":\"string\"}}}}"
+	byte "{\"name\":\"sapphire_plan\",\"description\":\"Resolve the active project build plan and setting origins (same plan as sapphire inspect plan --json).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"bin\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"out\":{\"type\":\"string\"},\"all\":{\"type\":\"boolean\"}}}}"
 	byte "]}", 0
 
 srv_e_unktool:   byte "unknown tool", 0

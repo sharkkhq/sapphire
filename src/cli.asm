@@ -164,6 +164,7 @@ OPT_CACHE_REPORT     = 106
 OPT_OPT_STATS        = 107
 OPT_OPT_DISABLE      = 108
 OPT_OPT_ONLY         = 109
+OPT_ALL              = 110
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -194,6 +195,7 @@ CFGF_EXP_GPU          = 1048576
 CFGF_EXP_EMIT         = 2097152
 CFGF_EXP_PROFILE      = 4194304
 CFGF_ALLOW_CONTRACT_VIOLATIONS = 8388608
+CFGF_ALL              = 16777216
 
 // Every concrete profile plus the two raw architecture targets.
 TARGET_COUNT = sapphire.ABI_COUNT + 2
@@ -334,6 +336,27 @@ contract apply_toml_defaults
 	stack_max 640
 	stack_net 0
 end
+contract apply_toml_bin_defaults
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
+	stack_net 0
+end
+contract _apply_toml_defaults_inner
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
+	stack_net 0
+end
+contract should_build_all_bins
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
 contract apply_asm_val_opt
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0
@@ -379,6 +402,13 @@ contract match_long_opt
 	stack_net 0
 end
 
+contract is_valid_target
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
 contract parse_target
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -1219,17 +1249,90 @@ ends_with_asm:
 	end
 
 align 4
+// should_build_all_bins(arg0=verb, arg1=cfg) -> ret0=0 (single) | 1 (multi-bin) | 2 (usage err)
+should_build_all_bins:
+	do
+		let verb @ abi.arg0, cfg @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, align 16
+			t0 = mem64[cfg + CFG_FLAGS]
+			movi @t1, CFGF_ALL
+			t0 &= t1
+			if t0 ~= 0 then
+				t0 = mem64[cfg + CFG_IN]
+				if t0 ~= 0 then
+					verb = 2
+					addr.near @cfg, msg_all_input
+					invoke sys.write_cstr
+					r0 = 2
+					goto .sba_ret
+				end
+				t0 = mem64[state + sapphire.ST_BIN_LEN]
+				if t0 == 0 then
+					verb = 2
+					addr.near @cfg, msg_all_empty
+					invoke sys.write_cstr
+					r0 = 2
+					goto .sba_ret
+				end
+				r0 = 1
+				goto .sba_ret
+			end
+			movi @t0, VERB_PLAN
+			if verb == VERB_BUILD then
+				goto .sba_auto
+			end
+			if verb == t0 then
+				.sba_auto:
+				t0 = mem64[cfg + CFG_IN]
+				if t0 == 0 then
+					t0 = mem64[state + sapphire.ST_PROJ_DEFAULT]
+					if t0 == 0 then
+						t0 = mem64[state + sapphire.ST_BIN_LEN]
+						if t0 >u 1 then
+							r0 = 1
+							goto .sba_ret
+						end
+					end
+				end
+			end
+			r0 = 0
+			.sba_ret:
+		end
+		ret
+	end
+
+align 4
 // apply_toml_defaults(arg0=verb, arg1=cfg) -> ret0=0 (ok) | 1 (err) | 2 (usage err)
 // Applies [bin.<name>] (for build), [project], [check] defaults from sapphire.toml, and --debug auto-sidecar.
 apply_toml_defaults:
 	do
+		let a2 @ abi.arg2
+		a2 = 0
+		tail_invoke _apply_toml_defaults_inner
+	end
+
+align 4
+// apply_toml_bin_defaults(arg0=verb, arg1=cfg, arg2=bin_ptr) -> ret0=0 (ok) | 1 (err) | 2 (usage err)
+apply_toml_bin_defaults:
+	do
+		tail_invoke _apply_toml_defaults_inner
+	end
+
+align 4
+// _apply_toml_defaults_inner(arg0=verb, arg1=cfg, arg2=forced_bin) -> ret0=0 (ok) | 1 (err) | 2 (usage err)
+_apply_toml_defaults_inner:
+	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let verb @ abi.s0, cfg @ abi.s1, bin @ abi.s2, out_p @ abi.s3, slen @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(from_conv: u64, hydro_path: u64, asm_path: u64), align 16
 			verb = a0
 			cfg = a1
-			bin = 0
+			bin = a2
+			t0 = 0
+			mem64[stack + frame.from_conv] = t0
+			mem64[stack + frame.hydro_path] = t0
+			mem64[stack + frame.asm_path] = t0
 
 			movi @t0, VERB_RUN
 			if verb == t0 then
@@ -1254,10 +1357,81 @@ apply_toml_defaults:
 			if t0 ~= 0 then
 				t0 = mem64[cfg + CFG_IN]
 				if t0 == 0 then
+					a0 = mem64[state + sapphire.ST_PROJ_DEFAULT]
+					if a0 ~= 0 then
+						invoke toml.find_bin
+						if r0 ~= 0 then
+							t0 = mem64[r0 + toml.BT_ENTRY]
+							if t0 ~= 0 then
+								mem64[cfg + CFG_IN] = t0
+							end
+						end
+					else
+						t0 = mem64[state + sapphire.ST_BIN_LEN]
+						if t0 == 1 then
+							t0 = mem64[state + sapphire.ST_BIN_TBL]
+							t0 = mem64[t0 + toml.BT_ENTRY]
+							mem64[cfg + CFG_IN] = t0
+						end
+					end
+				end
+			end
+
+			// Discover the conventional paths once for build, fmt and prove.
+			if bin == 0 then
+				t0 = mem64[cfg + CFG_IN]
+				if t0 == 0 then
 					t0 = mem64[state + sapphire.ST_BIN_LEN]
-					if t0 == 1 then
-						t0 = mem64[state + sapphire.ST_BIN_TBL]
-						t0 = mem64[t0 + toml.BT_ENTRY]
+					if t0 == 0 then
+						t0 = mem64[state + sapphire.ST_PROJ_DEFAULT]
+						if t0 == 0 then
+							movi @t0, VERB_BUILD | VERB_FMT | VERB_PROVE
+							t0 &= verb
+							if t0 ~= 0 then
+								movi @t0, VERB_FMT
+								if verb ~= t0 then
+									a0 = mem64[state + sapphire.ST_PROJ_ROOT]
+									if a0 ~= 0 then
+										addr.near @a1, str_conv_hydro
+										invoke sys.path_join
+										out_p = r0
+									else
+										addr.near @out_p, str_conv_hydro
+									end
+									a0 = out_p
+									invoke sys.file_exists
+									if r0 ~= 0 then
+										mem64[stack + frame.hydro_path] = out_p
+									end
+								end
+								a0 = mem64[state + sapphire.ST_PROJ_ROOT]
+								if a0 ~= 0 then
+									addr.near @a1, str_conv_asm
+									invoke sys.path_join
+									out_p = r0
+								else
+									addr.near @out_p, str_conv_asm
+								end
+								a0 = out_p
+								invoke sys.file_exists
+								if r0 ~= 0 then
+									mem64[stack + frame.asm_path] = out_p
+								end
+							end
+						end
+					end
+				end
+			end
+			movi @t0, VERB_FMT | VERB_PROVE
+			t0 &= verb
+			if t0 ~= 0 then
+				t0 = mem64[cfg + CFG_IN]
+				if t0 == 0 then
+					t0 = mem64[stack + frame.asm_path]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.hydro_path]
+					end
+					if t0 ~= 0 then
 						mem64[cfg + CFG_IN] = t0
 					end
 				end
@@ -1268,8 +1442,9 @@ apply_toml_defaults:
 				movi @verb, VERB_FIX
 			end
 
-			// 1. Resolve [bin.<name>] / [project].default / conventional src/main.hydro
+			// 1. Resolve [bin.<name>] / [project].default / conventional src/main.{hydro,asm}
 			if verb == VERB_BUILD then
+				if bin == 0 then
 				t0 = mem64[cfg + CFG_IN]
 				if t0 == 0 then
 					a0 = mem64[state + sapphire.ST_PROJ_DEFAULT]
@@ -1316,19 +1491,20 @@ apply_toml_defaults:
 							r0 = 2
 							goto .atd_ret
 						else
-							// No [bin.*] declared: try conventional src/main.hydro
-							a0 = mem64[state + sapphire.ST_PROJ_ROOT]
-							if a0 ~= 0 then
-								addr.near @a1, str_conv_hydro
-								invoke sys.path_join
-								out_p = r0
-							else
-								addr.near @out_p, str_conv_hydro
-							end
-							a0 = out_p
-							invoke sys.file_exists
-							if r0 ~= 0 then
-								mem64[cfg + CFG_IN] = out_p
+							// No [bin.*] declared: choose one conventional entry.
+							t0 = mem64[stack + frame.hydro_path]
+							t1 = mem64[stack + frame.asm_path]
+							if t0 ~= 0 then
+								if t1 ~= 0 then
+									a0 = 2
+									addr.near @a1, msg_both_conv
+									invoke sys.write_cstr
+									r0 = 2
+									goto .atd_ret
+								end
+								mem64[cfg + CFG_IN] = t0
+							elseif t1 ~= 0 then
+								mem64[cfg + CFG_IN] = t1
 							else
 								a0 = 2
 								addr.near @a1, msg_missing_in
@@ -1336,6 +1512,8 @@ apply_toml_defaults:
 								r0 = 2
 								goto .atd_ret
 							end
+							t0 = 1
+							mem64[stack + frame.from_conv] = t0
 						end
 					end
 				else
@@ -1398,8 +1576,10 @@ apply_toml_defaults:
 						end
 					end
 				end
+				end
+			end
 
-				if bin ~= 0 then
+			if bin ~= 0 then
 					t0 = mem64[bin + toml.BT_ENTRY]
 					if t0 == 0 then
 						a0 = 2
@@ -1513,7 +1693,6 @@ apply_toml_defaults:
 						t0 |= t1
 						mem64[cfg + CFG_FLAGS] = t0
 					end
-				end
 			end
 
 			// 2. Inherit [project] defaults when omitted on CLI
@@ -1539,6 +1718,10 @@ apply_toml_defaults:
 						r0 = 1
 						goto .atd_ret
 					end
+					t0 = mem64[cfg + CFG_FLAGS]
+					movi @t1, CFGF_EXP_TARGET
+					t0 |= t1
+					mem64[cfg + CFG_FLAGS] = t0
 				end
 			end
 
@@ -1713,8 +1896,7 @@ apply_toml_defaults:
 				end
 			end
 
-			// 3b. Default hosted .hydro root to host ABI when no target was specified,
-			// and compute per-target default output `build/<abi>/<name>` for [bin.*] or .hydro entry
+			// 3b. Default hosted project entries to host ABI and compute `build/<abi>/<name>`.
 			if verb == VERB_BUILD then
 				t0 = mem64[cfg + CFG_FLAGS]
 				movi @t1, CFGF_EXP_TARGET
@@ -1722,13 +1904,19 @@ apply_toml_defaults:
 				if t0 == 0 then
 					t0 = mem64[state + sapphire.ST_ABI]
 					if t0 == 0 then
-						a0 = mem64[cfg + CFG_IN]
-						if a0 ~= 0 then
-							invoke hydro_paths.ends_with_hydro
-							if r0 ~= 0 then
-								addr.near @a0, str_host_abi
-								invoke parse_target
+						t0 = mem64[stack + frame.from_conv]
+						if bin ~= 0 then
+							t0 = 1
+						elseif t0 == 0 then
+							a0 = mem64[cfg + CFG_IN]
+							if a0 ~= 0 then
+								invoke hydro_paths.ends_with_hydro
+								t0 = r0
 							end
+						end
+						if t0 ~= 0 then
+							addr.near @a0, str_host_abi
+							invoke parse_target
 						end
 					end
 				end
@@ -1738,21 +1926,37 @@ apply_toml_defaults:
 					if bin ~= 0 then
 						out_p = mem64[bin + toml.BT_NAME]
 					else
-						a0 = mem64[cfg + CFG_IN]
-						if a0 ~= 0 then
-							invoke hydro_paths.ends_with_hydro
-							if r0 ~= 0 then
-								out_p = mem64[state + sapphire.ST_PROJ_NAME]
-								if out_p == 0 then
-									addr.near @out_p, str_conv_main
-								end
+						t0 = mem64[stack + frame.from_conv]
+						if t0 == 0 then
+							a0 = mem64[cfg + CFG_IN]
+							if a0 ~= 0 then
+								invoke hydro_paths.ends_with_hydro
+								t0 = r0
+							end
+						end
+						if t0 ~= 0 then
+							out_p = mem64[state + sapphire.ST_PROJ_NAME]
+							if out_p == 0 then
+								addr.near @out_p, str_conv_main
 							end
 						end
 					end
 					if out_p ~= 0 then
 						t0 = mem64[state + sapphire.ST_ABI_NAME]
 						if t0 == 0 then
-							addr.near @t0, str_host_abi
+							t1 = mem64[cfg + CFG_FLAGS]
+							movi @a0, CFGF_EXP_TARGET
+							t1 &= a0
+							if t1 ~= 0 then
+								t1 = mem64[state + sapphire.ST_ARCH]
+								if t1 == sapphire.ARCH_AARCH64 then
+									addr.near @t0, str_tgt_aarch64
+								else
+									addr.near @t0, str_tgt_x86
+								end
+							else
+								addr.near @t0, str_host_abi
+							end
 						end
 						slen = t0
 						a0 = slen
@@ -1903,6 +2107,53 @@ match_long_opt:
 			r1 = p_arg
 			r1 += idx
 			r1 += 1
+		end
+		ret
+	end
+
+align 4
+// is_valid_target(arg0=str) -> ret0=1 (valid) | 0 (invalid), without mutating state
+is_valid_target:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+		let s_in @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			s_in = a0
+			if s_in == 0 then
+				res = 0
+				goto .ivt_done
+			end
+			addr.near @a1, str_tgt_x86
+			invoke sys.streq
+			if res ~= 0 then
+				res = 1
+				goto .ivt_done
+			end
+			a0 = s_in
+			addr.near @a1, str_tgt_aarch64
+			invoke sys.streq
+			if res ~= 0 then
+				res = 1
+				goto .ivt_done
+			end
+			a0 = s_in
+			invoke sapphire.lookup_abi_tag
+			if res >u sapphire.ABI_COUNT then
+				res = 0
+			end
+			if res == 0 then
+				goto .ivt_done
+			end
+			a0 := res
+			invoke sapphire.abi_profile
+			a1 = mem64[res + sapphire.AP_NAME]
+			a1 += res
+			a0 = s_in
+			invoke sys.streq
+			if res ~= 0 then
+				res = 1
+			end
+			.ivt_done:
 		end
 		ret
 	end
@@ -3164,6 +3415,14 @@ parse_verb_args:
 						r0 = PARSE_HELP_ALL
 						goto .pva_ret
 					end
+					if r0 == OPT_ALL then
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_ALL
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
 					if r0 == OPT_DEBUG then
 						t0 = mem64[cfg + CFG_FLAGS]
 						movi @t1, CFGF_DEBUG
@@ -3717,6 +3976,7 @@ str_q_cost:     byte "cost", 0
 
 str_o_help:     byte "--help", 0
 str_o_help_all: byte "--help-all", 0
+str_o_all:      byte "--all", 0
 str_o_debug:    byte "--debug", 0
 str_o_prove:    byte "--prove", 0
 str_o_fmt_only: byte "--fmt-only", 0
@@ -3735,6 +3995,7 @@ str_o_force_all_passes: byte "--force-all-passes", 0
 str_o_no_legacy_hydro_text: byte "--no-legacy-hydro-text", 0
 str_def_bin:      byte "a.bin", 0
 str_conv_hydro:   byte "src/main.hydro", 0
+str_conv_asm:     byte "src/main.asm", 0
 str_conv_main:    byte "main", 0
 str_build_pfx:    byte "build/", 0
 str_slash_sep:    byte "/", 0
@@ -3742,6 +4003,9 @@ msg_bin_indent:   byte "  ", 0
 msg_nl:           byte "\n", 0
 msg_bad_default:  byte "error: [project].default references an unknown binary\n", 0
 msg_multi_bin:    byte "error: multiple binaries declared; specify one or set [project].default:\n", 0
+msg_both_conv:    byte "error: both src/main.hydro and src/main.asm exist; specify an input file or declare [bin.<name>] in sapphire.toml\n", 0
+msg_all_input:    byte "error: cannot combine --all with an explicit input or binary name\n", 0
+msg_all_empty:    byte "error: --all requires at least one [bin.<name>] in sapphire.toml\n", 0
 msg_unk_bin:      byte "error: unknown binary or missing file: ", 0
 msg_avail_bins:   byte "\nAvailable binaries:\n", 0
 str_host_abi:
@@ -3913,8 +4177,8 @@ help_tbl:
 
 help_build:
 	byte "Examples:\n  sapphire build app --debug\n  sapphire build src/main.asm -t sysv_x64 -o app\n\n"
-	byte "Usage: sapphire build [bin|file] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text]\n"
-	byte "Build a source file or a sapphire.toml target. --debug adds a .defogger sidecar.\n"
+	byte "Usage: sapphire build [bin|file] [--all] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text]\n"
+	byte "Build a source file or sapphire.toml targets; all [bin.*] targets are built when no default is set. --all selects all explicitly. --debug adds a .defogger sidecar.\n"
 	byte "Hydro runs in-process by default. Set [tools].hydro only for a legacy external compiler.\n", 0
 help_run:
 	byte "Examples:\n  sapphire run\n  sapphire run app -- --verbose input.txt\n\n"
@@ -3946,7 +4210,7 @@ help_inspect:
 	byte "Inspect build settings (supports --no-image-cache, --cache-report), APIs, ABI mappings, source, costs or instructions.\n", 0
 help_plan:
 	byte "Examples:\n  sapphire inspect plan\n  sapphire inspect plan app --json\n\n"
-	byte "Usage: sapphire inspect plan [bin|file] [-t ABI] [-o FILE] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text] [--json]\n"
+	byte "Usage: sapphire inspect plan [bin|file] [--all] [-t ABI] [-o FILE] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text] [--json]\n"
 	byte "Show resolved build settings, cache, passes, workers, inputs and outputs.\n", 0
 help_new:
 	byte "Examples:\n  sapphire new project hello\n  sapphire new routine add --in 2 --out 1\n\n"
@@ -4084,7 +4348,7 @@ msg_usage_all:
 	byte "  -b, --bits <16|32|64>       x86 bitness (default: target mode)\n"
 	byte "  -O, --org <ADDR>            Base origin address (default: 0)\n", 0
 
-msg_missing_in: byte "error: missing input file\n", 0
+msg_missing_in: byte "error: missing input file (specify a file, a [bin.<name>], or create src/main.hydro or src/main.asm)\n", 0
 msg_extra_pos:  byte "error: unexpected extra positional argument\n", 0
 msg_bad_opt:    byte "error: invalid option or missing option argument\n", 0
 msg_bad_target: byte "error: unknown target (use x86, aarch64, or an ABI from 'sapphire inspect abi')\n", 0
@@ -4156,6 +4420,7 @@ gpu_tbl:
 opt_tbl:
 	qword OPT_HELP,      'h', str_o_help - opt_tbl,      0,               VB_HELP
 	qword OPT_HELP_ALL,   0,  str_o_help_all - opt_tbl,  0,               VB_HELP
+	qword OPT_ALL,        0,  str_o_all - opt_tbl,       0,               VERB_BUILD | VERB_PLAN
 	qword OPT_DEBUG,      0,  str_o_debug - opt_tbl,     0,               VB_BUILD
 	qword OPT_PROVE,      0,  str_o_prove - opt_tbl,     0,               VERB_CHECK
 	qword OPT_TRANS_VAL,  0,  str_o_trans_val - opt_tbl, 0,               VERB_PROVE | VERB_CHECK
