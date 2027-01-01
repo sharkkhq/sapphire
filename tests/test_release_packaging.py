@@ -45,14 +45,14 @@ class ReleasePackaging(unittest.TestCase):
 
     def test_versions_and_tag_reconciliation(self):
         version = release.version_info(ROOT)
-        self.assertEqual(version['sapphire'], '2.1.0')
+        self.assertEqual(version['sapphire'], '2.2.0')
         self.assertEqual(version['defogger'], version['sapphire'])
         self.assertEqual(version['hydro'], '0.4.0')
         self.assertEqual(version['stdlib'], '1.1.0')
-        for args in ([], ['--release-tag'], ['--release-tag', 'v2.1.0'], ['--release-tag', 'ci-abc123']):
+        for args in ([], ['--release-tag'], ['--release-tag', 'v2.2.0'], ['--release-tag', 'ci-abc123']):
             result = subprocess.run([sys.executable, str(ROOT / 'tools/version.py'), *args], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-        invalid = subprocess.run([sys.executable, str(ROOT / 'tools/version.py'), '--release-tag', 'v2.1.1'], capture_output=True)
+        invalid = subprocess.run([sys.executable, str(ROOT / 'tools/version.py'), '--release-tag', 'v2.2.1'], capture_output=True)
         self.assertNotEqual(invalid.returncode, 0)
 
     def test_archive_names_and_checksum_tampering(self):
